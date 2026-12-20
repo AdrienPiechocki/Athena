@@ -621,3 +621,63 @@ def test_close_several_targets_and_never_ambiguous(monkeypatch):
 def test_active_tab_vs_named_tab(lang, text, cmd):
     res = top(lang, text)
     assert res and res[0] == cmd, res
+
+
+# ---- Phrases composées ----
+def _engine(**kw):
+    return Engine({**DEFAULTS, **kw}, CMDS, dry_run=True)
+
+
+def _ids(plan):
+    return [m.command.id for m in plan] if plan else None
+
+
+def test_split_clauses():
+    assert Engine.split_clauses("ferme firefox et ouvre konsole puis monte le volume") == \
+        ["ferme firefox", "ouvre konsole", "monte le volume"]
+    assert Engine.split_clauses("close firefox and mute") == ["close firefox", "mute"]
+    assert Engine.split_clauses("monte le volume") == ["monte le volume"]
+    assert Engine.split_clauses("et alors") == ["alors"]
+    assert Engine.split_clauses("mets le volume à vingt et un") == ["mets le volume à vingt et un"]   # « et » dans un nombre
+    assert Engine.split_clauses("volume à vingt et un et ouvre firefox") == ["volume à vingt et un", "ouvre firefox"]
+
+
+def test_compound_with_inherited_verb():
+    e = _engine()
+    plan = e.plan_compound({"fr": "ferme l'onglet actifs de firefox et l'explorateur de fichiers aussi", "en": "garbage"})
+    assert _ids(plan) == ["firefox.tab.close_current", "cyberrealm.close"]
+    assert plan[1].slots == {"app": "explorateur de fichiers"}                # « ferme » hérité de la 1re partie
+
+
+def test_compound_two_independent_commands():
+    e = _engine()
+    assert _ids(e.plan_compound({"fr": "monte le volume puis verrouille l'écran", "en": ""})) == ["volume.up", "system.lock"]
+    assert _ids(e.plan_compound({"en": "lock the screen and turn the volume up"})) == ["system.lock", "volume.up"]
+
+
+@pytest.mark.parametrize("text", [
+    "cherche chats et chiens",                                  # « et » dans une recherche
+    "cherche le fichier rapport et facture",
+    "affiche ma conversation discord avec tom et jerry",        # « et » dans un pseudo
+    "mets le volume à vingt et un",                             # « et » dans un nombre
+    "monte le volume",                                          # une seule commande
+])
+def test_no_split_when_and_belongs_to_value(text):
+    assert _engine().plan_compound({"fr": text, "en": ""}) is None
+
+
+def test_no_compound_with_confirmation_or_unknown_part():
+    e = _engine()
+    assert e.plan_compound({"fr": "monte le volume et éteins l'ordinateur", "en": ""}) is None     # confirmation exigée
+    assert e.plan_compound({"fr": "monte le volume et blabla truc", "en": ""}) is None             # une partie incomprise
+
+
+def test_compound_runs_in_order_with_fresh_context(monkeypatch):
+    from athena import context
+    order = []
+    monkeypatch.setattr(context, "gather", lambda cfg, reg=None: order.append("gather") or _env())
+    monkeypatch.setattr("athena.engine.execute", lambda m, c, d, env=None: order.append(m.command.id) or m.command.id)
+    said = []
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True, speaker=lambda t, l: said.append(t))
+    assert e.on_utterance({"fr": "athena monte le volume puis verrouille l'écran", "en": ""}) == "executed"
+    assert order == ["gather", "volume.up", "gather", "system.lock"]        # contexte relevé avant CHAQUE commande

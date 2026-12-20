@@ -11,7 +11,7 @@ STOP = frozenset(
     moi me ma mon mes je tu peux pouvez veux voudrais ce cette ces pourcent
     the an to of please my i can you could would for in at and it now percent percentage
     j que qu demande demander aimerais aimerai souhaite besoin pourrais pourriez voudrait merci alors bon ok
-    want need like ask thanks hey""".split()
+    want need like ask thanks hey also too aussi encore""".split()
 )
 
 # Infinitifs/formes irrégulières ramenés à l'impératif des phrases du catalogue ("je veux aller sur…").

@@ -41,6 +41,18 @@ athena commands --lang en
 pytest
 ```
 
+## Phrases composées
+
+Une phrase peut enchaîner plusieurs commandes avec « et », « puis », « ensuite » (ou `and`, `then`) :
+« ferme l'onglet actif de firefox et l'explorateur de fichiers », « monte le volume puis verrouille l'écran ».
+
+- Une partie sans verbe **hérite de celui de la précédente** (« … et l'explorateur de fichiers » = « ferme l'explorateur… »).
+- Les commandes s'exécutent dans l'ordre, et le contexte est relevé avant chacune.
+- Athena ne découpe pas quand « et » fait partie d'une valeur : recherche (« cherche chats et chiens »), pseudo,
+  nombre (« vingt et un »). Dans le YAML, marquez ces slots `joined: true`.
+- Une phrase qui contient une commande à confirmation (extinction…) ou une partie incomprise n'est pas découpée :
+  rien n'est exécuté à moitié.
+
 ## Bureaux pris en charge
 
 Lancez `athena doctor` : il montre le bureau détecté, les fenêtres vues et les outils de saisie disponibles.

@@ -6,15 +6,16 @@ from difflib import SequenceMatcher
 from typing import Callable
 
 from . import context
-from .commands import Command
+from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
-from .text import strip_accents, tokenize
+from .text import is_number_token, strip_accents, tokenize
 
 TXT = {
     "fr": {"listening": "Oui ?", "unknown": "Je n'ai pas compris", "sure": "Êtes-vous sûr ?", "cancel": "Annulé"},
     "en": {"listening": "Yes?", "unknown": "Sorry, I didn't understand", "sure": "Are you sure?", "cancel": "Cancelled"},
 }
+CONJ = {"et", "and", "puis", "ensuite", "then"}  # séparent deux commandes dans une même phrase
 YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
 
@@ -62,6 +63,63 @@ class Engine:
                     best = found[0]
         return best if best and best.score >= self.cfg["threshold"] else None
 
+    # -- phrases composées : « ferme l'onglet actif et l'explorateur de fichiers » --
+    @staticmethod
+    def split_clauses(text: str) -> list[str]:
+        raw, norm = tokenize(text)
+        clauses: list[list[str]] = [[]]
+        for i, (r, n) in enumerate(zip(raw, norm)):
+            inside_number = 0 < i < len(norm) - 1 and is_number_token(norm[i - 1]) and is_number_token(norm[i + 1])
+            if n in CONJ and not inside_number:  # « vingt et un » reste un seul nombre
+                clauses.append([])
+            else:
+                clauses[-1].append(r)
+        return [" ".join(c) for c in clauses if c]
+
+    @staticmethod
+    def head_verb(phrase: str) -> str:
+        """Premier mot de la phrase d'exemple (« ferme l'onglet {tab} » -> « ferme »), hérité par « … et l'explorateur »."""
+        raw = tokenize(SLOT_RE.sub(" ", phrase))[0]
+        return raw[0] if raw else ""
+
+    def _clause_match(self, retriever: Retriever, clause: str, head: str) -> Match | None:
+        """Meilleure lecture d'une partie de phrase, seule ou avec le verbe de la partie précédente."""
+        cands = []
+        for text in ([clause, f"{head} {clause}"] if head else [clause]):
+            found = retriever.search(text)
+            if found and found[0].score >= self.cfg["threshold"]:
+                cands.append(found[0])
+        return max(cands, key=lambda m: (m.score, m.matched)) if cands else None
+
+    def plan_compound(self, texts: dict[str, str]) -> list[Match] | None:
+        """Liste de commandes si la phrase en contient plusieurs, sinon None (comportement habituel).
+
+        On ne découpe pas quand « et » peut faire partie d'une valeur (recherche, pseudo : `joined`),
+        ni quand une commande demande confirmation.
+        """
+        best: tuple[float, list[Match]] | None = None
+        for lang, text in texts.items():
+            r = self.retrievers.get(lang)
+            clauses = self.split_clauses(text) if r and text else []
+            if len(clauses) < 2:
+                continue
+            whole = r.search(text)
+            if whole and any(sp.get("joined") for sp in whole[0].command.slots.values()):
+                continue
+            plan, head = [], ""
+            for c in clauses:
+                m = self._clause_match(r, c, head)
+                if not m:
+                    plan = []
+                    break
+                plan.append(m)
+                head = self.head_verb(m.phrase) or head
+            if len(plan) >= 2 and not any(m.command.confirm for m in plan):
+                score = min(m.score for m in plan)
+                if best is None or score > best[0]:
+                    best = (score, plan)
+        return best[1] if best else None
+
     # -- flux principal -------------------------------------------------
     def on_utterance(self, texts: dict[str, str]) -> str:
         """texts : {langue: transcription}. Renvoie un statut (utile pour les tests)."""
@@ -99,6 +157,9 @@ class Engine:
         return self.run_command(rest)
 
     def run_command(self, texts: dict[str, str]) -> str:
+        plan = self.plan_compound(texts)
+        if plan:
+            return self._run_plan(plan)
         match = self.best_match(texts)
         if not match:
             lang = next(iter(texts), "fr")
@@ -112,4 +173,16 @@ class Engine:
             self.say(TXT[match.lang]["sure"], match.lang)
             return "confirm"
         self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
+        return "executed"
+
+    def _run_plan(self, plan: list[Match]) -> str:
+        """Exécute les commandes dans l'ordre, en relevant le contexte avant chacune (la précédente l'a pu changer)."""
+        print(f"  {len(plan)} commandes : " + " puis ".join(m.command.id for m in plan))
+        said = []
+        for m in plan:
+            env = context.gather(self.cfg, self.registry)
+            print(f"  {env.summary()}")
+            print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
+            said.append(execute(m, self.cfg, self.dry_run, env))
+        self.say(". ".join(t for t in said if t), plan[-1].lang)
         return "executed"

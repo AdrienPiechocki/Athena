@@ -22,6 +22,11 @@ DEFAULTS: dict = {
         "navigateur": ["firefox"], "browser": ["firefox"],
         "terminal": ["konsole", "kitty", "alacritty", "foot"], "console": ["konsole"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
+        "explorateur": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
+        "explorateur de fichiers": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
+        "gestionnaire de fichiers": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
+        "file explorer": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
+        "file manager": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
     },
     "search_roots": ["~"],              # où chercher les fichiers
     "search_timeout": 4.0,              # secondes max pour une recherche de fichiers

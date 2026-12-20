@@ -34,7 +34,7 @@
     en: ["open the browser", "open the web browser", "launch the browser", "open the internet"]
 
 - id: web.search
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   builtin: web_search
   say: {fr: "Je cherche {query}", en: "Searching for {query}"}
   phrases:
@@ -224,7 +224,7 @@
     en: ["reload the page", "refresh the page"]
 
 - id: discord.conversation
-  slots: {contact: {type: text, map: contacts}}   # 'contacts' : voir config.yaml
+  slots: {contact: {type: text, map: contacts, joined: true}}   # 'contacts' : voir config.yaml
   steps:
     - focus: [discord, vesktop, legcord]
     - wait: 0.4
@@ -368,7 +368,7 @@
 
 - id: web.search.browser
   builtin: web_search
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "Je cherche {query}", en: "Searching for {query}"}
   phrases:
     fr: ["cherche {query} dans le navigateur", "recherche {query} dans le navigateur", "fais une recherche sur {query}", "cherche {query} sur firefox"]
@@ -377,7 +377,7 @@
 - id: web.search.youtube
   builtin: web_search
   engine: youtube
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "Je cherche {query} sur YouTube", en: "Searching YouTube for {query}"}
   phrases:
     fr: ["cherche {query} sur youtube", "recherche {query} sur youtube"]
@@ -386,7 +386,7 @@
 - id: web.search.wikipedia
   builtin: web_search
   engine: wikipedia
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "Je cherche {query} sur Wikipédia", en: "Searching Wikipedia for {query}"}
   phrases:
     fr: ["cherche {query} sur wikipédia", "recherche {query} sur wikipédia"]
@@ -395,7 +395,7 @@
 - id: web.search.maps
   builtin: web_search
   engine: maps
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "Je cherche {query} sur la carte", en: "Looking for {query} on the map"}
   phrases:
     fr: ["cherche {query} sur la carte", "montre {query} sur la carte"]
@@ -403,7 +403,7 @@
 
 - id: files.search
   builtin: file_search
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "{count} résultats. Le premier : {first}", en: "{count} results. The first one: {first}"}
   phrases:
     fr: ["cherche le fichier {query}", "trouve le fichier {query}", "cherche {query} dans mes fichiers",
@@ -413,7 +413,7 @@
 
 - id: files.open_named
   builtin: file_open_named
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "J'ouvre {first}", en: "Opening {first}"}
   phrases:
     fr: ["ouvre le fichier {query}", "ouvre le document {query}"]
@@ -437,7 +437,7 @@
 
 - id: files.content
   builtin: content_search
-  slots: {query: {type: text}}
+  slots: {query: {type: text, joined: true}}
   say: {fr: "{count} fichiers contiennent ça. Le premier : {first}", en: "{count} files contain that. The first one: {first}"}
   phrases:
     fr: ["cherche le texte {query} dans mes fichiers", "cherche {query} dans le contenu des fichiers",
