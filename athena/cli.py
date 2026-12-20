@@ -70,6 +70,9 @@ def cmd_doctor(args, cfg, commands) -> int:
     ok = lambda b: "oui" if b else "non"
     de = os.environ.get("XDG_CURRENT_DESKTOP", "?")
     print(f"session : {os.environ.get('XDG_SESSION_TYPE', '?')}   bureau : {de}")
+    from . import layout
+    lay = layout.current(cfg)
+    print(f"clavier : {lay or 'inconnu'}" + ("   (ydotool tapera via le presse-papiers)" if lay != "us" else ""))
     b = desktop.get(cfg)
     print(f"backend fenêtres : {b.name if b else 'AUCUN'}  (config desktop: {cfg.get('desktop')})")
     if b:

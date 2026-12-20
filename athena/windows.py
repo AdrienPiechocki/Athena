@@ -14,6 +14,7 @@ import subprocess
 import time
 from difflib import SequenceMatcher
 
+from . import layout
 from .text import strip_accents
 
 
@@ -183,6 +184,7 @@ EVDEV.update({c: 2 + i for i, c in enumerate("1234567890")})
 EVDEV.update({c: 16 + i for i, c in enumerate("qwertyuiop")})
 EVDEV.update({c: 30 + i for i, c in enumerate("asdfghjkl")})
 EVDEV.update({c: 44 + i for i, c in enumerate("zxcvbnm")})
+EVDEV[";"] = 39
 EVDEV.update({f"f{i}": 58 + i for i in range(1, 11)})
 
 
@@ -207,7 +209,7 @@ _NO_INPUT = ("aucun outil de saisie fonctionnel : wtype (wlroots), ydotool (part
              "ou xdotool (X11)")
 
 
-def _key_argv(tool: str, mods: list[str], key: str) -> list[str] | None:
+def _key_argv(tool: str, mods: list[str], key: str, cfg: dict | None = None) -> list[str] | None:
     sym = KEYSYM.get(key, key.upper() if re.fullmatch(r"f\d+", key) else key)
     if tool == "wtype":
         argv = ["wtype"]
@@ -218,9 +220,10 @@ def _key_argv(tool: str, mods: list[str], key: str) -> list[str] | None:
             argv += ["-m", "logo" if m == "super" else m]
         return argv
     if tool == "ydotool":
-        if key not in EVDEV:
+        phys = layout.physical_key(key, cfg)  # AZERTY : Ctrl+W = touche physique « Z »
+        if phys not in EVDEV:
             return None
-        codes = [EVDEV_MOD[m] for m in mods] + [EVDEV[key]]
+        codes = [EVDEV_MOD[m] for m in mods] + [EVDEV[phys]]
         return ["ydotool", "key", *[f"{c}:1" for c in codes], *[f"{c}:0" for c in reversed(codes)]]
     return ["xdotool", "key", "+".join(mods + [sym])]
 
@@ -230,20 +233,49 @@ def keys(combo: str, cfg: dict, dry: bool = False) -> None:
     if cyberrealm_available() and _cyberrealm_input("key", combo, dry):
         return
     for tool in _input_tools():  # le premier qui réussit (wtype échoue sur KDE/GNOME : on passe à ydotool)
-        argv = _key_argv(tool, mods, key)
+        argv = _key_argv(tool, mods, key, cfg)
         if argv and _run(argv, dry) == 0:
             return
     raise WindowError("no_input", _NO_INPUT)
 
 
+def _paste(text: str, cfg: dict, dry: bool) -> bool:
+    """wl-copy + Ctrl+V, puis remet l'ancien presse-papiers (s'il contenait du texte)."""
+    old = None
+    if not dry and shutil.which("wl-paste"):
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=3)
+        if types.returncode == 0 and "text/plain" in types.stdout:
+            r = subprocess.run(["wl-paste", "--no-newline"], capture_output=True, timeout=3)
+            old = r.stdout if r.returncode == 0 else None
+    if _run(["wl-copy", "--", text], dry) != 0:
+        return False
+    keys("ctrl+v", cfg, dry)
+    if old is not None:
+        time.sleep(0.4)  # laisser l'appli lire le presse-papiers avant de le restaurer
+        subprocess.run(["wl-copy"], input=old, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    return True
+
+
 def type_text(text: str, cfg: dict, dry: bool = False) -> None:
-    """Tape du texte. `type_via_clipboard: true` : wl-copy + Ctrl+V, utile quand ydotool tape en QWERTY
-    sur un clavier AZERTY (écrase le presse-papiers)."""
+    """Tape du texte.
+
+    wtype / xdotool envoient des caractères (indépendants de la disposition). ydotool envoie des touches
+    PHYSIQUES : hors disposition US, le texte sortirait faux (« la tarte » -> « lq tqrte »). On passe alors par
+    le presse-papiers (wl-copy + Ctrl+V), ou on refuse : mieux vaut ne rien taper que taper n'importe quoi.
+    `type_via_clipboard: true` force le presse-papiers.
+    """
     if cyberrealm_available() and _cyberrealm_input("type", text, dry):
         return
-    if cfg.get("type_via_clipboard") and shutil.which("wl-copy") and _run(["wl-copy", "--", text], dry) == 0:
-        return keys("ctrl+v", cfg, dry)
+    lay = layout.current(cfg)
+    has_clip = bool(shutil.which("wl-copy"))
+    if cfg.get("type_via_clipboard") and has_clip and _paste(text, cfg, dry):
+        return
     for tool in _input_tools():
+        if tool == "ydotool" and lay != "us":
+            if has_clip and _paste(text, cfg, dry):
+                return
+            raise WindowError("no_input", f"ydotool tape en QWERTY (disposition « {lay or 'inconnue'} ») : "
+                                          "installez wl-clipboard ou réglez `keyboard_layout: us` dans config.yaml")
         argv = {"wtype": ["wtype", "--", text], "ydotool": ["ydotool", "type", "--", text],
                 "xdotool": ["xdotool", "type", "--delay", "25", "--", text]}[tool]
         if _run(argv, dry) == 0:

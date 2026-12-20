@@ -830,3 +830,74 @@ def test_word_alias_validation_and_config_key(alias_env, capsys):
     cfg = config.load_config()
     assert cfg["word_aliases"] == {"couple": "coupe", "truc": "xyzzy"}      # config.yaml + aliases.yaml fusionnés
     assert text.tokenize("couple la musique")[1][0] == "coupe"
+
+
+# ---- Disposition du clavier (ydotool envoie des touches physiques QWERTY) ----
+@pytest.fixture
+def azerty(monkeypatch):
+    from athena import layout
+    monkeypatch.setattr(layout, "detect_session", lambda: "fr")
+    monkeypatch.setattr(windows_mod, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(windows_mod, "_input_tools", lambda: ["ydotool"])
+
+
+import athena.windows as windows_mod  # noqa: E402
+
+
+def test_layout_code_and_override():
+    from athena import layout
+    assert layout._code("fr(oss)") == "fr" and layout._code("Français") == "fr" and layout._code("English (US)") == "us"
+    assert layout.current({"keyboard_layout": "DE"}) == "de"
+    assert layout.physical_key("w", {"keyboard_layout": "fr"}) == "z" and layout.physical_key("l", {"keyboard_layout": "fr"}) == "l"
+    assert layout.physical_key("w", {"keyboard_layout": "us"}) == "w"
+
+
+def test_ydotool_shortcuts_hit_the_right_physical_key_on_azerty(azerty):
+    argv = windows_mod._key_argv("ydotool", ["ctrl"], "w", {})
+    assert argv[:4] == ["ydotool", "key", "29:1", "44:1"]          # touche physique « Z » (44) = « w » en AZERTY
+    assert windows_mod._key_argv("ydotool", ["ctrl"], "a", {})[3] == "16:1"
+    assert windows_mod._key_argv("ydotool", ["ctrl"], "l", {})[3] == "38:1"          # « l » ne bouge pas
+    assert windows_mod._key_argv("ydotool", ["ctrl"], "5", {})[3] == "6:1"           # chiffres : touche physique
+    assert windows_mod._key_argv("ydotool", [], "enter", {})[2] == "28:1"
+
+
+def test_ydotool_never_types_text_blindly_on_azerty(azerty, monkeypatch):
+    calls = []
+    monkeypatch.setattr(windows_mod, "_run", lambda argv, dry: calls.append(argv) or 0)
+    monkeypatch.setattr(windows_mod.shutil, "which", lambda p: "/usr/bin/" + p if p in ("ydotool", "wl-copy") else None)
+    windows_mod.type_text("% recette de la tarte", {}, dry=True)
+    assert calls[0] == ["wl-copy", "--", "% recette de la tarte"]                        # presse-papiers…
+    assert calls[1][:3] == ["ydotool", "key", "29:1"] and calls[1][3] == "47:1"          # …puis Ctrl+V (v : physique 47)
+    assert not any(c[:2] == ["ydotool", "type"] for c in calls)                           # jamais « ydotool type » en AZERTY
+    calls.clear()
+    monkeypatch.setattr(windows_mod.shutil, "which", lambda p: "/usr/bin/ydotool" if p == "ydotool" else None)   # pas de wl-copy
+    with pytest.raises(windows_mod.WindowError) as e:
+        windows_mod.type_text("la tarte", {}, dry=True)
+    assert "QWERTY" in e.value.detail and calls == []                                    # refus net, rien n'est tapé
+
+
+def test_ydotool_types_directly_on_us_layout(monkeypatch):
+    calls = []
+    monkeypatch.setattr(windows_mod, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(windows_mod, "_input_tools", lambda: ["ydotool"])
+    monkeypatch.setattr(windows_mod, "_run", lambda argv, dry: calls.append(argv) or 0)
+    windows_mod.type_text("la tarte", {}, dry=True)          # conftest : clavier US
+    assert calls == [["ydotool", "type", "--", "la tarte"]]
+
+
+def test_paste_restores_previous_text_clipboard(azerty, monkeypatch):
+    import subprocess
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append((argv, kw.get("input")))
+        out = {"--list-types": "text/plain\nUTF8_STRING\n", "--no-newline": b"ancien"}
+        key = argv[1] if argv[0] == "wl-paste" else None
+        return subprocess.CompletedProcess(argv, 0, out.get(key, ""), "")
+    monkeypatch.setattr(windows_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(windows_mod.shutil, "which", lambda p: "/usr/bin/" + p)
+    monkeypatch.setattr(windows_mod, "_run", lambda argv, dry: 0)
+    monkeypatch.setattr(windows_mod, "keys", lambda *a, **k: None)
+    monkeypatch.setattr(windows_mod.time, "sleep", lambda s: None)
+    assert windows_mod._paste("nouveau", {}, False)
+    assert seen[-1] == (["wl-copy"], b"ancien")              # l'ancien presse-papiers est remis
