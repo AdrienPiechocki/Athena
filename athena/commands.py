@@ -19,6 +19,7 @@ class Command:
     phrases: dict[str, list[str]]
     slots: dict[str, dict] = field(default_factory=dict)
     exec: list[str] | None = None
+    before: list[list[str]] = field(default_factory=list)  # commandes lancées d'abord (ex. lever le mode muet)
     builtin: str | None = None
     steps: list[dict] | None = None
     by_app: dict[str, list[dict]] = field(default_factory=dict)  # steps propres à l'appli active
@@ -34,6 +35,7 @@ def _parse(entry: dict) -> Command:
         phrases=entry.get("phrases", {}),
         slots=entry.get("slots", {}) or {},
         exec=entry.get("exec"),
+        before=entry.get("before") or [],
         builtin=entry.get("builtin"),
         steps=entry.get("steps"),
         by_app=entry.get("by_app") or {},

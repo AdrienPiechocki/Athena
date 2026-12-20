@@ -43,6 +43,7 @@
 
 - id: volume.set
   slots: {level: {type: int, min: 0, max: 100}}
+  before: [[pactl, set-sink-mute, "@DEFAULT_SINK@", "0"]]   # régler le volume lève le mode muet
   exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "{level}%"]
   say: {fr: "Volume à {level} pour cent", en: "Volume set to {level} percent"}
   phrases:
@@ -52,6 +53,7 @@
          "put the volume at {level}", "raise the volume to {level}", "lower the volume to {level}"]
 
 - id: volume.up
+  before: [[pactl, set-sink-mute, "@DEFAULT_SINK@", "0"]]   # régler le volume lève le mode muet
   exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "+10%"]
   phrases:
     fr: ["monte le volume", "augmente le volume", "plus fort"]

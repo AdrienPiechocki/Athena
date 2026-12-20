@@ -181,6 +181,12 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     # builtin "say" (heure, date…) : rien à lancer
 
     if argv:
+        for pre in cmd.before:  # ex. « mets le volume à 30 » lève d'abord le mode muet
+            pre = [_fill(a, ctx) for a in pre]
+            if dry_run:
+                print("  [dry-run]", pre)
+            elif shutil.which(pre[0]):
+                subprocess.run(pre, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
         if dry_run:
             print("  [dry-run]", argv)
         elif not shutil.which(argv[0]):

@@ -752,3 +752,20 @@ def test_joined_guard_only_for_understood_command():
     assert _ids(e.plan_compound({"fr": "montre le volume à trente pour cent et coupe la musique", "en": ""})) == \
         ["volume.set", "media.pause"]
     assert e.plan_compound({"fr": "cherche chats et chiens sur youtube", "en": ""}) is None   # vraie recherche : on garde « et »
+
+
+def test_volume_set_and_up_unmute_first(monkeypatch):
+    import subprocess
+    from athena.executor import execute
+    calls = []
+    monkeypatch.setattr("athena.executor.shutil.which", lambda p: "/usr/bin/" + p)
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: calls.append(list(argv)) or subprocess.CompletedProcess(argv, 0))
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: calls.append(list(argv)))
+    execute(R["fr"].search("mets le volume à trente")[0], dict(DEFAULTS))
+    assert calls == [["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "30%"]]
+    calls.clear()
+    execute(R["fr"].search("monte le volume")[0], dict(DEFAULTS))
+    assert calls[0] == ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"] and calls[1][-1] == "+10%"
+    calls.clear()
+    execute(R["fr"].search("baisse le volume")[0], dict(DEFAULTS))
+    assert calls == [["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"]]      # baisser ne lève pas le muet
