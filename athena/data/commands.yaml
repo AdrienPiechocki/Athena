@@ -1,0 +1,341 @@
+# Catalogue de commandes d'Athena.
+# - phrases : exemples par langue ; {slot} = valeur à extraire (types : int, text, app)
+# - exec    : liste d'arguments (jamais de shell) ; {slot|url} encode pour une URL
+# - say     : réponse vocale ({time}, {date}, {slot} disponibles)
+# - confirm : demande "oui/yes" avant exécution
+
+- id: app.open
+  slots: {app: {type: app}}
+  exec: [gtk-launch, "{app}"]
+  say: {fr: "J'ouvre {app}", en: "Opening {app}"}
+  phrases:
+    fr: ["ouvre {app}", "lance {app}", "démarre {app}", "ouvre l'application {app}"]
+    en: ["open {app}", "launch {app}", "start {app}", "run {app}"]
+
+- id: app.terminal
+  builtin: terminal
+  say: {fr: "Voilà le terminal", en: "Here is the terminal"}
+  phrases:
+    fr: ["ouvre le terminal", "lance un terminal", "ouvre la console"]
+    en: ["open the terminal", "launch a terminal", "open a console"]
+
+- id: files.home
+  exec: [xdg-open, "{home}"]
+  say: {fr: "J'ouvre vos fichiers", en: "Opening your files"}
+  phrases:
+    fr: ["ouvre mes fichiers", "ouvre l'explorateur de fichiers", "ouvre l'explorateur", "ouvre le gestionnaire de fichiers", "ouvre mon dossier personnel"]
+    en: ["open my files", "open the file explorer", "open the file manager", "open the file browser", "open my home folder"]
+
+- id: web.browser
+  builtin: browser
+  say: {fr: "J'ouvre le navigateur", en: "Opening the browser"}
+  phrases:
+    fr: ["ouvre le navigateur", "lance le navigateur", "ouvre le navigateur web", "ouvre internet"]
+    en: ["open the browser", "open the web browser", "launch the browser", "open the internet"]
+
+- id: web.search
+  slots: {query: {type: text}}
+  exec: [xdg-open, "https://duckduckgo.com/?q={query|url}"]
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query}", "recherche {query} sur internet", "cherche {query} sur le web"]
+    en: ["search for {query}", "search the web for {query}", "google {query}", "look up {query}"]
+
+- id: volume.set
+  slots: {level: {type: int, min: 0, max: 100}}
+  exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "{level}%"]
+  say: {fr: "Volume à {level} pour cent", en: "Volume set to {level} percent"}
+  phrases:
+    fr: ["mets le volume à {level}", "règle le volume sur {level} pourcent", "volume à {level}"]
+    en: ["set the volume to {level}", "set volume to {level} percent", "volume {level}"]
+
+- id: volume.up
+  exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "+10%"]
+  phrases:
+    fr: ["monte le volume", "augmente le volume", "plus fort"]
+    en: ["turn the volume up", "increase the volume", "louder", "volume up"]
+
+- id: volume.down
+  exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "-10%"]
+  phrases:
+    fr: ["baisse le volume", "diminue le volume", "moins fort"]
+    en: ["turn the volume down", "decrease the volume", "quieter", "volume down"]
+
+- id: volume.mute
+  exec: [pactl, set-sink-mute, "@DEFAULT_SINK@", toggle]
+  phrases:
+    fr: ["coupe le son", "mets en sourdine", "active ou désactive le son"]
+    en: ["mute", "mute the sound", "unmute", "toggle mute"]
+
+- id: brightness.set
+  slots: {level: {type: int, min: 1, max: 100}}
+  exec: [brightnessctl, set, "{level}%"]
+  phrases:
+    fr: ["mets la luminosité à {level}", "règle la luminosité sur {level} pourcent"]
+    en: ["set the brightness to {level}", "set brightness to {level} percent"]
+
+- id: brightness.up
+  exec: [brightnessctl, set, "+10%"]
+  phrases:
+    fr: ["augmente la luminosité", "plus lumineux"]
+    en: ["increase the brightness", "brighter"]
+
+- id: brightness.down
+  exec: [brightnessctl, set, "10%-"]
+  phrases:
+    fr: ["baisse la luminosité", "diminue la luminosité", "plus sombre"]
+    en: ["decrease the brightness", "lower the brightness", "dimmer"]
+
+- id: media.playpause
+  exec: [playerctl, play-pause]
+  phrases:
+    fr: ["lecture", "mets pause", "pause la musique", "reprends la musique", "joue la musique"]
+    en: ["play", "pause", "pause the music", "resume the music", "play the music"]
+
+- id: media.next
+  exec: [playerctl, next]
+  phrases:
+    fr: ["morceau suivant", "piste suivante", "passe au suivant"]
+    en: ["next track", "next song", "skip this song", "skip"]
+
+- id: media.previous
+  exec: [playerctl, previous]
+  phrases:
+    fr: ["morceau précédent", "piste précédente", "reviens en arrière"]
+    en: ["previous track", "previous song", "go back"]
+
+- id: wifi.on
+  exec: [nmcli, radio, wifi, "on"]
+  say: {fr: "Wifi activé", en: "Wifi on"}
+  phrases:
+    fr: ["active le wifi", "allume le wifi"]
+    en: ["turn the wifi on", "enable the wifi", "wifi on"]
+
+- id: wifi.off
+  exec: [nmcli, radio, wifi, "off"]
+  say: {fr: "Wifi désactivé", en: "Wifi off"}
+  phrases:
+    fr: ["désactive le wifi", "éteins le wifi", "coupe le wifi"]
+    en: ["turn the wifi off", "disable the wifi", "wifi off"]
+
+- id: system.lock
+  exec: [loginctl, lock-session]
+  phrases:
+    fr: ["verrouille l'écran", "verrouille la session"]
+    en: ["lock the screen", "lock the session", "lock my computer"]
+
+- id: system.suspend
+  confirm: true
+  exec: [systemctl, suspend]
+  phrases:
+    fr: ["mets en veille", "mets l'ordinateur en veille"]
+    en: ["suspend", "go to sleep", "put the computer to sleep"]
+
+- id: system.reboot
+  confirm: true
+  exec: [systemctl, reboot]
+  phrases:
+    fr: ["redémarre l'ordinateur", "redémarre le système"]
+    en: ["reboot the computer", "restart the computer", "reboot"]
+
+- id: system.poweroff
+  confirm: true
+  exec: [systemctl, poweroff]
+  phrases:
+    fr: ["éteins l'ordinateur", "arrête l'ordinateur", "éteins le système"]
+    en: ["shut down the computer", "power off the computer", "shut down"]
+
+- id: info.time
+  builtin: say
+  say: {fr: "Il est {time}", en: "It's {time}"}
+  phrases:
+    fr: ["quelle heure est-il", "donne-moi l'heure", "il est quelle heure"]
+    en: ["what time is it", "tell me the time", "what's the time"]
+
+- id: info.date
+  builtin: say
+  say: {fr: "Nous sommes le {date}", en: "Today is {date}"}
+  phrases:
+    fr: ["quel jour sommes-nous", "quelle est la date", "on est quel jour"]
+    en: ["what day is it", "what's the date", "what is today's date"]
+
+# --- Fenêtres ouvertes (nécessite wtype/ydotool + un outil de focus, voir README) ---
+
+- id: firefox.newtab
+  exec: [firefox, --new-tab, "about:newtab"]
+  say: {fr: "Nouvel onglet", en: "New tab"}
+  phrases:
+    fr: ["ouvre un nouvel onglet dans firefox", "nouvel onglet firefox", "ouvre un onglet dans firefox"]
+    en: ["open a new tab in firefox", "new tab in firefox", "firefox new tab"]
+
+- id: firefox.newwindow
+  exec: [firefox, --new-window, "about:blank"]
+  say: {fr: "Nouvelle fenêtre", en: "New window"}
+  phrases:
+    fr: ["ouvre une nouvelle fenêtre dans firefox", "nouvelle fenêtre firefox"]
+    en: ["open a new window in firefox", "firefox new window"]
+
+- id: firefox.private
+  exec: [firefox, --private-window]
+  say: {fr: "Navigation privée", en: "Private window"}
+  phrases:
+    fr: ["ouvre une fenêtre privée dans firefox", "navigation privée firefox"]
+    en: ["open a private window in firefox", "firefox private window"]
+
+- id: window.focus
+  slots: {app: {type: window}}
+  steps: [{focus: "{app}"}]
+  say: {fr: "Voilà {app}", en: "Switching to {app}"}
+  phrases:
+    fr: ["affiche {app}", "va sur {app}", "passe sur {app}", "bascule sur {app}"]
+    en: ["show {app}", "go to {app}", "switch to {app}"]
+
+- id: window.newtab
+  steps: [{keys: "ctrl+t"}]
+  phrases:
+    fr: ["ouvre un nouvel onglet", "nouvel onglet"]
+    en: ["open a new tab", "new tab"]
+
+- id: window.closetab
+  steps: [{keys: "ctrl+w"}]
+  phrases:
+    fr: ["ferme l'onglet", "ferme cet onglet"]
+    en: ["close the tab", "close this tab"]
+
+- id: window.nexttab
+  steps: [{keys: "ctrl+Tab"}]
+  phrases:
+    fr: ["onglet suivant", "va à l'onglet suivant"]
+    en: ["next tab", "go to the next tab"]
+
+- id: window.prevtab
+  steps: [{keys: "ctrl+shift+Tab"}]
+  phrases:
+    fr: ["onglet précédent", "va à l'onglet précédent"]
+    en: ["previous tab", "go to the previous tab"]
+
+- id: window.reload
+  steps: [{keys: "F5"}]
+  phrases:
+    fr: ["recharge la page", "actualise la page"]
+    en: ["reload the page", "refresh the page"]
+
+- id: discord.conversation
+  slots: {contact: {type: text, map: contacts}}   # 'contacts' : voir config.yaml
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k          # sélecteur rapide de Discord
+    - wait: 0.5
+    - type: "{contact}"     # (pas de '@' : il exige AltGr en AZERTY)
+    - wait: 1.0
+    - keys: Return
+  say: {fr: "Conversation avec {contact}", en: "Conversation with {contact}"}
+  phrases:
+    fr: ["affiche ma conversation discord avec {contact}", "ouvre ma conversation avec {contact} sur discord"]
+    en: ["show my discord conversation with {contact}", "open my conversation with {contact} on discord"]
+
+# --- CyberRealm (bureau 3D, IPC cyberrealm-exec) ---
+
+- id: cyberrealm.unfocus
+  exec: [cyberrealm-exec, unfocus]
+  say: {fr: "Mode focus quitté", en: "Focus mode off"}
+  phrases:
+    fr: ["quitte le mode focus", "sors du mode focus", "reviens au bureau"]
+    en: ["leave focus mode", "exit focus mode", "back to the desktop"]
+
+- id: cyberrealm.close
+  slots: {app: {type: window}}
+  steps: [{close: "{app}"}]
+  say: {fr: "Fenêtre fermée", en: "Window closed"}
+  phrases:
+    fr: ["ferme {app}", "ferme la fenêtre {app}"]
+    en: ["close {app}", "close the {app} window"]
+
+- id: cyberrealm.pin
+  slots: {app: {type: window}}
+  steps: [{pin: "{app}"}]
+  phrases:
+    fr: ["épingle {app}", "désépingle {app}"]
+    en: ["pin {app}", "unpin {app}"]
+
+- id: cyberrealm.hide
+  slots: {app: {type: window}}
+  steps: [{hide: "{app}"}]
+  phrases:
+    fr: ["cache {app}", "masque {app}", "affiche ou cache {app}"]
+    en: ["hide {app}", "unhide {app}"]
+
+# --- Onglets Firefox ---
+# {tab} est rapproché des onglets réellement ouverts (titre + site) via le fichier de session de Firefox
+# (mis à jour toutes les ~15 s). Les actions destructrices vérifient le titre de la fenêtre avant d'agir.
+
+- id: firefox.tab.goto
+  slots: {tab: {type: text, resolve: firefox_tab}}
+  steps:
+    - focus: firefox
+    - wait: 0.5
+    - keys: ctrl+l
+    - wait: 0.2
+    - type_prefix: "% {tab|short}"   # '%' limite la barre d'adresse aux onglets ouverts
+    - wait: 0.8
+    - keys: Return
+    - expect_title: "{tab}"
+  say: {fr: "Voilà", en: "There you go"}
+  phrases:
+    fr: ["va sur l'onglet {tab}", "affiche l'onglet {tab}", "va à l'onglet {tab}", "passe sur l'onglet {tab}"]
+    en: ["go to the {tab} tab", "switch to the {tab} tab", "show the {tab} tab", "go to tab {tab}"]
+
+- id: firefox.tab.close
+  slots: {tab: {type: text, resolve: firefox_tab}}
+  steps:
+    - focus: firefox
+    - wait: 0.5
+    - keys: ctrl+l
+    - wait: 0.2
+    - type_prefix: "% {tab|short}"
+    - wait: 0.8
+    - keys: Return
+    - expect_title: "{tab}"       # on ne ferme que si c'est bien le bon onglet
+    - keys: ctrl+w
+  say: {fr: "Onglet fermé", en: "Tab closed"}
+  phrases:
+    fr: ["ferme l'onglet {tab}", "supprime l'onglet {tab}"]
+    en: ["close the {tab} tab", "close tab {tab}"]
+
+- id: firefox.tab.mute_named
+  slots: {tab: {type: text, resolve: firefox_tab}}
+  steps:
+    - focus: firefox
+    - wait: 0.5
+    - keys: ctrl+l
+    - wait: 0.2
+    - type_prefix: "% {tab|short}"
+    - wait: 0.8
+    - keys: Return
+    - expect_title: "{tab}"
+    - keys: ctrl+m
+  say: {fr: "Son de l'onglet basculé", en: "Tab sound toggled"}
+  phrases:
+    fr: ["coupe le son de l'onglet {tab}", "remets le son de l'onglet {tab}", "mute l'onglet {tab}"]
+    en: ["mute the {tab} tab", "unmute the {tab} tab", "toggle the sound of the {tab} tab"]
+
+- id: firefox.tab.mute_current
+  steps: [{focus: firefox}, {wait: 0.3}, {keys: ctrl+m}]
+  say: {fr: "Son de la page basculé", en: "Page sound toggled"}
+  phrases:
+    fr: ["coupe le son de la page", "coupe le son de cet onglet", "remets le son de la page", "mute la page"]
+    en: ["mute this tab", "unmute this tab", "mute the page", "toggle the page sound"]
+
+- id: firefox.tab.number
+  slots: {n: {type: int, min: 1, max: 8}}
+  steps: [{focus: firefox}, {wait: 0.3}, {keys: "alt+{n}"}]
+  phrases:
+    fr: ["va à l'onglet {n}", "affiche l'onglet numéro {n}", "onglet numéro {n}"]
+    en: ["go to tab {n}", "switch to tab number {n}", "tab number {n}"]
+
+- id: firefox.tab.last
+  steps: [{focus: firefox}, {wait: 0.3}, {keys: "alt+9"}]
+  phrases:
+    fr: ["va au dernier onglet", "affiche le dernier onglet"]
+    en: ["go to the last tab", "show the last tab"]

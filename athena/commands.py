@@ -1,0 +1,61 @@
+"""Catalogue de commandes : YAML livré + ~/.config/athena/commands.d/*.yaml (l'id surcharge)."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+
+import yaml
+
+from .config import config_dir
+
+SLOT_RE = re.compile(r"\{(\w+)\}")
+
+
+@dataclass
+class Command:
+    id: str
+    phrases: dict[str, list[str]]
+    slots: dict[str, dict] = field(default_factory=dict)
+    exec: list[str] | None = None
+    builtin: str | None = None
+    steps: list[dict] | None = None
+    say: dict[str, str] = field(default_factory=dict)
+    confirm: bool = False
+    wait: bool = False
+
+
+def _parse(entry: dict) -> Command:
+    cmd = Command(
+        id=entry["id"],
+        phrases=entry.get("phrases", {}),
+        slots=entry.get("slots", {}) or {},
+        exec=entry.get("exec"),
+        builtin=entry.get("builtin"),
+        steps=entry.get("steps"),
+        say=entry.get("say", {}) or {},
+        confirm=bool(entry.get("confirm", False)),
+        wait=bool(entry.get("wait", False)),
+    )
+    if not (cmd.exec or cmd.builtin or cmd.steps):
+        raise ValueError(f"commande {cmd.id!r} : 'exec', 'steps' ou 'builtin' requis")
+    for phrases in cmd.phrases.values():
+        for p in phrases:
+            for name in SLOT_RE.findall(p):
+                cmd.slots.setdefault(name, {"type": "text"})
+    return cmd
+
+
+def load_commands(extra_dirs: list[Path] | None = None) -> list[Command]:
+    sources = [resources.files("athena").joinpath("data/commands.yaml").read_text()]
+    dirs = [config_dir() / "commands.d"] + (extra_dirs or [])
+    for d in dirs:
+        if d.is_dir():
+            sources += [f.read_text() for f in sorted(d.glob("*.yaml"))]
+    by_id: dict[str, Command] = {}
+    for src in sources:
+        for entry in yaml.safe_load(src) or []:
+            cmd = _parse(entry)
+            by_id[cmd.id] = cmd
+    return list(by_id.values())

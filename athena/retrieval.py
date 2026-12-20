@@ -1,0 +1,137 @@
+"""Récupération : BM25 sur les phrases d'exemple, puis alignement tenant compte des slots.
+
+Aucun modèle de langage : tout est lexical et déterministe.
+"""
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher, get_close_matches
+
+from .commands import SLOT_RE, Command
+from .text import STOP, best_number_run, tokenize
+
+FUZZY = 0.84  # similarité minimale entre un mot dit et un mot attendu
+
+
+@dataclass
+class Phrase:
+    command: Command
+    template: str
+    lits: list[str]
+    slots: list[str]
+
+
+@dataclass
+class Match:
+    command: Command
+    lang: str
+    slots: dict[str, str | int]
+    score: float
+    phrase: str
+    matched: int = field(default=0, compare=False)
+    typed: int = field(default=0, compare=False)  # slots numériques remplis
+
+
+class BM25:
+    def __init__(self, docs: list[list[str]], k1: float = 1.5, b: float = 0.75):
+        self.docs, self.k1, self.b = docs, k1, b
+        self.avg = sum(map(len, docs)) / max(len(docs), 1)
+        self.tf = [Counter(d) for d in docs]
+        df = Counter(t for d in docs for t in set(d))
+        n = len(docs)
+        self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+
+    def scores(self, query: list[str]) -> list[float]:
+        out = []
+        for tf, doc in zip(self.tf, self.docs):
+            s = 0.0
+            for t in query:
+                f = tf.get(t, 0)
+                if f:
+                    s += self.idf[t] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * len(doc) / self.avg))
+            out.append(s)
+        return out
+
+
+class Retriever:
+    def __init__(self, commands: list[Command], lang: str, k: int = 12):
+        self.lang, self.k = lang, k
+        self.phrases: list[Phrase] = []
+        for cmd in commands:
+            for tpl in cmd.phrases.get(lang, []):
+                lits = [t for t in tokenize(SLOT_RE.sub(" ", tpl))[1] if t not in STOP]
+                if lits:
+                    self.phrases.append(Phrase(cmd, tpl, lits, SLOT_RE.findall(tpl)))
+        self.bm25 = BM25([p.lits for p in self.phrases])
+        self.vocab = list(self.bm25.idf)
+
+    def __bool__(self) -> bool:
+        return bool(self.phrases)
+
+    def search(self, text: str) -> list[Match]:
+        raw, norm = tokenize(text)
+        if not norm or not self.phrases:
+            return []
+        # Étape 1 — récupération : BM25 (les mots inconnus sont rapprochés du vocabulaire)
+        q = []
+        for t in norm:
+            if t in self.bm25.idf:
+                q.append(t)
+            else:
+                q += get_close_matches(t, self.vocab, n=1, cutoff=0.8)
+        scores = self.bm25.scores(q)
+        top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[: self.k]
+        # Étape 2 — alignement + remplissage des slots
+        best: dict[str, Match] = {}
+        for i in top:
+            if scores[i] <= 0:
+                break
+            m = self._align(raw, norm, self.phrases[i])
+            if m and (m.command.id not in best or _key(m) > _key(best[m.command.id])):
+                best[m.command.id] = m
+        return sorted(best.values(), key=_key, reverse=True)
+
+    def _align(self, raw: list[str], norm: list[str], ph: Phrase) -> Match | None:
+        n = len(norm)
+        used = [False] * n
+        matched = 0
+        for lit in ph.lits:
+            bi, bs = None, 0.0
+            for i, t in enumerate(norm):
+                if not used[i]:
+                    s = 1.0 if t == lit else SequenceMatcher(None, t, lit).ratio()
+                    if s > bs:
+                        bi, bs = i, s
+            if bi is not None and bs >= FUZZY:
+                used[bi] = True
+                matched += 1
+        if not matched:
+            return None
+        values: dict[str, str | int] = {}
+        for name in ph.slots:
+            spec = ph.command.slots.get(name, {})
+            if spec.get("type") == "int":
+                run = best_number_run(norm, used)
+                if not run:
+                    return None
+                idx, val = run
+                val = max(spec.get("min", val), min(spec.get("max", val), val))
+                values[name] = val
+            else:
+                free = [i for i in range(n) if not used[i] and norm[i] not in STOP]
+                if not free:
+                    return None
+                idx = [i for i in range(free[0], free[-1] + 1) if not used[i]]
+                values[name] = " ".join(raw[i] for i in idx)
+            for i in idx:
+                used[i] = True
+        extras = sum(1 for i in range(n) if not used[i] and norm[i] not in STOP)
+        score = (matched / len(ph.lits)) * (matched / (matched + extras))
+        return Match(ph.command, self.lang, values, round(score, 3), ph.template, matched,
+                     sum(isinstance(v, int) for v in values.values()))
+
+
+def _key(m: Match) -> tuple[float, int, int]:
+    return (m.score, m.matched, m.typed)  # à score égal, la phrase la plus spécifique gagne

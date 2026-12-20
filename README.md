@@ -1,0 +1,121 @@
+# Athena
+
+Commande vocale pour Linux, en Python. **Aucun LLM, aucune IA générative.**
+Français et anglais, réveil par le mot « Athena ».
+
+## Fonctionnement
+
+```
+micro → Vosk (transcription hors ligne, 1 reconnaissance par langue)
+      → wakeword « Athena » (comparaison floue, tolère les erreurs de transcription)
+      → RAG lexical : BM25 sur les phrases d'exemple du catalogue
+        + alignement des mots + extraction des slots (nombres, noms d'app, texte libre)
+      → score ≥ seuil ? → exécution (liste d'arguments, jamais de shell)
+```
+
+- « Athena, ouvre firefox » : tout dans la même phrase.
+- « Athena » seul : Athena répond « Oui ? » et attend la commande 6 s.
+- Commandes sensibles (`confirm: true`) : Athena demande « oui / yes ».
+- Les deux langues sont décodées en parallèle ; la meilleure correspondance gagne.
+
+Seule la transcription utilise un modèle acoustique (Vosk/Kaldi), indispensable pour
+passer de la voix au texte. Le choix de la commande, lui, est du pur lexical déterministe.
+
+## Installation
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e '.[voice,dev]'
+athena models download          # modèles Vosk fr + en (~80 Mo au total)
+athena run                      # écoute (ajoutez --dry-run pour ne rien exécuter)
+```
+
+Retour vocal optionnel : `espeak-ng`. Outils utilisés par les commandes livrées :
+`pactl`, `brightnessctl`, `playerctl`, `nmcli`, `loginctl`, `gtk-launch`, `xdg-open`.
+
+## Tester sans micro
+
+```bash
+athena text "mets le volume à cinquante" --dry-run
+athena commands --lang en
+pytest
+```
+
+## Fenêtres ouvertes
+
+Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,
+« va sur discord », « onglet suivant ».
+
+Une commande peut enchaîner des `steps` : `focus` (donner le focus), `keys`, `type`, `wait`.
+Outils détectés automatiquement :
+
+| Rôle | Wayland | X11 |
+|---|---|---|
+| Focus | `wlrctl` (wlroots), `swaymsg`, `hyprctl`, ou `window_focus_cmd` | `xdotool`, `wmctrl` |
+| Touches / texte | `wtype` (de préférence) ou `ydotool` | `xdotool` |
+
+**CyberRealm** : si `cyberrealm-exec` est présent et le jeu lancé, il est utilisé en priorité pour le focus
+(`windows` → `focus <wid>`), avec en plus « ferme / épingle / cache {app} » et « quitte le mode focus ».
+Les touches et le texte passent par `cyberrealm-exec key|type` (CyberRealm ignore volontairement le clavier
+virtuel de `wtype`, réservé à l'input method) ; si le jeu est trop ancien pour ces commandes, Athena se rabat sur `wtype`.
+Limite : seuls les caractères du layout actif sans AltGr sont tapables (pas de `@` en AZERTY).
+
+**Sécurité** : si le focus échoue, Athena s'arrête et ne tape rien (pas de texte envoyé à la mauvaise fenêtre).
+
+**Pseudos** : la reconnaissance vocale ne sait pas écrire « xk_gamer42 ». Déclarez une prononciation
+dans `config.yaml` ; Athena rapproche ce qu'elle entend (approximativement) et tape le vrai pseudo :
+
+```yaml
+contacts:
+  kaybee: xk_gamer42      # ce que Vosk entend -> ce qui est tapé dans Discord
+```
+Les prénoms courants (« Marie ») fonctionnent sans déclaration.
+
+Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app}"]`
+(`{app}` = app_id de la fenêtre) permet de brancher le vôtre.
+
+## Onglets Firefox
+
+« ferme l'onglet twitch », « va sur l'onglet youtube », « va à l'onglet trois », « dernier onglet »,
+« coupe le son de la page », « coupe le son de l'onglet twitch ».
+
+- Athena lit la liste des onglets dans le fichier de session de Firefox (`recovery.jsonlz4`) et rapproche
+  ce que vous dites du **titre et du site** : « twitch » trouve « Sundae - Twitch » même si la transcription
+  est approximative. Firefox met ce fichier à jour toutes les ~15 s : un onglet ouvert à l'instant peut manquer.
+- Pour atteindre un onglet : `Ctrl+L`, `% <titre>`, Entrée (la barre d'adresse cherche dans les onglets ouverts).
+- **Garde-fou** : avant `Ctrl+W`, Athena vérifie que le titre de la fenêtre est bien celui de l'onglet visé
+  (via CyberRealm) et abandonne sinon. Sans CyberRealm, la fermeture ciblée est refusée.
+- Le son de la page = `Ctrl+M` de Firefox (bascule muet/son de l'onglet).
+- Les chiffres dans une combinaison (`alt+3`) désignent la touche physique de la rangée des chiffres.
+
+## Ajouter vos commandes
+
+Créez `~/.config/athena/commands.d/perso.yaml` (un `id` identique surcharge une commande livrée) :
+
+```yaml
+- id: perso.vpn
+  exec: [nmcli, connection, up, mon-vpn]
+  say: {fr: "VPN activé", en: "VPN on"}
+  phrases:
+    fr: ["connecte le vpn", "active le vpn"]
+    en: ["connect the vpn", "turn the vpn on"]
+```
+
+Slots : `{level}` (`type: int`, `min`, `max`), `{app}` (`type: app`, résolu via les `.desktop`),
+`{query}` (texte libre, `{query|url}` pour une URL). Un seul slot texte par phrase.
+Conseil : plusieurs formulations par commande améliorent la récupération.
+
+## Configuration (`~/.config/athena/config.yaml`)
+
+```yaml
+languages: [fr, en]        # une seule langue = moins de CPU
+wakewords: [athena, athéna, atena]   # ajoutez les variantes que Vosk vous renvoie
+threshold: 0.6
+feedback: speak            # ou none
+terminal: kitty
+app_aliases: {navigateur: firefox, musique: spotify}
+models: {fr: /chemin/vers/modele}
+```
+
+Si le wakeword est mal reconnu, lancez `athena run` : la ligne `entendu :` montre ce que
+Vosk a transcrit ; ajoutez ces variantes à `wakewords`.
