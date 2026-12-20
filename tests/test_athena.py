@@ -786,3 +786,11 @@ def test_unfuse_does_not_hijack_real_words():
     assert top("fr", "cherche leçon de maths")[0] == "files.search" or top("fr", "cherche leçon de maths")[0].startswith("web.search")
     r = top("fr", "cherche leçon de maths")
     assert "maths" in str(r[1])
+
+
+def test_mais_heard_for_mets():
+    e = _engine()
+    plan = e.plan_compound({"fr": "mais le volume à trente pour cent et joue la musique", "en": "noise"})   # vraie transcription
+    assert _ids(plan) == ["volume.set", "media.play"] and plan[0].slots == {"level": 30}
+    assert top("fr", "mais le volume à vingt")[:2] == ("volume.set", {"level": 20})
+    assert top("fr", "cherche mais et blé")[0].startswith(("web.search", "files.search"))      # « mais » reste un mot ailleurs

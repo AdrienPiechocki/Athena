@@ -15,7 +15,8 @@ STOP = frozenset(
 )
 
 # Infinitifs/formes irrégulières ramenés à l'impératif des phrases du catalogue ("je veux aller sur…").
-IRREGULAR = {"mettre": "mets", "mettez": "mets", "mettons": "mets", "eteindre": "eteins", "eteignez": "eteins",
+IRREGULAR = {"mettre": "mets", "mettez": "mets", "mettons": "mets",
+             "mais": "mets", "met": "mets", "mait": "mets",  # homophones entendus par Vosk (« mais le volume ») "eteindre": "eteins", "eteignez": "eteins",
              "aller": "va", "allez": "va", "voir": "affiche", "montrer": "affiche"}
 
 
