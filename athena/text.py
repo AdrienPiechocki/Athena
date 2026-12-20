@@ -3,13 +3,20 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from difflib import SequenceMatcher
 
 # Mots vides ignorés pour le score (FR + EN). "on/off/up/down" restent significatifs.
 STOP = frozenset(
     """le la les l un une des de du d a au aux et en dans sur pour s il te plait stp svp
     moi me ma mon mes je tu peux pouvez veux voudrais ce cette ces pourcent
-    the an to of please my i can you could would for in at and it now percent percentage""".split()
+    the an to of please my i can you could would for in at and it now percent percentage
+    j que qu demande demander aimerais aimerai souhaite besoin pourrais pourriez voudrait merci alors bon ok
+    want need like ask thanks hey""".split()
 )
+
+# Infinitifs/formes irrégulières ramenés à l'impératif des phrases du catalogue ("je veux aller sur…").
+IRREGULAR = {"mettre": "mets", "mettez": "mets", "mettons": "mets", "eteindre": "eteins", "eteignez": "eteins",
+             "aller": "va", "allez": "va", "voir": "affiche", "montrer": "affiche"}
 
 
 def strip_accents(s: str) -> str:
@@ -19,7 +26,16 @@ def strip_accents(s: str) -> str:
 def tokenize(text: str) -> tuple[list[str], list[str]]:
     """Renvoie (tokens bruts en minuscules, tokens normalisés sans accents), même longueur."""
     raw = re.findall(r"[^\W_]+", text.lower())
-    return raw, [strip_accents(t) for t in raw]
+    return raw, [IRREGULAR.get(n, n) for n in map(strip_accents, raw)]
+
+
+def similar(a: str, b: str) -> float:
+    """Similarité de deux mots. Des formes d'un même verbe (ouvre/ouvrir, open/opening) comptent comme proches."""
+    if a == b:
+        return 1.0
+    if min(len(a), len(b)) >= 4 and a[:4] == b[:4] and abs(len(a) - len(b)) <= 3:
+        return 0.9
+    return SequenceMatcher(None, a, b).ratio()
 
 
 _NUM: dict[str, int] = {}

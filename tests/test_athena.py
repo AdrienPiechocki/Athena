@@ -278,3 +278,20 @@ def test_type_prefix_truncates_at_untypable_char(monkeypatch):
     monkeypatch.setattr(windows, "type_text", fake)
     windows.type_prefix("% mail @ home", {})
     assert typed == ["% mail"]
+
+
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "je te demande d'ouvrir le navigateur", "web.browser"),
+    ("fr", "j'aimerais que tu ouvres le terminal", "app.terminal"),
+    ("fr", "peux-tu monter le volume", "volume.up"),
+    ("fr", "je voudrais baisser le volume s'il te plaît", "volume.down"),
+    ("fr", "je veux mettre le volume à vingt", "volume.set"),
+    ("fr", "je veux aller sur l'onglet youtube", "firefox.tab.goto"),
+    ("fr", "pourrais-tu éteindre l'ordinateur", "system.poweroff"),
+    ("en", "i want you to open the browser", "web.browser"),
+    ("en", "could you please turn the volume up", "volume.up"),
+    ("en", "can you lock the screen", "system.lock"),
+])
+def test_natural_phrasing(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd and res[2] >= 0.6, res

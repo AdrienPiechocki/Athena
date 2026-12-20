@@ -7,10 +7,9 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher, get_close_matches
 
 from .commands import SLOT_RE, Command
-from .text import STOP, best_number_run, tokenize
+from .text import STOP, best_number_run, similar, tokenize
 
 FUZZY = 0.84  # similarité minimale entre un mot dit et un mot attendu
 
@@ -80,7 +79,9 @@ class Retriever:
             if t in self.bm25.idf:
                 q.append(t)
             else:
-                q += get_close_matches(t, self.vocab, n=1, cutoff=0.8)
+                close = max(self.vocab, key=lambda v: similar(t, v))
+                if similar(t, close) >= 0.8:
+                    q.append(close)
         scores = self.bm25.scores(q)
         top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[: self.k]
         # Étape 2 — alignement + remplissage des slots
@@ -101,7 +102,7 @@ class Retriever:
             bi, bs = None, 0.0
             for i, t in enumerate(norm):
                 if not used[i]:
-                    s = 1.0 if t == lit else SequenceMatcher(None, t, lit).ratio()
+                    s = similar(t, lit)
                     if s > bs:
                         bi, bs = i, s
             if bi is not None and bs >= FUZZY:
