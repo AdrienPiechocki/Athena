@@ -41,6 +41,21 @@ athena commands --lang en
 pytest
 ```
 
+## Alias de mots (corriger la reconnaissance)
+
+La reconnaissance confond parfois des mots qui se prononcent pareil (« mais le volume » pour « mets le volume »).
+Apprenez-lui vos cas, sans toucher au code :
+
+```
+athena alias add mais mets       # « mais » sera compris comme « mets »
+athena alias list
+athena alias remove mais
+```
+
+Les alias sont enregistrés dans `~/.config/athena/aliases.yaml` (un mot → un mot, sans accent ni majuscule requis).
+Ils se déclarent aussi dans `config.yaml` : `word_aliases: {mais: mets}`. Ils n'agissent que sur la recherche de la
+commande ; le texte libre (recherches, pseudos) garde les mots tels que dits.
+
 ## Phrases composées
 
 Une phrase peut enchaîner plusieurs commandes avec « et », « puis », « ensuite » (ou `and`, `then`) :

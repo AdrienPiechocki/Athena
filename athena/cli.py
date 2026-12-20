@@ -113,6 +113,42 @@ def cmd_models(args, cfg, commands) -> int:
     return 0
 
 
+def cmd_alias(args, cfg, commands) -> int:
+    """Apprendre à Athena qu'un mot mal transcrit signifie un autre : `athena alias add mais mets`."""
+    from . import config as C
+    from .text import norm_word, tokenize
+
+    mine = C.read_aliases()
+    if args.action == "list":
+        for k, v in sorted({**cfg.get("word_aliases", {}), **mine}.items()):
+            print(f"  {k} -> {v}" + ("" if k in mine else "   (config.yaml)"))
+        if not cfg.get("word_aliases") and not mine:
+            print("  aucun alias. Exemple : athena alias add mais mets")
+        return 0
+    if args.action == "remove":
+        if not args.heard or args.heard not in mine:
+            print(f"pas d'alias « {args.heard} » dans {C.aliases_path()}")
+            return 1
+        del mine[args.heard]
+        C.write_aliases(mine)
+        print(f"retiré : {args.heard}")
+        return 0
+    if not (args.heard and args.meant):                       # add
+        print("usage : athena alias add <mot entendu> <mot voulu>")
+        return 2
+    heard, meant = args.heard.lower(), args.meant.lower()
+    if len(tokenize(heard)[0]) != 1 or len(tokenize(meant)[0]) != 1:
+        print("un alias relie un mot à un mot (ex. : athena alias add mais mets)")
+        return 2
+    vocab = {w for lang in cfg["languages"] for c in commands for t in c.phrases.get(lang, []) for w in tokenize(t)[1]}
+    mine[heard] = meant
+    path = C.write_aliases(mine)
+    print(f"ok : « {heard} » sera compris comme « {meant} »   ({path})")
+    if norm_word(meant) not in vocab:
+        print(f"  attention : « {meant} » n'apparaît dans aucune phrase du catalogue ; vérifiez l'orthographe.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="athena", description="Commande vocale Linux (sans LLM).")
     sub = ap.add_subparsers(dest="cmd")
@@ -133,6 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_doctor)
     p = sub.add_parser("context", help="afficher le contexte vu par Athena (fenêtres, active, onglets)")
     p.set_defaults(fn=cmd_context)
+    p = sub.add_parser("alias", help="apprendre qu'un mot mal transcrit en signifie un autre (add / remove / list)")
+    p.add_argument("action", choices=["add", "remove", "list"])
+    p.add_argument("heard", nargs="?", help="le mot tel que transcrit (ex. : mais)")
+    p.add_argument("meant", nargs="?", help="le mot voulu (ex. : mets)")
+    p.set_defaults(fn=cmd_alias)
     p = sub.add_parser("models", help="gérer les modèles vocaux")
     p.add_argument("action", choices=["download"])
     p.add_argument("langs", nargs="*", default=["fr", "en"], choices=["fr", "en"])

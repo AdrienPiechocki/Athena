@@ -24,10 +24,22 @@ def strip_accents(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
+USER_ALIASES: dict[str, str] = {}   # mot mal entendu -> mot voulu (config.yaml `word_aliases` + aliases.yaml)
+
+
+def norm_word(w: str) -> str:
+    return strip_accents(w.strip().lower())
+
+
+def set_word_aliases(aliases: dict[str, str]) -> None:
+    USER_ALIASES.clear()
+    USER_ALIASES.update({norm_word(k): norm_word(v) for k, v in aliases.items() if k and v})
+
+
 def tokenize(text: str) -> tuple[list[str], list[str]]:
     """Renvoie (tokens bruts en minuscules, tokens normalisés sans accents), même longueur."""
     raw = re.findall(r"[^\W_]+", text.lower())
-    return raw, [IRREGULAR.get(n, n) for n in map(strip_accents, raw)]
+    return raw, [USER_ALIASES.get(n) or IRREGULAR.get(n, n) for n in map(strip_accents, raw)]
 
 
 PREFIX_SIM = 0.951  # valeur réservée : « même verbe / même mot fléchi » (ouvre/ouvrir, actif/actifs)

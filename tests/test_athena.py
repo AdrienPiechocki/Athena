@@ -794,3 +794,39 @@ def test_mais_heard_for_mets():
     assert _ids(plan) == ["volume.set", "media.play"] and plan[0].slots == {"level": 30}
     assert top("fr", "mais le volume à vingt")[:2] == ("volume.set", {"level": 20})
     assert top("fr", "cherche mais et blé")[0].startswith(("web.search", "files.search"))      # « mais » reste un mot ailleurs
+
+
+# ---- Alias de mots personnels ----
+@pytest.fixture
+def alias_env(tmp_path, monkeypatch):
+    from athena import text
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    yield tmp_path
+    text.set_word_aliases({})
+
+
+def test_word_alias_cli_roundtrip(alias_env, capsys):
+    from athena import cli, config, text
+    assert cli.main(["alias", "add", "Plouf", "Mets"]) == 0
+    assert config.read_aliases() == {"plouf": "mets"}
+    cfg = config.load_config()                                    # relu depuis aliases.yaml
+    assert cfg["word_aliases"] == {"plouf": "mets"}
+    assert text.tokenize("Plouf le volume")[1][0] == "mets" and text.tokenize("plouf le volume")[0][0] == "plouf"
+    r = Retriever(load_commands(), "fr")
+    m = r.search("plouf le volume à vingt")[0]
+    assert m.command.id == "volume.set" and m.slots == {"level": 20}
+    assert cli.main(["alias", "list"]) == 0 and "plouf -> mets" in capsys.readouterr().out
+    assert cli.main(["alias", "remove", "plouf"]) == 0 and config.read_aliases() == {}
+    assert cli.main(["alias", "remove", "plouf"]) == 1
+
+
+def test_word_alias_validation_and_config_key(alias_env, capsys):
+    from athena import cli, config, text
+    assert cli.main(["alias", "add", "deux mots", "mets"]) == 2           # mot -> mot seulement
+    assert cli.main(["alias", "add", "truc"]) == 2
+    assert cli.main(["alias", "add", "truc", "xyzzy"]) == 0 and "attention" in capsys.readouterr().out
+    (alias_env / "athena").mkdir(exist_ok=True)
+    (alias_env / "athena" / "config.yaml").write_text("word_aliases: {couple: coupe}\n")
+    cfg = config.load_config()
+    assert cfg["word_aliases"] == {"couple": "coupe", "truc": "xyzzy"}      # config.yaml + aliases.yaml fusionnés
+    assert text.tokenize("couple la musique")[1][0] == "coupe"

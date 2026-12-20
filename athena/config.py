@@ -15,6 +15,7 @@ DEFAULTS: dict = {
     "confirm_seconds": 8,
     "feedback": "speak",                # speak | none
     "models": {},                       # {"fr": "/chemin/modele", "en": "..."}
+    "word_aliases": {},                  # mot mal entendu -> mot voulu, ex: {mais: mets} (voir `athena alias`)
     "app_aliases": {},                  # mot dit -> nom d'application, ex: {musique: spotify}
     # nom dit -> app_id possibles de la fenêtre (comparaison floue : "discorde" ~ "discord")
     "window_aliases": {
@@ -59,8 +60,28 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+def aliases_path() -> Path:
+    return config_dir() / "aliases.yaml"
+
+
+def read_aliases(path: Path | None = None) -> dict[str, str]:
+    path = path or aliases_path()
+    data = yaml.safe_load(path.read_text()) if path.exists() else None
+    return {str(k): str(v) for k, v in (data or {}).items()}
+
+
+def write_aliases(aliases: dict[str, str], path: Path | None = None) -> Path:
+    path = path or aliases_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = "# mot mal entendu par la reconnaissance: mot voulu   (géré par `athena alias`)\n"
+    path.write_text(head + yaml.safe_dump(dict(sorted(aliases.items())), allow_unicode=True) if aliases else head)
+    return path
+
+
 def load_config(path: Path | None = None) -> dict:
-    path = path or config_dir() / "config.yaml"
-    if path.exists():
-        return _merge(DEFAULTS, yaml.safe_load(path.read_text()) or {})
-    return dict(DEFAULTS)
+    from .text import set_word_aliases
+    cpath = path or config_dir() / "config.yaml"
+    cfg = _merge(DEFAULTS, yaml.safe_load(cpath.read_text()) or {}) if cpath.exists() else dict(DEFAULTS)
+    cfg["word_aliases"] = {**(cfg.get("word_aliases") or {}), **read_aliases(None if path is None else path.with_name("aliases.yaml"))}
+    set_word_aliases(cfg["word_aliases"])
+    return cfg
