@@ -41,6 +41,44 @@ athena commands --lang en
 pytest
 ```
 
+## Contexte
+
+À **chaque demande**, Athena relève l'état courant (via CyberRealm) : fenêtres ouvertes, fenêtre active (en
+mode focus) et onglets Firefox. `athena context` affiche ce qu'elle voit ; la ligne `contexte :` apparaît aussi
+dans la console à chaque commande. Elle s'en sert pour :
+
+- **Deviner ce que vous désignez** : « va sur discord » (fenêtre), « va sur youtube » (onglet), « va sur twitch ».
+  Une application s'identifie par son nom ou un alias ; sinon par les mots du titre d'une fenêtre ou d'un onglet.
+- **Ne pas relancer ce qui est déjà ouvert** : « ouvre firefox » passe sur la fenêtre existante
+  (`open_focuses_existing: false` pour toujours lancer une nouvelle instance).
+- **Viser la fenêtre active** : « ferme cette fenêtre », « ferme ça », « épingle / cache cette fenêtre ».
+- **Adapter les raccourcis à l'application active** : « onglet suivant » = `Ctrl+Tab` dans Firefox,
+  `Shift+Droite` dans Konsole. Dans le YAML : `by_app: {konsole: [{keys: "shift+Right"}]}`.
+- **Refuser proprement** : « ferme l'onglet twitch » sans Firefox ouvert répond « Firefox n'est pas ouvert ».
+- **Répondre sur l'état** : « qu'est-ce qui est ouvert ? », « quelle est la fenêtre active ? »,
+  « quels onglets sont ouverts ? ».
+
+Sans CyberRealm, le contexte est vide et les commandes retombent sur leur comportement de base.
+
+## Recherches
+
+**Navigateur** : « cherche chats mignons », « cherche … dans le navigateur », « cherche … sur youtube »,
+« sur wikipédia », « sur la carte ». Les moteurs se règlent dans `config.yaml` (`search_engines`, `{q}` = la recherche).
+
+**Fichiers** (par nom, dans `search_roots`, `~` par défaut ; les dossiers cachés sont ignorés) :
+
+- « cherche le fichier rapport », « cherche facture dans mes fichiers » : Athena liste jusqu'à 8 résultats
+  numérotés (console + notification) et annonce le premier. Tous les mots doivent être dans le nom ; une
+  petite erreur de transcription est tolérée. Classement : correspondance exacte, puis fichier le plus récent.
+- « ouvre le deuxième », « ouvre le résultat trois » : ouvre ce résultat (valable 10 minutes).
+- « ouvre le dossier du premier » : ouvre son dossier.
+- « ouvre le fichier rapport » : cherche et ouvre directement le meilleur résultat.
+
+```yaml
+search_roots: [~/Documents, ~/Téléchargements]   # plus rapide et moins de bruit
+search_timeout: 4
+```
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,

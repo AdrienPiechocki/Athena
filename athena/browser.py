@@ -102,12 +102,11 @@ def _words(tab: dict) -> set[str]:
     return {t for t in tokenize(tab["title"])[1] + [h.lower() for h in host if h]}
 
 
-def resolve_tab(spoken: str, tabs: list[dict] | None = None, min_score: float = 0.6) -> dict | None:
-    """Onglet le mieux rapproché de ce qui a été dit (titre + nom de domaine), tolérant aux erreurs d'oreille."""
-    tabs = open_tabs() if tabs is None else tabs
+def best_tab(spoken: str, tabs: list[dict]) -> tuple[dict | None, float]:
+    """(meilleur onglet, score 0-1) : part des mots dits retrouvés dans le titre ou le nom de domaine."""
     q = [t for t in tokenize(spoken)[1] if t not in STOP]
     if not q:
-        return None
+        return None, 0.0
     best, best_key = None, (0.0, 0)
     for tab in tabs:
         words = _words(tab)
@@ -116,4 +115,10 @@ def resolve_tab(spoken: str, tabs: list[dict] | None = None, min_score: float = 
         key = (hits / len(q), -len(words))  # à score égal : le titre le plus court (le plus précis)
         if key > best_key:
             best, best_key = tab, key
-    return best if best and best_key[0] >= min_score else None
+    return best, best_key[0]
+
+
+def resolve_tab(spoken: str, tabs: list[dict] | None = None, min_score: float = 0.6) -> dict | None:
+    """Onglet le mieux rapproché de ce qui a été dit (titre + nom de domaine), tolérant aux erreurs d'oreille."""
+    tab, score = best_tab(spoken, open_tabs() if tabs is None else tabs)
+    return tab if tab and score >= min_score else None

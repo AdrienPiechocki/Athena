@@ -49,6 +49,9 @@ for _i, _w in enumerate(
 ):
     _NUM[_w] = _i
 _NUM.update(twenty=20, thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90)
+_NUM.update(premier=1, premiere=1, second=2, seconde=2, deuxieme=2, troisieme=3, quatrieme=4, cinquieme=5,
+            sixieme=6, septieme=7, huitieme=8, neuvieme=9, dixieme=10, first=1, third=3, fourth=4, fifth=5,
+            sixth=6, seventh=7, eighth=8, ninth=9, tenth=10)
 _HUNDRED = {"cent", "cents", "hundred"}
 _CONNECT = {"et", "and"}
 

@@ -6,7 +6,7 @@
 
 - id: app.open
   slots: {app: {type: app}}
-  exec: [gtk-launch, "{app}"]
+  builtin: app_open        # si l'appli a déjà une fenêtre ouverte, on y passe au lieu de la relancer
   say: {fr: "J'ouvre {app}", en: "Opening {app}"}
   phrases:
     fr: ["ouvre {app}", "lance {app}", "démarre {app}", "ouvre l'application {app}"]
@@ -35,7 +35,7 @@
 
 - id: web.search
   slots: {query: {type: text}}
-  exec: [xdg-open, "https://duckduckgo.com/?q={query|url}"]
+  builtin: web_search
   say: {fr: "Je cherche {query}", en: "Searching for {query}"}
   phrases:
     fr: ["cherche {query}", "recherche {query} sur internet", "cherche {query} sur le web"]
@@ -183,33 +183,36 @@
     en: ["open a private window in firefox", "firefox private window"]
 
 - id: window.focus
-  slots: {app: {type: window}}
-  steps: [{focus: "{app}"}]
-  say: {fr: "Voilà {app}", en: "Switching to {app}"}
+  slots: {target: {type: text}}
+  builtin: goto            # « twitch » : une application ouverte, le titre d'une fenêtre ou un onglet Firefox
   phrases:
-    fr: ["affiche {app}", "va sur {app}", "passe sur {app}", "bascule sur {app}"]
-    en: ["show {app}", "go to {app}", "switch to {app}"]
+    fr: ["affiche {target}", "va sur {target}", "passe sur {target}", "bascule sur {target}"]
+    en: ["show {target}", "go to {target}", "switch to {target}"]
 
 - id: window.newtab
   steps: [{keys: "ctrl+t"}]
+  by_app: {konsole: [{keys: "ctrl+shift+t"}]}   # raccourcis par défaut de Konsole
   phrases:
     fr: ["ouvre un nouvel onglet", "nouvel onglet"]
     en: ["open a new tab", "new tab"]
 
 - id: window.closetab
   steps: [{keys: "ctrl+w"}]
+  by_app: {konsole: [{keys: "ctrl+shift+w"}]}   # raccourcis par défaut de Konsole
   phrases:
     fr: ["ferme l'onglet", "ferme cet onglet"]
     en: ["close the tab", "close this tab"]
 
 - id: window.nexttab
   steps: [{keys: "ctrl+Tab"}]
+  by_app: {konsole: [{keys: "shift+Right"}]}   # raccourcis par défaut de Konsole
   phrases:
     fr: ["onglet suivant", "va à l'onglet suivant"]
     en: ["next tab", "go to the next tab"]
 
 - id: window.prevtab
   steps: [{keys: "ctrl+shift+Tab"}]
+  by_app: {konsole: [{keys: "shift+Left"}]}   # raccourcis par défaut de Konsole
   phrases:
     fr: ["onglet précédent", "va à l'onglet précédent"]
     en: ["previous tab", "go to the previous tab"]
@@ -339,3 +342,128 @@
   phrases:
     fr: ["va au dernier onglet", "affiche le dernier onglet"]
     en: ["go to the last tab", "show the last tab"]
+
+# --- Recherches : navigateur et fichiers ---
+# Moteurs réglables dans config.yaml (search_engines). Recherche de fichiers : par NOM, dans search_roots ;
+# les résultats sont numérotés (console + notification) pour « ouvre le deuxième ».
+
+- id: web.search.browser
+  builtin: web_search
+  slots: {query: {type: text}}
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query} dans le navigateur", "recherche {query} dans le navigateur", "fais une recherche sur {query}", "cherche {query} sur firefox"]
+    en: ["search {query} in the browser", "search for {query} in the browser", "do a search for {query}"]
+
+- id: web.search.youtube
+  builtin: web_search
+  engine: youtube
+  slots: {query: {type: text}}
+  say: {fr: "Je cherche {query} sur YouTube", en: "Searching YouTube for {query}"}
+  phrases:
+    fr: ["cherche {query} sur youtube", "recherche {query} sur youtube"]
+    en: ["search youtube for {query}", "search {query} on youtube", "look up {query} on youtube"]
+
+- id: web.search.wikipedia
+  builtin: web_search
+  engine: wikipedia
+  slots: {query: {type: text}}
+  say: {fr: "Je cherche {query} sur Wikipédia", en: "Searching Wikipedia for {query}"}
+  phrases:
+    fr: ["cherche {query} sur wikipédia", "recherche {query} sur wikipédia"]
+    en: ["search wikipedia for {query}", "search {query} on wikipedia"]
+
+- id: web.search.maps
+  builtin: web_search
+  engine: maps
+  slots: {query: {type: text}}
+  say: {fr: "Je cherche {query} sur la carte", en: "Looking for {query} on the map"}
+  phrases:
+    fr: ["cherche {query} sur la carte", "montre {query} sur la carte"]
+    en: ["search {query} on the map", "show {query} on the map"]
+
+- id: files.search
+  builtin: file_search
+  slots: {query: {type: text}}
+  say: {fr: "{count} résultats. Le premier : {first}", en: "{count} results. The first one: {first}"}
+  phrases:
+    fr: ["cherche le fichier {query}", "trouve le fichier {query}", "cherche {query} dans mes fichiers",
+         "cherche le dossier {query}", "recherche {query} dans mes documents", "où est le fichier {query}"]
+    en: ["search for the file {query}", "find the file {query}", "search my files for {query}",
+         "find {query} in my files", "search for the folder {query}", "where is the file {query}"]
+
+- id: files.open_named
+  builtin: file_open_named
+  slots: {query: {type: text}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le fichier {query}", "ouvre le document {query}"]
+    en: ["open the file {query}", "open the document {query}"]
+
+- id: files.open_nth
+  builtin: file_open
+  slots: {n: {type: int, min: 1, max: 8}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le résultat {n}", "ouvre le {n}", "ouvre le fichier numéro {n}"]
+    en: ["open result {n}", "open the {n} one", "open file number {n}"]
+
+- id: files.reveal_nth
+  builtin: file_reveal
+  slots: {n: {type: int, min: 1, max: 8}}
+  say: {fr: "J'ouvre le dossier de {first}", en: "Opening the folder of {first}"}
+  phrases:
+    fr: ["ouvre le dossier du résultat {n}", "ouvre le dossier du {n}", "montre le résultat {n} dans son dossier"]
+    en: ["open the folder of result {n}", "open the folder of the {n} one", "show result {n} in its folder"]
+
+- id: files.content
+  builtin: content_search
+  slots: {query: {type: text}}
+  say: {fr: "{count} fichiers contiennent ça. Le premier : {first}", en: "{count} files contain that. The first one: {first}"}
+  phrases:
+    fr: ["cherche le texte {query} dans mes fichiers", "cherche {query} dans le contenu des fichiers",
+         "trouve les fichiers qui contiennent {query}", "cherche les fichiers contenant {query}"]
+    en: ["search my files for the text {query}", "search the content of my files for {query}",
+         "find the files containing {query}", "find files that contain {query}"]
+
+# --- Contexte : la fenêtre active et ce qui est ouvert (relevé à chaque demande) ---
+
+- id: context.close_active
+  steps: [{close: "@active"}]
+  say: {fr: "Fenêtre fermée", en: "Window closed"}
+  phrases:
+    fr: ["ferme cette fenêtre", "ferme ça", "ferme la fenêtre active"]
+    en: ["close this window", "close the active window", "close this"]
+
+- id: context.pin_active
+  steps: [{pin: "@active"}]
+  phrases:
+    fr: ["épingle cette fenêtre", "désépingle cette fenêtre"]
+    en: ["pin this window", "unpin this window"]
+
+- id: context.hide_active
+  steps: [{hide: "@active"}]
+  phrases:
+    fr: ["cache cette fenêtre", "masque cette fenêtre"]
+    en: ["hide this window"]
+
+- id: context.windows
+  builtin: describe_windows
+  say: {fr: "Ouvert : {windows}", en: "Open: {windows}"}
+  phrases:
+    fr: ["qu'est-ce qui est ouvert", "quelles fenêtres sont ouvertes", "liste les fenêtres"]
+    en: ["what is open", "which windows are open", "list the windows"]
+
+- id: context.active
+  builtin: describe_active
+  say: {fr: "La fenêtre active est {active}", en: "The active window is {active}"}
+  phrases:
+    fr: ["quelle est la fenêtre active", "quelle fenêtre est active"]
+    en: ["what is the active window", "which window is active"]
+
+- id: context.tabs
+  builtin: describe_tabs
+  say: {fr: "{count} onglets ouverts dans Firefox", en: "{count} tabs open in Firefox"}
+  phrases:
+    fr: ["quels onglets sont ouverts", "liste les onglets", "combien d'onglets sont ouverts"]
+    en: ["which tabs are open", "list the tabs", "how many tabs are open"]

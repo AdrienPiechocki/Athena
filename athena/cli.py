@@ -5,7 +5,7 @@ import argparse
 from .commands import load_commands
 from .config import load_config
 from .engine import Engine
-from . import models, tts
+from . import context, models, tts
 
 
 def cmd_run(args, cfg, commands) -> int:
@@ -48,6 +48,17 @@ def cmd_commands(args, cfg, commands) -> int:
     return 0
 
 
+def cmd_context(args, cfg, commands) -> int:
+    env = context.gather(cfg)
+    print(env.summary())
+    for w in env.visible:
+        mark = "*" if env.active and w.get("wid") == env.active.get("wid") else " "
+        print(f" {mark} {w.get('wid'):>3}  {w.get('app_id')}  {w.get('title', '')[:60]}")
+    for t in env.tabs:
+        print(f"    onglet {t['pos']}: {t['title'][:60]}")
+    return 0
+
+
 def cmd_models(args, cfg, commands) -> int:
     for lang in args.langs:
         print("->", models.download(lang))
@@ -70,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("commands", help="lister les commandes")
     p.add_argument("--lang", choices=["fr", "en"])
     p.set_defaults(fn=cmd_commands)
+    p = sub.add_parser("context", help="afficher le contexte vu par Athena (fenêtres, active, onglets)")
+    p.set_defaults(fn=cmd_context)
     p = sub.add_parser("models", help="gérer les modèles vocaux")
     p.add_argument("action", choices=["download"])
     p.add_argument("langs", nargs="*", default=["fr", "en"], choices=["fr", "en"])

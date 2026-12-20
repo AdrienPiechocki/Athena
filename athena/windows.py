@@ -49,26 +49,52 @@ def expand_targets(spoken: str, cfg: dict) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def cyberrealm_find(targets: list[str]) -> dict | None:
-    """Première fenêtre CyberRealm dont l'app_id correspond à l'une des cibles (ordre des cibles)."""
+def cyberrealm_windows() -> list[dict]:
     try:
         r = subprocess.run(["cyberrealm-exec", "windows"], capture_output=True, text=True, timeout=8)
-        wins = json.loads(r.stdout) if r.returncode == 0 else []
+        return json.loads(r.stdout) if r.returncode == 0 else []
     except (OSError, subprocess.SubprocessError, ValueError):
-        wins = []
+        return []
+
+
+def cyberrealm_focus_id() -> int | None:
+    """Id de la fenêtre qui a le focus, si le mode focus est actif (sinon None : on est « dans la pièce »)."""
+    try:
+        r = subprocess.run(["cyberrealm-exec", "focus-mode"], capture_output=True, text=True, timeout=8)
+        d = json.loads(r.stdout) if r.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return d.get("window_id") if d.get("active") and d.get("window_id", -1) >= 0 else None
+
+
+def match_window(wins: list[dict], targets: list[str], fuzzy: bool = True) -> dict | None:
+    """Première fenêtre dont l'app_id correspond à l'une des cibles (ordre des cibles)."""
     for t in targets:
         t = t.lower()
         for w in wins:
             app = str(w.get("app_id", "")).lower()
             if app == t or app.split(".")[-1] == t.split(".")[-1]:
                 return w
-    for t in targets:  # 2e passage : approximatif (erreurs de transcription)
-        t = t.lower().split(".")[-1]
-        for w in wins:
-            app = str(w.get("app_id", "")).lower().split(".")[-1]
-            if len(t) >= 4 and SequenceMatcher(None, t, app).ratio() >= 0.85:
-                return w
+    if fuzzy:  # 2e passage : approximatif (erreurs de transcription)
+        for t in targets:
+            t = t.lower().split(".")[-1]
+            for w in wins:
+                app = str(w.get("app_id", "")).lower().split(".")[-1]
+                if len(t) >= 4 and SequenceMatcher(None, t, app).ratio() >= 0.85:
+                    return w
     return None
+
+
+def cyberrealm_find(targets: list[str]) -> dict | None:
+    return match_window(cyberrealm_windows(), targets)
+
+
+def window_action_wid(action: str, wid: int, dry: bool = False) -> None:
+    """focus | close | pin | hide sur une fenêtre CyberRealm connue par son id."""
+    if not cyberrealm_available():
+        raise WindowError("no_focus", f"'{action}' nécessite CyberRealm")
+    if _run(["cyberrealm-exec", action, str(wid)], dry):
+        raise WindowError("no_focus", f"cyberrealm-exec {action} a échoué")
 
 
 def window_action(action: str, targets: list[str], cfg: dict, dry: bool = False) -> None:

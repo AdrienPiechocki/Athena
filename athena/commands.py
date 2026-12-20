@@ -21,9 +21,11 @@ class Command:
     exec: list[str] | None = None
     builtin: str | None = None
     steps: list[dict] | None = None
+    by_app: dict[str, list[dict]] = field(default_factory=dict)  # steps propres à l'appli active
     say: dict[str, str] = field(default_factory=dict)
     confirm: bool = False
     wait: bool = False
+    engine: str = "default"
 
 
 def _parse(entry: dict) -> Command:
@@ -34,9 +36,11 @@ def _parse(entry: dict) -> Command:
         exec=entry.get("exec"),
         builtin=entry.get("builtin"),
         steps=entry.get("steps"),
+        by_app=entry.get("by_app") or {},
         say=entry.get("say", {}) or {},
         confirm=bool(entry.get("confirm", False)),
         wait=bool(entry.get("wait", False)),
+        engine=entry.get("engine", "default"),
     )
     if not (cmd.exec or cmd.builtin or cmd.steps):
         raise ValueError(f"commande {cmd.id!r} : 'exec', 'steps' ou 'builtin' requis")

@@ -23,6 +23,14 @@ DEFAULTS: dict = {
         "terminal": ["konsole", "kitty", "alacritty", "foot"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
     },
+    "search_roots": ["~"],              # où chercher les fichiers
+    "search_timeout": 4.0,              # secondes max pour une recherche de fichiers
+    "search_engines": {                 # {q} = recherche ; "default" sert à « cherche … »
+        "default": "https://duckduckgo.com/?q={q}",
+        "youtube": "https://www.youtube.com/results?search_query={q}",
+        "wikipedia": "https://fr.wikipedia.org/w/index.php?search={q}",
+        "maps": "https://www.openstreetmap.org/search?query={q}",
+    },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
     "window_focus_cmd": None,           # ex: ["mon-script-focus", "{app}"] (sinon détection auto)
     "terminal": None,                   # ex: "kitty" ; sinon détection automatique

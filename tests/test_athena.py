@@ -79,7 +79,7 @@ def test_wakeword_and_flow():
 def test_confirmation(monkeypatch):
     e = Engine(dict(DEFAULTS), CMDS)
     ran = []
-    monkeypatch.setattr("athena.engine.execute", lambda m, c, d: ran.append(m.command.id) or "")
+    monkeypatch.setattr("athena.engine.execute", lambda m, c, d, env=None: ran.append(m.command.id) or "")
     assert e.on_utterance({"fr": "athena éteins l'ordinateur", "en": ""}) == "confirm"
     assert e.on_utterance({"fr": "non", "en": ""}) == "cancelled" and not ran
     e.on_utterance({"fr": "athena éteins l'ordinateur", "en": ""})
@@ -243,7 +243,7 @@ def test_close_tab_is_guarded(monkeypatch):
     """On ne ferme (ctrl+w) que si le titre de la fenêtre confirme le bon onglet."""
     from athena import browser, windows
     from athena.executor import execute
-    monkeypatch.setattr(browser, "resolve_tab", lambda s: {"title": "Sundae - Twitch"})
+    monkeypatch.setattr(browser, "resolve_tab", lambda s, tabs=None: {"title": "Sundae - Twitch"})
     monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
     sent = []
     monkeypatch.setattr(windows, "focus", lambda t, c, d=False: None)
@@ -264,7 +264,7 @@ def test_close_tab_is_guarded(monkeypatch):
     assert "ctrl+w" not in sent
     # 3) onglet absent de la session -> rien n'est envoyé
     sent.clear()
-    monkeypatch.setattr(browser, "resolve_tab", lambda s: None)
+    monkeypatch.setattr(browser, "resolve_tab", lambda s, tabs=None: None)
     assert execute(m, dict(DEFAULTS)) == "Je ne trouve pas cet onglet" and sent == []
 
 
@@ -295,3 +295,262 @@ def test_type_prefix_truncates_at_untypable_char(monkeypatch):
 def test_natural_phrasing(lang, text, cmd):
     res = top(lang, text)
     assert res and res[0] == cmd and res[2] >= 0.6, res
+
+
+# ---- Recherches ----
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "cherche des chats dans le navigateur", "web.search.browser"),
+    ("fr", "cherche lofi sur youtube", "web.search.youtube"),
+    ("fr", "cherche paris sur wikipédia", "web.search.wikipedia"),
+    ("fr", "cherche des chats mignons", "web.search"),
+    ("fr", "cherche le fichier rapport", "files.search"),
+    ("fr", "cherche facture dans mes fichiers", "files.search"),
+    ("fr", "ouvre le fichier rapport", "files.open_named"),
+    ("fr", "ouvre le deuxième", "files.open_nth"),
+    ("fr", "ouvre le résultat trois", "files.open_nth"),
+    ("fr", "ouvre le dossier du premier", "files.reveal_nth"),
+    ("fr", "ouvre mes fichiers", "files.home"),
+    ("fr", "ouvre firefox", "app.open"),
+    ("en", "search youtube for lofi", "web.search.youtube"),
+    ("en", "find the file report", "files.search"),
+    ("en", "open the second one", "files.open_nth"),
+    ("en", "search for cats in the browser", "web.search.browser"),
+])
+def test_search_retrieval(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd, res
+
+
+def test_ordinals():
+    assert top("fr", "ouvre le troisième")[1] == {"n": 3}
+    assert top("en", "open the second one")[1] == {"n": 2}
+
+
+def test_file_search_ranking_and_fuzzy(tmp_path):
+    from athena import files
+    (tmp_path / "Documents").mkdir()
+    (tmp_path / ".cache").mkdir()
+    (tmp_path / "Documents" / "Rapport annuel 2024.pdf").write_text("x")
+    (tmp_path / "Documents" / "rapport.txt").write_text("x")
+    (tmp_path / "Documents" / "photo.png").write_text("x")
+    (tmp_path / ".cache" / "rapport cache.txt").write_text("x")           # dossier caché : ignoré
+    found = [p.name for p in files.search("rapport annuel", [str(tmp_path)])]
+    assert found == ["Rapport annuel 2024.pdf"]                              # tous les mots requis
+    assert {p.name for p in files.search("rapport", [str(tmp_path)])} == {"Rapport annuel 2024.pdf", "rapport.txt"}
+    assert files.search("rappor annuel", [str(tmp_path)]) == files.search("rapport annuel", [str(tmp_path)])  # tolérant
+    assert files.search("inexistant", [str(tmp_path)]) == []
+    assert files.search("le la", [str(tmp_path)]) == []                      # que des mots vides
+
+
+def test_file_followups(tmp_path, monkeypatch):
+    from athena import files
+    from athena.executor import execute
+    for n in ("alpha rapport.txt", "beta rapport.txt"):
+        (tmp_path / n).write_text("x")
+    cfg = {**DEFAULTS, "search_roots": [str(tmp_path)]}
+    files.LAST.update(results=[], time=0.0)
+    assert execute(R["fr"].search("ouvre le deuxième")[0], cfg, dry_run=True) == "Aucune recherche récente"
+    out = execute(R["fr"].search("cherche le fichier rapport")[0], cfg, dry_run=True)
+    assert out.startswith("2 résultats")
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    execute(R["fr"].search("ouvre le deuxième")[0], cfg)
+    assert spawned[-1] == ["xdg-open", str(files.LAST["results"][1])]
+    execute(R["fr"].search("ouvre le dossier du premier")[0], cfg)
+    assert spawned[-1] == ["xdg-open", str(tmp_path)]
+    assert execute(R["fr"].search("ouvre le résultat huit")[0], cfg) == "Il n'y a pas de résultat 8"
+    files.LAST["time"] -= 10_000                                             # recherche trop ancienne
+    assert execute(R["fr"].search("ouvre le deuxième")[0], cfg) == "Aucune recherche récente"
+
+
+def test_web_engines_from_config(monkeypatch):
+    from athena.executor import execute
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    execute(R["fr"].search("cherche lofi hip hop sur youtube")[0], dict(DEFAULTS))
+    assert spawned[-1] == ["xdg-open", "https://www.youtube.com/results?search_query=lofi+hip+hop"]
+    cfg = {**DEFAULTS, "search_engines": {"default": "https://www.qwant.com/?q={q}"}}
+    execute(R["fr"].search("cherche des chats dans le navigateur")[0], cfg)
+    assert spawned[-1] == ["xdg-open", "https://www.qwant.com/?q=des+chats"] or "chats" in spawned[-1][1]
+
+
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "cherche le texte bonjour dans mes fichiers", "files.content"),
+    ("fr", "trouve les fichiers qui contiennent facture", "files.content"),
+    ("fr", "cherche facture dans mes fichiers", "files.search"),
+    ("en", "find the files containing invoice", "files.content"),
+    ("en", "search my files for invoice", "files.search"),
+])
+def test_content_retrieval(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd, res
+
+
+def test_content_search(tmp_path):
+    import os, time
+    from athena import files
+    a, b = tmp_path / "a.txt", tmp_path / "sous dossier" / "b.md"
+    b.parent.mkdir()
+    a.write_text("rien\nLa FACTURE de décembre\n")
+    b.write_text("autre facture ici\n")
+    (tmp_path / "c.txt").write_text("rien du tout\n")
+    (tmp_path / "bin.dat").write_bytes(b"\x00\x01facture\x00")        # binaire : ignoré
+    os.utime(a, (time.time() - 100, time.time() - 100))               # b est plus récent
+    hits = files.content_search("facture", [str(tmp_path)])
+    assert [h[0].name for h in hits] == ["b.md", "a.txt"]
+    assert hits[1][1:] == (2, "La FACTURE de décembre")              # n° de ligne + extrait, sans casse
+    assert files.content_search("introuvable", [str(tmp_path)]) == []
+    assert files.content_search("   ", [str(tmp_path)]) == []
+
+
+def test_content_followup_opens_result(tmp_path, monkeypatch):
+    from athena import files
+    from athena.executor import execute
+    (tmp_path / "note.txt").write_text("mot de passe wifi\n")
+    cfg = {**DEFAULTS, "search_roots": [str(tmp_path)]}
+    out = execute(R["fr"].search("cherche le texte wifi dans mes fichiers")[0], cfg, dry_run=True)
+    assert out.startswith("1 fichiers") and files.recall(1).name == "note.txt"
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    execute(R["fr"].search("ouvre le premier")[0], cfg)
+    assert spawned[-1] == ["xdg-open", str(tmp_path / "note.txt")]
+
+
+# ---- Contexte (fenêtres, fenêtre active, onglets) ----
+def _env(active="konsole"):
+    from athena.context import Context
+    wins = [{"wid": 2, "app_id": "firefox", "title": "Sundae - Twitch — Mozilla Firefox", "hidden": False},
+            {"wid": 4, "app_id": "dev.vencord.Vesktop", "title": "Discord | @someone", "hidden": False},
+            {"wid": 5, "app_id": "org.kde.konsole", "title": "projet : claude — Konsole", "hidden": False}]
+    tabs = [{"title": "Abonnements - YouTube", "url": "https://www.youtube.com/feed", "pos": 1, "window": 0, "selected": False},
+            {"title": "Sundae - Twitch", "url": "https://www.twitch.tv/x", "pos": 2, "window": 0, "selected": True}]
+    act = next((w for w in wins if w["app_id"].lower().endswith(active)), None) if active else None
+    return Context(windows=wins, active=act, tabs=tabs, commands={c.id: c for c in CMDS})
+
+
+def test_gather_reads_live_state(monkeypatch):
+    from athena import browser, context, windows
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(windows, "cyberrealm_windows", lambda: _env().windows)
+    monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: 4)
+    monkeypatch.setattr(browser, "open_tabs", lambda: _env().tabs)
+    e = context.gather(DEFAULTS)
+    assert e.active_app == "vesktop" and len(e.tabs) == 2 and e.has_app("firefox")
+    assert "active=vesktop" in e.summary()
+    monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: None)   # hors mode focus : pas de fenêtre active
+    assert context.gather(DEFAULTS).active is None
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)  # sans CyberRealm : contexte vide
+    assert context.gather(DEFAULTS).windows == []
+
+
+def test_resolve_target_window_or_tab():
+    from athena.context import resolve_target
+    e = _env()
+    assert resolve_target("discorde", e, DEFAULTS)[1]["wid"] == 4          # alias + flou -> fenêtre
+    assert resolve_target("konsole", e, DEFAULTS)[1]["wid"] == 5
+    kind, obj = resolve_target("youtube", e, DEFAULTS)
+    assert kind == "tab" and obj["pos"] == 1                                # pas une fenêtre : un onglet
+    assert resolve_target("twitch", e, DEFAULTS)[0] == "tab"                # à égalité avec le titre de la fenêtre : l'onglet
+    assert resolve_target("netflix", e, DEFAULTS) is None
+
+
+def _spy(monkeypatch):
+    from athena import windows
+    calls = []
+    monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(windows, "keys", lambda k, c, d=False: calls.append(("keys", k)))
+    monkeypatch.setattr(windows, "type_text", lambda t, c, d=False: calls.append(("type", t)))
+    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: windows.match_window(_env().windows, t))
+    monkeypatch.setattr(windows.time, "sleep", lambda s: None)
+    return calls
+
+
+def test_open_focuses_existing_app_instead_of_relaunching(monkeypatch):
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None: {"firefox": "firefox", "gimp": "gimp"}.get(spoken))
+    out = execute(R["fr"].search("ouvre firefox")[0], dict(DEFAULTS), env=_env())
+    assert out == "Je passe sur Firefox" and calls == [["cyberrealm-exec", "focus", "2"]] and not spawned
+    execute(R["fr"].search("ouvre gimp")[0], dict(DEFAULTS), env=_env())            # pas ouverte : lancée
+    assert spawned == [["gtk-launch", "gimp"]]
+    spawned.clear()
+    execute(R["fr"].search("ouvre firefox")[0], dict(DEFAULTS), env=None)           # sans contexte : lancée
+    assert spawned == [["gtk-launch", "firefox"]]
+    spawned.clear()
+    execute(R["fr"].search("ouvre firefox")[0], {**DEFAULTS, "open_focuses_existing": False}, env=_env())
+    assert spawned == [["gtk-launch", "firefox"]]
+
+
+def test_goto_delegates_to_tab_command(monkeypatch):
+    from athena import browser
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    from athena import windows
+    monkeypatch.setattr(windows, "cyberrealm_find",   # le titre de Firefox suit l'onglet atteint
+                        lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
+    out = execute(R["fr"].search("va sur youtube")[0], dict(DEFAULTS), env=_env())
+    assert out == "Voilà"
+    assert ("type", "% Abonnements - YouTube") in calls and ["cyberrealm-exec", "focus", "2"] in calls
+    calls.clear()
+    assert execute(R["fr"].search("va sur discord")[0], dict(DEFAULTS), env=_env()) == "Je passe sur Vesktop"
+    assert calls == [["cyberrealm-exec", "focus", "4"]]
+    assert execute(R["fr"].search("va sur netflix")[0], dict(DEFAULTS), env=_env()).startswith("Je ne trouve ni fenêtre ni onglet")
+
+
+def test_close_active_window(monkeypatch):
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    m = R["fr"].search("ferme cette fenêtre")[0]
+    assert m.command.id == "context.close_active"
+    assert execute(m, dict(DEFAULTS), env=_env("vesktop")) == "Fenêtre fermée"
+    assert calls == [["cyberrealm-exec", "close", "4"]]                  # la fenêtre active, pas une autre
+    calls.clear()
+    assert execute(m, dict(DEFAULTS), env=_env(active=None)) == "Aucune fenêtre active" and calls == []
+    assert execute(m, dict(DEFAULTS), env=None) == "Aucune fenêtre active" and calls == []
+
+
+def test_keys_depend_on_active_app(monkeypatch):
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    m = R["fr"].search("onglet suivant")[0]
+    execute(m, dict(DEFAULTS), env=_env("konsole"))
+    execute(m, dict(DEFAULTS), env=_env("firefox"))
+    execute(m, dict(DEFAULTS), env=None)
+    assert [c[1] for c in calls] == ["shift+Right", "ctrl+Tab", "ctrl+Tab"]
+
+
+def test_tab_commands_need_firefox_open(monkeypatch):
+    from athena.context import Context
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    e = _env()
+    e.windows = [w for w in e.windows if w["app_id"] != "firefox"]
+    assert execute(R["fr"].search("ferme l'onglet twitch")[0], dict(DEFAULTS), env=e) == "Firefox n'est pas ouvert"
+    assert calls == []
+
+
+def test_describe_context(monkeypatch, capsys):
+    from athena.executor import execute
+    e = _env("konsole")
+    assert execute(R["fr"].search("qu'est-ce qui est ouvert")[0], dict(DEFAULTS), True, e) == "Ouvert : Firefox, Vesktop, Konsole"
+    assert execute(R["fr"].search("quelle est la fenêtre active")[0], dict(DEFAULTS), True, e) == "La fenêtre active est Konsole"
+    assert execute(R["fr"].search("quels onglets sont ouverts")[0], dict(DEFAULTS), True, e) == "2 onglets ouverts dans Firefox"
+    from athena.context import Context
+    assert execute(R["fr"].search("qu'est-ce qui est ouvert")[0], dict(DEFAULTS), True, Context()) == "Je ne vois aucune fenêtre"
+
+
+def test_engine_gathers_context_on_each_request(monkeypatch):
+    from athena import context
+    gathered, seen = [], []
+    monkeypatch.setattr(context, "gather", lambda cfg, reg=None: gathered.append(1) or _env())
+    monkeypatch.setattr("athena.engine.execute", lambda m, c, d, env=None: seen.append(env) or "")
+    e = Engine(dict(DEFAULTS), CMDS)
+    e.on_utterance({"fr": "athena monte le volume", "en": ""})
+    e.on_utterance({"fr": "athena baisse le volume", "en": ""})
+    assert len(gathered) == 2 and all(s.active_app == "konsole" for s in seen)   # relevé à chaque demande

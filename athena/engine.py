@@ -5,6 +5,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
+from . import context
 from .commands import Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -22,10 +23,11 @@ class Engine:
     def __init__(self, cfg: dict, commands: list[Command], dry_run: bool = False,
                  speaker: Callable[[str, str], None] | None = None):
         self.cfg, self.dry_run, self.speaker = cfg, dry_run, speaker
+        self.registry = {c.id: c for c in commands}
         self.retrievers = {l: r for l in cfg["languages"] if (r := Retriever(commands, l))}
         self.wakes = [strip_accents(w.lower()) for w in cfg["wakewords"]]
         self.armed_until = 0.0
-        self.pending: tuple[Match, float] | None = None
+        self.pending: tuple[Match, float, context.Context] | None = None
 
     # -- sortie ---------------------------------------------------------
     def say(self, text: str, lang: str) -> None:
@@ -67,12 +69,12 @@ class Engine:
         print("  entendu :", {l: t for l, t in texts.items() if t})
 
         if self.pending:
-            match, expires = self.pending
+            match, expires, env = self.pending
             self.pending = None
             if now < expires:
                 words = {strip_accents(w) for t in texts.values() for w in t.lower().split()}
                 if words & YES:
-                    self.say(execute(match, self.cfg, self.dry_run), match.lang)
+                    self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
                     return "executed"
                 self.say(TXT[match.lang]["cancel"], match.lang)
                 return "cancelled"
@@ -102,10 +104,12 @@ class Engine:
             lang = next(iter(texts), "fr")
             self.say(TXT.get(lang, TXT["fr"])["unknown"], lang)
             return "unknown"
+        env = context.gather(self.cfg, self.registry)  # contexte relevé à chaque demande
+        print(f"  {env.summary()}")
         print(f"  -> {match.command.id} {match.slots} (score {match.score}, « {match.phrase} »)")
         if match.command.confirm and not self.dry_run:
-            self.pending = (match, time.monotonic() + self.cfg["confirm_seconds"])
+            self.pending = (match, time.monotonic() + self.cfg["confirm_seconds"], env)
             self.say(TXT[match.lang]["sure"], match.lang)
             return "confirm"
-        self.say(execute(match, self.cfg, self.dry_run), match.lang)
+        self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
         return "executed"

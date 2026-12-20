@@ -1,0 +1,88 @@
+"""Contexte courant, relevé à CHAQUE demande : fenêtres ouvertes, fenêtre active, onglets Firefox.
+
+Il sert à (1) résoudre ce que l'utilisateur désigne (« va sur twitch » : fenêtre ou onglet ?),
+(2) viser la fenêtre active (« ferme cette fenêtre »), (3) adapter l'action à l'application active
+(raccourcis différents selon l'appli), (4) éviter de relancer une appli déjà ouverte.
+Sans CyberRealm, la liste de fenêtres est vide et les commandes retombent sur leur comportement de base.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from . import browser, windows
+from .text import STOP, tokenize
+
+
+def app_key(w: dict | None) -> str:
+    """'org.kde.konsole' -> 'konsole' (minuscules)."""
+    return str((w or {}).get("app_id", "")).split(".")[-1].lower()
+
+
+def pretty(w: dict) -> str:
+    k = str(w.get("app_id", "")).split(".")[-1]
+    return k[:1].upper() + k[1:]
+
+
+@dataclass
+class Context:
+    windows: list[dict] = field(default_factory=list)
+    active: dict | None = None
+    tabs: list[dict] = field(default_factory=list)
+    commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
+
+    @property
+    def active_app(self) -> str:
+        return app_key(self.active)
+
+    @property
+    def visible(self) -> list[dict]:
+        return [w for w in self.windows if not w.get("hidden")]
+
+    def has_app(self, name: str) -> bool:
+        return any(app_key(w) == name for w in self.windows)
+
+    def summary(self) -> str:
+        if not self.windows:
+            return "contexte : (aucune information de fenêtre)"
+        names = ", ".join(pretty(w) for w in self.visible)
+        return (f"contexte : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
+                f"onglets Firefox={len(self.tabs)}")
+
+
+def gather(cfg: dict, commands: dict | None = None) -> Context:
+    ctx = Context(commands=commands or {})
+    if not windows.cyberrealm_available():
+        return ctx
+    ctx.windows = windows.cyberrealm_windows()
+    wid = windows.cyberrealm_focus_id()
+    ctx.active = next((w for w in ctx.windows if w.get("wid") == wid), None) if wid is not None else None
+    if ctx.has_app("firefox"):
+        try:
+            ctx.tabs = browser.open_tabs()
+        except (OSError, ValueError):
+            ctx.tabs = []
+    return ctx
+
+
+def resolve_target(spoken: str, env: Context, cfg: dict) -> tuple[str, dict] | None:
+    """Ce que désigne « twitch » / « discord » : ('window', fenêtre) ou ('tab', onglet), ou None.
+
+    1) nom d'application (alias, app_id) -> fenêtre ; 2) sinon, le meilleur entre les mots du titre
+    d'une fenêtre et ceux d'un onglet (à égalité, l'onglet : il amène aussi Firefox au premier plan).
+    """
+    win = windows.match_window(env.windows, windows.expand_targets(spoken, cfg))
+    if win:
+        return "window", win
+    q = [t for t in tokenize(spoken)[1] if t not in STOP]
+    best_w, ws = None, 0.0
+    for w in env.visible:
+        words = set(tokenize(str(w.get("title", "")))[1])
+        score = sum(t in words for t in q) / len(q) if q else 0.0
+        if score > ws:
+            best_w, ws = w, score
+    tab, ts = browser.best_tab(spoken, env.tabs)
+    if tab and ts >= 0.6 and ts >= ws:
+        return "tab", tab
+    if best_w and ws >= 0.6:
+        return "window", best_w
+    return None

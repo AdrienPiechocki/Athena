@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from . import browser, windows
+from . import browser, context, files, windows
 from .apps import resolve_app
 from .retrieval import Match
 
@@ -16,11 +16,21 @@ MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
            "failed": "La commande a échoué", "no_term": "Aucun terminal trouvé",
            "no_focus": "Je ne trouve pas la fenêtre", "no_input": "Je ne peux pas envoyer de touches",
-           "no_tab": "Je ne trouve pas cet onglet", "no_match": "Je ne trouve pas cet onglet"},
+           "no_tab": "Je ne trouve pas cet onglet", "no_match": "Je ne trouve pas cet onglet",
+           "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
+           "no_nth": "Il n'y a pas de résultat {n}",
+           "no_active": "Aucune fenêtre active", "no_target": "Je ne trouve ni fenêtre ni onglet {target}",
+           "no_firefox": "Firefox n'est pas ouvert", "no_context": "Je ne vois aucune fenêtre",
+           "focused": "Je passe sur {app}"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
-           "no_tab": "I can't find that tab", "no_match": "I can't find that tab"},
+           "no_tab": "I can't find that tab", "no_match": "I can't find that tab",
+           "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
+           "no_nth": "There is no result {n}",
+           "no_active": "No active window", "no_target": "I can't find a window or tab {target}",
+           "no_firefox": "Firefox is not open", "no_context": "I can't see any window",
+           "focused": "Switching to {app}"},
 }
 MONTHS = {
     "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
@@ -54,8 +64,11 @@ def _fill(template: str, ctx: dict) -> str:
     return _VAR.sub(sub, template)
 
 
-def execute(match: Match, cfg: dict, dry_run: bool = False) -> str:
-    """Lance la commande et renvoie la phrase à prononcer."""
+def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context | None = None) -> str:
+    """Lance la commande et renvoie la phrase à prononcer.
+
+    env : contexte courant (fenêtres, fenêtre active, onglets). Sans lui, comportement de base.
+    """
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
@@ -69,8 +82,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False) -> str:
 
     for name, spec in cmd.slots.items():
         if spec.get("resolve") == "firefox_tab" and name in ctx:
-            try:
-                tab = browser.resolve_tab(str(ctx[name]))
+            if env and env.windows and not env.has_app("firefox"):
+                return msgs["no_firefox"]
+            try:  # liste d'onglets du contexte si disponible (évite une relecture), sinon fichier de session
+                tab = browser.resolve_tab(str(ctx[name]), env.tabs if env and env.windows else None)
             except (OSError, ValueError) as e:
                 print(f"  ! session Firefox illisible : {e}")
                 tab = None
@@ -80,8 +95,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False) -> str:
         if spec.get("map") and name in ctx:
             ctx[name] = windows.resolve_mapped(str(ctx[name]), cfg.get(spec["map"]) or {})
 
-    if cmd.steps:
-        return _run_steps(cmd.steps, ctx, cfg, dry_run, msgs) or (_fill(cmd.say[lang], ctx) if lang in cmd.say else "")
+    steps = (cmd.by_app.get(env.active_app) if env and cmd.by_app else None) or cmd.steps
+    if steps:
+        return _run_steps(steps, ctx, cfg, dry_run, msgs, env) or (_fill(cmd.say[lang], ctx) if lang in cmd.say else "")
 
     argv: list[str] | None = None
     if cmd.builtin == "terminal":
@@ -89,6 +105,68 @@ def execute(match: Match, cfg: dict, dry_run: bool = False) -> str:
         if not term:
             return msgs["no_term"]
         argv = [term]
+    elif cmd.builtin == "app_open":
+        app = str(ctx["app"])
+        w = windows.match_window(env.windows, [app, app.split(".")[-1]], fuzzy=False) if env else None
+        if w and cfg.get("open_focuses_existing", True):  # déjà ouverte : on y passe au lieu de la relancer
+            try:
+                windows.window_action_wid("focus", w["wid"], dry_run)
+            except windows.WindowError as e:
+                print(f"  ! {e.detail}")
+                return msgs[e.code]
+            return msgs["focused"].format(app=context.pretty(w))
+        argv = ["gtk-launch", app]
+    elif cmd.builtin == "goto":
+        return _goto(match, ctx, cfg, dry_run, env, msgs)
+    elif cmd.builtin in ("describe_windows", "describe_active", "describe_tabs"):
+        if not env or not env.windows:
+            return msgs["no_context"]
+        if cmd.builtin == "describe_windows":
+            ctx["windows"] = ", ".join(context.pretty(w) for w in env.visible)
+        elif cmd.builtin == "describe_active":
+            if not env.active:
+                return msgs["no_active"]
+            ctx["active"] = context.pretty(env.active)
+            print(f"  fenêtre active : {env.active.get('title', '')}")
+        else:
+            if not env.tabs:
+                return msgs["no_firefox"]
+            ctx["count"] = len(env.tabs)
+            _notify("Onglets" if lang == "fr" else "Tabs",
+                    [f"{i}. {t['title'][:70]}" for i, t in enumerate(env.tabs, 1)], dry_run)
+    elif cmd.builtin == "web_search":
+        url = (cfg.get("search_engines") or {}).get(cmd.engine) or (cfg.get("search_engines") or {}).get("default")
+        argv = ["xdg-open", url.replace("{q}", quote_plus(str(ctx["query"])))]
+    elif cmd.builtin in ("file_search", "file_open_named"):
+        found = files.search(str(ctx["query"]), cfg.get("search_roots") or ["~"], budget=float(cfg.get("search_timeout", 4)))
+        if not found:
+            return msgs["no_file"]
+        if cmd.builtin == "file_search":
+            files.remember(found)
+            ctx.update(count=len(found), first=found[0].name)
+            _show_results(found, lang, dry_run)
+        else:
+            argv = ["xdg-open", str(found[0])]
+            ctx["first"] = found[0].name
+    elif cmd.builtin == "content_search":
+        try:
+            hits = files.content_search(str(ctx["query"]), cfg.get("search_roots") or ["~"],
+                                        timeout=2 * float(cfg.get("search_timeout", 4)))
+        except FileNotFoundError:
+            return msgs["no_rg"]
+        if not hits:
+            return msgs["no_file"]
+        files.remember([h[0] for h in hits])
+        ctx.update(count=len(hits), first=hits[0][0].name)
+        _show_results([h[0] for h in hits], lang, dry_run, [f"l.{h[1]} : {h[2][:80]}" for h in hits])
+    elif cmd.builtin in ("file_open", "file_reveal"):
+        if not files.has_recent():
+            return msgs["no_recent"]
+        path = files.recall(int(ctx["n"]))
+        if not path:
+            return msgs["no_nth"].format(n=ctx["n"])
+        argv = ["xdg-open", str(path if cmd.builtin == "file_open" else path.parent)]
+        ctx["first"] = path.name
     elif cmd.builtin == "browser":  # navigateur par défaut du système
         r = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True) \
             if shutil.which("xdg-settings") else None
@@ -113,7 +191,8 @@ def execute(match: Match, cfg: dict, dry_run: bool = False) -> str:
     return _fill(cmd.say[lang], ctx) if lang in cmd.say else ""
 
 
-def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict) -> str:
+def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
+               env: context.Context | None = None) -> str:
     """Enchaîne focus / keys / type / wait. S'arrête (sans rien taper) si le focus échoue."""
     import time
 
@@ -123,6 +202,10 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict) -
             (op, arg), = step.items()
             if op == "wait":
                 time.sleep(0 if dry else float(arg))
+            elif op in ("focus", "close", "pin", "hide") and arg == "@active":  # la fenêtre active (contexte)
+                if not env or not env.active:
+                    raise windows.WindowError("no_active", "aucune fenêtre active")
+                windows.window_action_wid(op, env.active["wid"], dry)
             elif op in ("focus", "close", "pin", "hide"):
                 targets: list[str] = []
                 for t in [arg] if isinstance(arg, str) else arg:
@@ -144,3 +227,39 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict) -
         print(f"  ! {e.detail}")
         return msgs[e.code]
     return ""
+
+
+def _notify(title: str, lines: list[str], dry: bool) -> None:
+    print("\n".join("  " + l for l in lines))
+    if shutil.which("notify-send") and not dry:
+        subprocess.Popen(["notify-send", "-a", "Athena", "-t", "15000", title, "\n".join(lines)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _show_results(found: list, lang: str, dry: bool, extras: list[str] | None = None) -> None:
+    """Liste numérotée dans la console et en notification (pour « ouvre le deuxième »)."""
+    home = os.path.expanduser("~")
+    lines = [f"{i}. {p.name}  —  {str(p.parent).replace(home, '~', 1)}" + (f"\n    {extras[i - 1]}" if extras else "")
+             for i, p in enumerate(found, 1)]
+    _notify("Résultats" if lang == "fr" else "Results", lines, dry)
+
+
+def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """« va sur X » : X est une application ouverte, le titre d'une fenêtre ou un onglet Firefox."""
+    spoken = str(ctx["target"])
+    try:
+        if env and env.windows:
+            found = context.resolve_target(spoken, env, cfg)
+            if not found:
+                return msgs["no_target"].format(target=spoken)
+            kind, obj = found
+            if kind == "tab" and "firefox.tab.goto" in env.commands:
+                sub = Match(env.commands["firefox.tab.goto"], match.lang, {"tab": obj["title"]}, 1.0, match.phrase)
+                return execute(sub, cfg, dry, env)
+            windows.window_action_wid("focus", obj["wid"], dry)
+            return msgs["focused"].format(app=context.pretty(obj))
+        windows.focus(windows.expand_targets(spoken, cfg), cfg, dry)  # sans CyberRealm : meilleur effort
+        return msgs["focused"].format(app=spoken)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return msgs[e.code]
