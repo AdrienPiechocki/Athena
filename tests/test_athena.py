@@ -436,13 +436,14 @@ def test_gather_reads_live_state(monkeypatch):
     monkeypatch.setattr(windows, "cyberrealm_windows", lambda: _env().windows)
     monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: 4)
     monkeypatch.setattr(browser, "open_tabs", lambda: _env().tabs)
-    e = context.gather(DEFAULTS)
+    cfg = {**DEFAULTS, "desktop": "cyberrealm"}
+    e = context.gather(cfg)
     assert e.active_app == "vesktop" and len(e.tabs) == 2 and e.has_app("firefox")
     assert "active=vesktop" in e.summary()
     monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: None)   # hors mode focus : pas de fenêtre active
-    assert context.gather(DEFAULTS).active is None
+    assert context.gather(cfg).active is None
     monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)  # sans CyberRealm : contexte vide
-    assert context.gather(DEFAULTS).windows == []
+    assert context.gather(cfg).windows == []
 
 
 def test_resolve_target_window_or_tab():
@@ -554,3 +555,25 @@ def test_engine_gathers_context_on_each_request(monkeypatch):
     e.on_utterance({"fr": "athena monte le volume", "en": ""})
     e.on_utterance({"fr": "athena baisse le volume", "en": ""})
     assert len(gathered) == 2 and all(s.active_app == "konsole" for s in seen)   # relevé à chaque demande
+
+
+def test_exact_match_beats_fuzzy_near_homonym():
+    """« ouvre konsole » = l'application Konsole, pas la commande « ouvre la console »."""
+    assert top("fr", "ouvre konsole")[0] == "app.open"
+    assert top("fr", "ouvre la console")[0] == "app.terminal"
+    assert top("fr", "ouvre le terminal")[0] == "app.terminal"
+    assert top("fr", "je te demande d'ouvrir le navigateur")[0] == "web.browser"   # approximatif mais seul bon candidat
+
+
+def test_terminal_depends_on_desktop(monkeypatch):
+    from athena.executor import execute
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    m = R["fr"].search("ouvre le terminal")[0]
+    execute(m, dict(DEFAULTS))
+    execute(m, {**DEFAULTS, "terminal": "foot"})                     # la config reste prioritaire
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "dwl:wlr")
+    execute(m, dict(DEFAULTS))
+    assert spawned == [["konsole"], ["foot"], ["kitty"]]

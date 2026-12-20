@@ -5,7 +5,11 @@ import argparse
 from .commands import load_commands
 from .config import load_config
 from .engine import Engine
-from . import context, models, tts
+import os
+import shutil
+import subprocess
+
+from . import context, desktop, models, tts
 
 
 def cmd_run(args, cfg, commands) -> int:
@@ -48,6 +52,50 @@ def cmd_commands(args, cfg, commands) -> int:
     return 0
 
 
+DESKTOP_HINTS = {
+    "KDE": "installez `kdotool` (paquet de votre distribution, AUR, ou `cargo install kdotool`)",
+    "GNOME": "installez l'extension GNOME Shell « Window Calls » et activez-la",
+}
+
+
+def _wtype_accepted() -> bool | None:
+    """Teste wtype avec un Shift appuyé puis relâché (sans effet visible). None si wtype est absent."""
+    if not shutil.which("wtype"):
+        return None
+    return subprocess.run(["wtype", "-M", "shift", "-m", "shift"], capture_output=True).returncode == 0
+
+
+def cmd_doctor(args, cfg, commands) -> int:
+    """Ce qu'Athena voit de votre bureau et de vos outils (à lancer en premier sur un nouveau bureau)."""
+    ok = lambda b: "oui" if b else "non"
+    de = os.environ.get("XDG_CURRENT_DESKTOP", "?")
+    print(f"session : {os.environ.get('XDG_SESSION_TYPE', '?')}   bureau : {de}")
+    b = desktop.get(cfg)
+    print(f"backend fenêtres : {b.name if b else 'AUCUN'}  (config desktop: {cfg.get('desktop')})")
+    if b:
+        wins = b.windows()
+        active = b.active_id()
+        print(f"  fenêtres vues : {len(wins)} ; fenêtre active : {'oui' if active is not None else 'non'} ; actions : {', '.join(b.caps)}")
+        if not wins:
+            print("  ! aucune fenêtre listée : l'outil répond-il ? (kdotool / extension Window Calls : voir README)")
+    else:
+        hint = next((h for k, h in DESKTOP_HINTS.items() if k in de.upper()), None)
+        print(f"  → {hint}" if hint else "  → forcez `desktop:` ou définissez `window_focus_cmd` dans config.yaml")
+    print("saisie de touches :")
+    accepted = _wtype_accepted()
+    print("  wtype    " + ("non" if accepted is None else "oui, accepté par le bureau" if accepted
+                           else "présent mais REFUSÉ par ce bureau (pas de clavier virtuel) → utilisez ydotool"))
+    for t in ("ydotool", "xdotool", "wl-copy"):
+        print(f"  {t:<8} {ok(shutil.which(t))}")
+    if not accepted and not shutil.which("ydotool") and not (shutil.which("xdotool") and os.environ.get("XDG_SESSION_TYPE") != "wayland"):
+        print("  ! aucun outil de saisie utilisable : installez ydotool et lancez son démon (ydotoold)")
+    print("autres :", ", ".join(f"{t}={ok(shutil.which(t))}" for t in
+          ("notify-send", "rg", "espeak-ng", "pactl", "playerctl", "brightnessctl", "nmcli")))
+    for lang in cfg["languages"]:
+        print(f"modèle vocal {lang} : {'ok' if models.find_model(lang, cfg) else 'ABSENT (athena models download ' + lang + ')'}")
+    return 0
+
+
 def cmd_context(args, cfg, commands) -> int:
     env = context.gather(cfg)
     print(env.summary())
@@ -81,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("commands", help="lister les commandes")
     p.add_argument("--lang", choices=["fr", "en"])
     p.set_defaults(fn=cmd_commands)
+    p = sub.add_parser("doctor", help="diagnostic : bureau détecté, outils de saisie, modèles")
+    p.set_defaults(fn=cmd_doctor)
     p = sub.add_parser("context", help="afficher le contexte vu par Athena (fenêtres, active, onglets)")
     p.set_defaults(fn=cmd_context)
     p = sub.add_parser("models", help="gérer les modèles vocaux")

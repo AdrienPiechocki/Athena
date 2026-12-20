@@ -32,6 +32,8 @@ DEFAULTS: dict = {
         "maps": "https://www.openstreetmap.org/search?query={q}",
     },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
+    "desktop": "auto",                  # auto | cyberrealm | sway | hyprland | kde | gnome | x11
+    "type_via_clipboard": False,        # taper via wl-copy + Ctrl+V (si ydotool tape en QWERTY sur AZERTY)
     "window_focus_cmd": None,           # ex: ["mon-script-focus", "{app}"] (sinon détection auto)
     "terminal": None,                   # ex: "kitty" ; sinon détection automatique
 }

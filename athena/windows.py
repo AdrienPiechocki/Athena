@@ -89,23 +89,30 @@ def cyberrealm_find(targets: list[str]) -> dict | None:
     return match_window(cyberrealm_windows(), targets)
 
 
-def window_action_wid(action: str, wid: int, dry: bool = False) -> None:
-    """focus | close | pin | hide sur une fenêtre CyberRealm connue par son id."""
-    if not cyberrealm_available():
-        raise WindowError("no_focus", f"'{action}' nécessite CyberRealm")
-    if _run(["cyberrealm-exec", action, str(wid)], dry):
-        raise WindowError("no_focus", f"cyberrealm-exec {action} a échoué")
+def _backend(cfg: dict | None = None):
+    from . import desktop  # import tardif : desktop dépend de ce module
+    return desktop.get(cfg)
+
+
+def _need_backend(cfg: dict | None):
+    b = _backend(cfg)
+    if not b:
+        raise WindowError("no_focus", "aucun bureau reconnu (voir `athena doctor`, ou réglez `desktop` / `window_focus_cmd`)")
+    return b
+
+
+def window_action_wid(action: str, wid, dry: bool = False, cfg: dict | None = None) -> None:
+    """focus | close | pin | hide sur une fenêtre connue par son id (selon les capacités du bureau)."""
+    _need_backend(cfg).act(action, wid, dry)
 
 
 def window_action(action: str, targets: list[str], cfg: dict, dry: bool = False) -> None:
-    """close | pin | hide | focus sur une fenêtre (CyberRealm uniquement)."""
-    if not cyberrealm_available():
-        raise WindowError("no_focus", f"'{action}' nécessite CyberRealm")
-    w = cyberrealm_find(targets)
+    """focus | close | pin | hide sur la première fenêtre qui correspond aux cibles."""
+    b = _need_backend(cfg)
+    w = b.find(targets)
     if not w:
         raise WindowError("no_focus", f"fenêtre introuvable : {', '.join(targets)}")
-    if _run(["cyberrealm-exec", action, str(w["wid"])], dry):
-        raise WindowError("no_focus", f"cyberrealm-exec {action} a échoué")
+    b.act(action, w["wid"], dry)
 
 
 def _cyberrealm_input(kind: str, arg: str, dry: bool) -> bool:
@@ -129,7 +136,7 @@ def _cyberrealm_input(kind: str, arg: str, dry: bool) -> bool:
 def focus(targets: list[str], cfg: dict, dry: bool = False) -> None:
     """Donne le focus à la première fenêtre dont l'app_id/classe correspond."""
     custom = cfg.get("window_focus_cmd")
-    if not custom and cyberrealm_available():
+    if not custom and _backend(cfg):
         return window_action("focus", targets, cfg, dry)
     for t in targets:
         if custom:
@@ -177,41 +184,60 @@ def parse_combo(combo: str) -> tuple[list[str], str]:
     return mods, parts[-1]
 
 
-def keys(combo: str, cfg: dict, dry: bool = False) -> None:
-    mods, key = parse_combo(combo)
-    if cyberrealm_available() and _cyberrealm_input("key", combo, dry):
-        return
-    if shutil.which("wtype"):
-        sym = KEYSYM.get(key, key.upper() if re.fullmatch(r"f\d+", key) else key)
+def _input_tools() -> list[str]:
+    """Outils de saisie disponibles, par ordre de préférence. xdotool : session X11 seulement."""
+    tools = [t for t in ("wtype", "ydotool") if shutil.which(t)]
+    if shutil.which("xdotool") and os.environ.get("XDG_SESSION_TYPE", "").lower() != "wayland":
+        tools.append("xdotool")
+    return tools
+
+
+_NO_INPUT = ("aucun outil de saisie fonctionnel : wtype (wlroots), ydotool (partout, demande le démon ydotoold) "
+             "ou xdotool (X11)")
+
+
+def _key_argv(tool: str, mods: list[str], key: str) -> list[str] | None:
+    sym = KEYSYM.get(key, key.upper() if re.fullmatch(r"f\d+", key) else key)
+    if tool == "wtype":
         argv = ["wtype"]
         for m in mods:
             argv += ["-M", "logo" if m == "super" else m]
         argv += ["-k", sym]
         for m in reversed(mods):
             argv += ["-m", "logo" if m == "super" else m]
-    elif shutil.which("ydotool"):
+        return argv
+    if tool == "ydotool":
+        if key not in EVDEV:
+            return None
         codes = [EVDEV_MOD[m] for m in mods] + [EVDEV[key]]
-        argv = ["ydotool", "key", *[f"{c}:1" for c in codes], *[f"{c}:0" for c in reversed(codes)]]
-    elif shutil.which("xdotool"):
-        sym = KEYSYM.get(key, key.upper() if re.fullmatch(r"f\d+", key) else key)
-        argv = ["xdotool", "key", "+".join(mods + [sym])]
-    else:
-        raise WindowError("no_input", "aucun outil de saisie (installez wtype ou ydotool)")
-    _run(argv, dry)
+        return ["ydotool", "key", *[f"{c}:1" for c in codes], *[f"{c}:0" for c in reversed(codes)]]
+    return ["xdotool", "key", "+".join(mods + [sym])]
+
+
+def keys(combo: str, cfg: dict, dry: bool = False) -> None:
+    mods, key = parse_combo(combo)
+    if cyberrealm_available() and _cyberrealm_input("key", combo, dry):
+        return
+    for tool in _input_tools():  # le premier qui réussit (wtype échoue sur KDE/GNOME : on passe à ydotool)
+        argv = _key_argv(tool, mods, key)
+        if argv and _run(argv, dry) == 0:
+            return
+    raise WindowError("no_input", _NO_INPUT)
 
 
 def type_text(text: str, cfg: dict, dry: bool = False) -> None:
+    """Tape du texte. `type_via_clipboard: true` : wl-copy + Ctrl+V, utile quand ydotool tape en QWERTY
+    sur un clavier AZERTY (écrase le presse-papiers)."""
     if cyberrealm_available() and _cyberrealm_input("type", text, dry):
         return
-    if shutil.which("wtype"):
-        argv = ["wtype", "--", text]
-    elif shutil.which("ydotool"):
-        argv = ["ydotool", "type", "--", text]
-    elif shutil.which("xdotool"):
-        argv = ["xdotool", "type", "--delay", "25", "--", text]
-    else:
-        raise WindowError("no_input", "aucun outil de saisie (installez wtype ou ydotool)")
-    _run(argv, dry)
+    if cfg.get("type_via_clipboard") and shutil.which("wl-copy") and _run(["wl-copy", "--", text], dry) == 0:
+        return keys("ctrl+v", cfg, dry)
+    for tool in _input_tools():
+        argv = {"wtype": ["wtype", "--", text], "ydotool": ["ydotool", "type", "--", text],
+                "xdotool": ["xdotool", "type", "--delay", "25", "--", text]}[tool]
+        if _run(argv, dry) == 0:
+            return
+    raise WindowError("no_input", _NO_INPUT)
 
 
 # -- noms propres ------------------------------------------------------------
@@ -247,22 +273,23 @@ def type_prefix(text: str, cfg: dict, dry: bool = False) -> None:
                 raise
 
 
-def wait_title(targets: list[str], prefix: str, dry: bool = False, timeout: float = 3.0) -> None:
+def wait_title(targets: list[str], prefix: str, dry: bool = False, timeout: float = 3.0, cfg: dict | None = None) -> None:
     """Vérifie que la fenêtre ciblée affiche bien `prefix` dans son titre (sinon WindowError no_match).
 
-    Garde-fou avant une action destructrice (fermer un onglet). Nécessite CyberRealm (seule source
-    fiable des titres ici) : ailleurs, on refuse plutôt que d'agir à l'aveugle.
+    Garde-fou avant une action destructrice (fermer un onglet). Nécessite un bureau qui donne les titres
+    de fenêtres : sans lui on refuse plutôt que d'agir à l'aveugle.
     """
     if dry:
         print(f"  [dry-run] vérification du titre : « {prefix[:40]} »")
         return
-    if not cyberrealm_available():
-        raise WindowError("no_match", "vérification du titre impossible sans CyberRealm")
+    backend = _backend(cfg)
+    if not backend:
+        raise WindowError("no_match", "vérification du titre impossible : aucun bureau reconnu (voir `athena doctor`)")
     norm = lambda x: re.sub(r"\s+", " ", strip_accents(x.lower())).strip()
     want = norm(prefix)[:40]
     end = time.monotonic() + timeout
     while True:
-        w = cyberrealm_find(targets)
+        w = backend.find(targets)
         if w and norm(str(w.get("title", ""))).startswith(want):
             return
         if time.monotonic() >= end:

@@ -98,6 +98,7 @@ class Retriever:
         n = len(norm)
         used = [False] * n
         matched = 0
+        weight = 0.0  # une correspondance exacte pèse 1, une approximative 0.9 (konsole ≠ console)
         for lit in ph.lits:
             bi, bs = None, 0.0
             for i, t in enumerate(norm):
@@ -108,6 +109,7 @@ class Retriever:
             if bi is not None and bs >= FUZZY:
                 used[bi] = True
                 matched += 1
+                weight += 1.0 if bs == 1.0 else 0.9
         if not matched:
             return None
         values: dict[str, str | int] = {}
@@ -129,7 +131,7 @@ class Retriever:
             for i in idx:
                 used[i] = True
         extras = sum(1 for i in range(n) if not used[i] and norm[i] not in STOP)
-        score = (matched / len(ph.lits)) * (matched / (matched + extras))
+        score = (weight / len(ph.lits)) * (matched / (matched + extras))
         return Match(ph.command, self.lang, values, round(score, 3), ph.template, matched,
                      sum(isinstance(v, int) for v in values.values()))
 

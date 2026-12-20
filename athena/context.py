@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import browser, windows
+from . import browser, desktop, windows
 from .text import STOP, tokenize
 
 
@@ -28,6 +28,7 @@ class Context:
     windows: list[dict] = field(default_factory=list)
     active: dict | None = None
     tabs: list[dict] = field(default_factory=list)
+    backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 
     @property
@@ -43,19 +44,21 @@ class Context:
 
     def summary(self) -> str:
         if not self.windows:
-            return "contexte : (aucune information de fenêtre)"
+            return f"contexte [{self.backend or 'aucun bureau reconnu'}] : (aucune fenêtre connue)"
         names = ", ".join(pretty(w) for w in self.visible)
-        return (f"contexte : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
+        return (f"contexte [{self.backend}] : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
                 f"onglets Firefox={len(self.tabs)}")
 
 
 def gather(cfg: dict, commands: dict | None = None) -> Context:
     ctx = Context(commands=commands or {})
-    if not windows.cyberrealm_available():
+    b = desktop.get(cfg)
+    if not b:
         return ctx
-    ctx.windows = windows.cyberrealm_windows()
-    wid = windows.cyberrealm_focus_id()
-    ctx.active = next((w for w in ctx.windows if w.get("wid") == wid), None) if wid is not None else None
+    ctx.backend = b.name
+    ctx.windows = b.windows()
+    wid = b.active_id()
+    ctx.active = next((w for w in ctx.windows if str(w.get("wid")) == str(wid)), None) if wid is not None else None
     if ctx.has_app("firefox"):
         try:
             ctx.tabs = browser.open_tabs()

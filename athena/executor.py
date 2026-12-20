@@ -41,6 +41,7 @@ DAYS = {
     "en": "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(),
 }
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
+DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
 
@@ -101,7 +102,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     argv: list[str] | None = None
     if cmd.builtin == "terminal":
-        term = cfg.get("terminal") or next((t for t in TERMINALS if shutil.which(t)), None)
+        de = os.environ.get("XDG_CURRENT_DESKTOP", "").upper()  # le terminal du bureau d'abord
+        first = [t for k, ts in DESKTOP_TERMINALS.items() if k in de for t in ts]
+        term = cfg.get("terminal") or next((t for t in first + TERMINALS if shutil.which(t)), None)
         if not term:
             return msgs["no_term"]
         argv = [term]
@@ -110,7 +113,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         w = windows.match_window(env.windows, [app, app.split(".")[-1]], fuzzy=False) if env else None
         if w and cfg.get("open_focuses_existing", True):  # déjà ouverte : on y passe au lieu de la relancer
             try:
-                windows.window_action_wid("focus", w["wid"], dry_run)
+                windows.window_action_wid("focus", w["wid"], dry_run, cfg)
             except windows.WindowError as e:
                 print(f"  ! {e.detail}")
                 return msgs[e.code]
@@ -205,7 +208,7 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
             elif op in ("focus", "close", "pin", "hide") and arg == "@active":  # la fenêtre active (contexte)
                 if not env or not env.active:
                     raise windows.WindowError("no_active", "aucune fenêtre active")
-                windows.window_action_wid(op, env.active["wid"], dry)
+                windows.window_action_wid(op, env.active["wid"], dry, cfg)
             elif op in ("focus", "close", "pin", "hide"):
                 targets: list[str] = []
                 for t in [arg] if isinstance(arg, str) else arg:
@@ -220,7 +223,7 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
             elif op == "type_prefix":
                 windows.type_prefix(_fill(arg, ctx), cfg, dry)
             elif op == "expect_title":
-                windows.wait_title(current, _fill(arg, ctx), dry)
+                windows.wait_title(current, _fill(arg, ctx), dry, cfg=cfg)
             else:
                 raise ValueError(f"étape inconnue : {op}")
     except windows.WindowError as e:
@@ -256,7 +259,7 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
             if kind == "tab" and "firefox.tab.goto" in env.commands:
                 sub = Match(env.commands["firefox.tab.goto"], match.lang, {"tab": obj["title"]}, 1.0, match.phrase)
                 return execute(sub, cfg, dry, env)
-            windows.window_action_wid("focus", obj["wid"], dry)
+            windows.window_action_wid("focus", obj["wid"], dry, cfg)
             return msgs["focused"].format(app=context.pretty(obj))
         windows.focus(windows.expand_targets(spoken, cfg), cfg, dry)  # sans CyberRealm : meilleur effort
         return msgs["focused"].format(app=spoken)

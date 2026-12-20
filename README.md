@@ -41,9 +41,35 @@ athena commands --lang en
 pytest
 ```
 
+## Bureaux pris en charge
+
+Lancez `athena doctor` : il montre le bureau détecté, les fenêtres vues et les outils de saisie disponibles.
+La détection est automatique ; forcez-la avec `desktop:` dans `config.yaml` si besoin.
+
+| Bureau | Outil requis | Fenêtres, active, focus, fermer | Statut |
+|---|---|---|---|
+| CyberRealm | `cyberrealm-exec` | oui (+ épingler, cacher) | **utilisé et testé** |
+| Sway | `swaymsg` | oui | testé sur sorties simulées |
+| Hyprland | `hyprctl` | oui | testé sur sorties simulées |
+| X11 (i3, GNOME/KDE sur X11…) | `wmctrl` (+ `xdotool` pour la fenêtre active) | oui | testé sur sorties simulées |
+| KDE Plasma Wayland | `kdotool` (`cargo install kdotool`) | oui | **testé** (kdotool 0.3.0 : liste, fenêtre active, focus ; la fermeture n'a pas été exécutée) |
+| GNOME Wayland | extension « Window Calls » | oui | **non testé** : signatures D-Bus d'`Activate`/`Close` non documentées |
+| autres wlroots (river, labwc, dwl…) | `window_focus_cmd` (votre script) | focus seulement | contexte vide |
+
+« Testé sur sorties simulées » = le code lit des sorties d'outils conformes à leur documentation, sans avoir été
+essayé sur ce bureau. Si un bureau ne marche pas, `athena doctor` dit quel outil ne répond pas.
+
+**Saisie de touches** (nouvel onglet, Discord…) : `wtype` (wlroots : Sway, Hyprland…) ; sinon `ydotool`
+(KDE/GNOME Wayland : KWin refuse `wtype` ; demande le démon `ydotoold`, vérifié sous KDE) ; `xdotool` sous X11. Athena essaie chaque outil dans l'ordre.
+`ydotool` tape en QWERTY : sur un clavier AZERTY, mettez `type_via_clipboard: true` (utilise `wl-copy` + `Ctrl+V`,
+au prix d'écraser le presse-papiers).
+
+Sans bureau reconnu, la voix et les commandes système, les recherches et l'ouverture d'applications marchent ;
+les commandes de fenêtres répondent par un message clair au lieu d'échouer en silence.
+
 ## Contexte
 
-À **chaque demande**, Athena relève l'état courant (via CyberRealm) : fenêtres ouvertes, fenêtre active (en
+À **chaque demande**, Athena relève l'état courant (via le bureau détecté) : fenêtres ouvertes, fenêtre active (en
 mode focus) et onglets Firefox. `athena context` affiche ce qu'elle voit ; la ligne `contexte :` apparaît aussi
 dans la console à chaque commande. Elle s'en sert pour :
 
@@ -58,7 +84,7 @@ dans la console à chaque commande. Elle s'en sert pour :
 - **Répondre sur l'état** : « qu'est-ce qui est ouvert ? », « quelle est la fenêtre active ? »,
   « quels onglets sont ouverts ? ».
 
-Sans CyberRealm, le contexte est vide et les commandes retombent sur leur comportement de base.
+Le contexte vient du bureau détecté (voir ci-dessus) ; s'il n'y en a pas, il est vide.
 
 ## Recherches
 
@@ -122,7 +148,7 @@ Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app
   est approximative. Firefox met ce fichier à jour toutes les ~15 s : un onglet ouvert à l'instant peut manquer.
 - Pour atteindre un onglet : `Ctrl+L`, `% <titre>`, Entrée (la barre d'adresse cherche dans les onglets ouverts).
 - **Garde-fou** : avant `Ctrl+W`, Athena vérifie que le titre de la fenêtre est bien celui de l'onglet visé
-  (via CyberRealm) et abandonne sinon. Sans CyberRealm, la fermeture ciblée est refusée.
+  (titre fourni par le bureau détecté) et abandonne sinon. Sans bureau reconnu, la fermeture ciblée est refusée.
 - Le son de la page = `Ctrl+M` de Firefox (bascule muet/son de l'onglet).
 - Les chiffres dans une combinaison (`alt+3`) désignent la touche physique de la rangée des chiffres.
 
