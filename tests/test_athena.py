@@ -681,3 +681,24 @@ def test_compound_runs_in_order_with_fresh_context(monkeypatch):
     e = Engine(dict(DEFAULTS), CMDS, dry_run=True, speaker=lambda t, l: said.append(t))
     assert e.on_utterance({"fr": "athena monte le volume puis verrouille l'écran", "en": ""}) == "executed"
     assert order == ["gather", "volume.up", "gather", "system.lock"]        # contexte relevé avant CHAQUE commande
+
+
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "couple la musique", "media.pause"),               # transcription réelle de Vosk pour « coupe »
+    ("fr", "coupe la musique", "media.pause"),
+    ("fr", "arrête la musique", "media.pause"),
+    ("fr", "mets la musique en pause", "media.pause"),
+    ("fr", "pause", "media.pause"),
+    ("fr", "joue la musique", "media.play"),
+    ("fr", "reprends la musique", "media.play"),
+    ("fr", "mets la musique", "media.play"),
+    ("fr", "bascule la lecture", "media.playpause"),
+    ("fr", "coupe le son", "volume.mute"),                    # le son système reste distinct de la musique
+    ("fr", "éteins l'ordinateur", "system.poweroff"),         # « arrête / éteins » ne confond pas musique et machine
+    ("en", "stop the music", "media.pause"),
+    ("en", "pause", "media.pause"),
+    ("en", "play the music", "media.play"),
+])
+def test_media_pause_play_toggle(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd and res[2] >= 0.6, res

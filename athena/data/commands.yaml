@@ -86,11 +86,25 @@
     fr: ["baisse la luminosité", "diminue la luminosité", "plus sombre"]
     en: ["decrease the brightness", "lower the brightness", "dimmer"]
 
-- id: media.playpause
+- id: media.pause           # pause explicite (jamais de relance si c'est déjà en pause)
+  exec: [playerctl, pause]
+  phrases:
+    fr: ["pause", "mets pause", "mets en pause", "pause la musique", "mets la musique en pause", "coupe la musique",
+         "arrête la musique", "stoppe la musique", "stop la musique", "éteins la musique"]
+    en: ["pause", "pause the music", "pause playback", "stop the music", "turn off the music"]
+
+- id: media.play            # lecture explicite
+  exec: [playerctl, play]
+  phrases:
+    fr: ["lecture", "joue", "joue la musique", "mets la musique", "lance la musique", "reprends la musique",
+         "relance la musique"]
+    en: ["play", "play the music", "resume the music", "resume playback", "start the music"]
+
+- id: media.playpause       # bascule
   exec: [playerctl, play-pause]
   phrases:
-    fr: ["lecture", "mets pause", "pause la musique", "reprends la musique", "joue la musique"]
-    en: ["play", "pause", "pause the music", "resume the music", "play the music"]
+    fr: ["bascule la lecture", "lecture pause", "bascule la musique"]
+    en: ["toggle playback", "play pause", "toggle the music"]
 
 - id: media.next
   exec: [playerctl, next]
