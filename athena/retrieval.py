@@ -161,6 +161,8 @@ class Retriever:
                 if not free:
                     return None
                 idx = [i for i in range(free[0], free[-1] + 1) if not used[i]]
+                if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
+                    return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
                 values[name] = " ".join(raw[i] for i in idx)
                 # un champ libre très large ne doit pas écraser une phrase plus précise qui comprend ces mots
                 slot_cost *= 1 - min(0.1, 0.02 * (sum(norm[i] not in STOP for i in idx) - 1))

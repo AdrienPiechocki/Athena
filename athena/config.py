@@ -23,6 +23,7 @@ DEFAULTS: dict = {
         "navigateur": ["firefox"], "browser": ["firefox"],
         "terminal": ["konsole", "kitty", "alacritty", "foot"], "console": ["konsole"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
+        "delphine": ["dolphin"], "dauphin": ["dolphin"], "dolphine": ["dolphin"],   # transcriptions de « Dolphin »
         "explorateur": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
         "explorateur de fichiers": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
         "gestionnaire de fichiers": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
@@ -39,6 +40,7 @@ DEFAULTS: dict = {
     },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
     "desktop": "auto",                  # auto | cyberrealm | sway | hyprland | kde | gnome | x11
+    "tab_switch_timeout": 1.5,          # secondes d'attente que le titre de Firefox suive après un changement d'onglet
     "keyboard_layout": "",              # fr, us, de… (vide = détection automatique de la session)
     "type_via_clipboard": False,        # taper via wl-copy + Ctrl+V (si ydotool tape en QWERTY sur AZERTY)
     "window_focus_cmd": None,           # ex: ["mon-script-focus", "{app}"] (sinon détection auto)

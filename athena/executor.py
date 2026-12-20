@@ -42,6 +42,7 @@ DAYS = {
 }
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
+_TAB_SUFFIX = re.compile(r"\s+(?:dans|sur|de|in|on|in the|on the)\s+(?:firefox|le navigateur|the browser)\s*$", re.I)
 _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
@@ -86,6 +87,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         if spec.get("resolve") == "firefox_tab" and name in ctx:
             if env and env.windows and not env.has_app("firefox"):
                 return msgs["no_firefox"]
+            ctx[name] = _TAB_SUFFIX.sub("", str(ctx[name])).strip() or ctx[name]   # « … dans firefox »
             try:  # liste d'onglets du contexte si disponible (évite une relecture), sinon fichier de session
                 tab = browser.resolve_tab(str(ctx[name]), env.tabs if env and env.windows else None)
             except (OSError, ValueError) as e:
@@ -94,6 +96,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             if not tab:
                 return msgs["no_tab"]
             ctx[name] = tab["title"]
+            ctx[f"{name}_pos"] = tab.get("pos", 0)
+            ctx[f"{name}_alone"] = 1 if len((env.tabs if env and env.windows else [])) == 0 or \
+                len({t["window"] for t in (env.tabs if env and env.windows else [])}) <= 1 else 0
         if spec.get("map") and name in ctx:
             ctx[name] = windows.resolve_mapped(str(ctx[name]), cfg.get(spec["map"]) or {})
 
@@ -241,6 +246,8 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
                 windows.type_text(_fill(arg, ctx), cfg, dry)
             elif op == "type_prefix":
                 windows.type_prefix(_fill(arg, ctx), cfg, dry)
+            elif op == "switch_tab":
+                _switch_tab(_fill(arg, ctx), ctx, current, cfg, dry)
             elif op == "expect_title":
                 windows.wait_title(current, _fill(arg, ctx), dry, cfg=cfg)
             else:
@@ -249,6 +256,43 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
         print(f"  ! {e.detail}")
         return _err_msg(e, msgs)
     return ""
+
+
+def _switch_tab(title: str, ctx: dict, current: list[str], cfg: dict, dry: bool) -> None:
+    """Affiche l'onglet `title` de Firefox, puis vérifie que c'est le bon (sinon WindowError).
+
+    1. par sa position (Alt+n, n ≤ 8) : fiable, ne dépend pas de la barre d'adresse ;
+    2. sinon / si le titre ne suit pas : barre d'adresse « % titre » (Entrée, puis ↓ Entrée si la ligne
+       n'était pas présélectionnée) ;
+    Rien n'est jamais validé sans que le titre de la fenêtre corresponde.
+    """
+    import time
+
+    def confirmed() -> bool:
+        try:
+            windows.wait_title(current, title, dry, timeout=float(cfg.get("tab_switch_timeout", 1.5)), cfg=cfg)
+            return True
+        except windows.WindowError:
+            return False
+
+    pos = int(ctx.get("tab_pos") or 0)
+    if 1 <= pos <= 8 and ctx.get("tab_alone", 1):
+        windows.keys(f"alt+{pos}", cfg, dry)
+        if confirmed():
+            return
+    windows.keys("ctrl+l", cfg, dry)
+    time.sleep(0 if dry else 0.2)
+    windows.type_prefix(f"% {title[:50].rstrip()}", cfg, dry)
+    time.sleep(0 if dry else 0.8)
+    windows.keys("Return", cfg, dry)
+    if confirmed():
+        return
+    windows.keys("Down", cfg, dry)      # la ligne « Aller à l'onglet » n'était pas présélectionnée
+    windows.keys("Return", cfg, dry)
+    if confirmed():
+        return
+    windows.keys("Escape", cfg, dry)    # on referme la barre d'adresse : rien d'autre ne doit partir
+    raise windows.WindowError("no_match", f"impossible d'afficher l'onglet « {title[:40]} »")
 
 
 def _err_msg(e: windows.WindowError, msgs: dict) -> str:

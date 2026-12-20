@@ -268,7 +268,7 @@
     en: ["leave focus mode", "exit focus mode", "back to the desktop"]
 
 - id: cyberrealm.close
-  slots: {app: {type: window}}
+  slots: {app: {type: window, max_words: 3}}
   steps: [{close: "{app}"}]
   say: {fr: "Fenêtre fermée", en: "Window closed"}
   phrases:
@@ -276,14 +276,14 @@
     en: ["close {app}", "close the {app} window"]
 
 - id: cyberrealm.pin
-  slots: {app: {type: window}}
+  slots: {app: {type: window, max_words: 3}}
   steps: [{pin: "{app}"}]
   phrases:
     fr: ["épingle {app}", "désépingle {app}"]
     en: ["pin {app}", "unpin {app}"]
 
 - id: cyberrealm.hide
-  slots: {app: {type: window}}
+  slots: {app: {type: window, max_words: 3}}
   steps: [{hide: "{app}"}]
   phrases:
     fr: ["cache {app}", "masque {app}", "affiche ou cache {app}"]
@@ -298,11 +298,7 @@
   steps:
     - focus: firefox
     - wait: 0.5
-    - keys: ctrl+l
-    - wait: 0.2
-    - type_prefix: "% {tab|short}"   # '%' limite la barre d'adresse aux onglets ouverts
-    - wait: 0.8
-    - keys: Return
+    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
     - expect_title: "{tab}"
   say: {fr: "Voilà", en: "There you go"}
   phrases:
@@ -314,11 +310,7 @@
   steps:
     - focus: firefox
     - wait: 0.5
-    - keys: ctrl+l
-    - wait: 0.2
-    - type_prefix: "% {tab|short}"
-    - wait: 0.8
-    - keys: Return
+    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
     - expect_title: "{tab}"       # on ne ferme que si c'est bien le bon onglet
     - keys: ctrl+w
   say: {fr: "Onglet fermé", en: "Tab closed"}
@@ -331,11 +323,7 @@
   steps:
     - focus: firefox
     - wait: 0.5
-    - keys: ctrl+l
-    - wait: 0.2
-    - type_prefix: "% {tab|short}"
-    - wait: 0.8
-    - keys: Return
+    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
     - expect_title: "{tab}"
     - keys: ctrl+m
   say: {fr: "Son de l'onglet basculé", en: "Tab sound toggled"}

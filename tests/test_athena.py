@@ -497,7 +497,8 @@ def test_goto_delegates_to_tab_command(monkeypatch):
                         lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
     out = execute(R["fr"].search("va sur youtube")[0], dict(DEFAULTS), env=_env())
     assert out == "Voilà"
-    assert ("type", "% Abonnements - YouTube") in calls and ["cyberrealm-exec", "focus", "2"] in calls
+    assert ("keys", "alt+1") in calls and ["cyberrealm-exec", "focus", "2"] in calls      # par la position de l'onglet
+    assert not any(c[0] == "type" for c in calls if isinstance(c, tuple))                # barre d'adresse inutile
     calls.clear()
     assert execute(R["fr"].search("va sur discord")[0], dict(DEFAULTS), env=_env()) == "Je passe sur Vesktop"
     assert calls == [["cyberrealm-exec", "focus", "4"]]
@@ -901,3 +902,84 @@ def test_paste_restores_previous_text_clipboard(azerty, monkeypatch):
     monkeypatch.setattr(windows_mod.time, "sleep", lambda s: None)
     assert windows_mod._paste("nouveau", {}, False)
     assert seen[-1] == (["wl-copy"], b"ancien")              # l'ancien presse-papiers est remis
+
+
+def _tab_goto(monkeypatch, follows: set[str], phrase="va sur youtube"):
+    """Exécute « va sur … » ; le titre de Firefox ne suit que si l'une des touches de `follows` a été envoyée."""
+    from athena import windows
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    state = {"ok": False}
+    real_keys = windows.keys
+
+    def keys(combo, cfg, dry=False):
+        calls.append(("keys", combo))
+        if combo in follows:
+            state["ok"] = True
+    monkeypatch.setattr(windows, "keys", keys)
+    monkeypatch.setattr(windows.time, "sleep", lambda s: None)
+    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {
+        "wid": 2, "app_id": "firefox",
+        "title": ("Abonnements - YouTube — Mozilla Firefox" if state["ok"] else "Autre page — Mozilla Firefox")})
+    return execute(R["fr"].search(phrase)[0], {**DEFAULTS, "tab_switch_timeout": 0.02}, env=_env()), calls
+
+
+def test_tab_switch_falls_back_to_address_bar_then_down_return(monkeypatch):
+    out, calls = _tab_goto(monkeypatch, {"alt+1"})
+    assert out == "Voilà" and ("keys", "alt+1") in calls and ("keys", "ctrl+l") not in calls
+
+
+def test_tab_switch_address_bar_when_position_does_not_follow(monkeypatch):
+    out, calls = _tab_goto(monkeypatch, {"Return"})          # Alt+1 sans effet (session périmée) : barre d'adresse
+    assert out == "Voilà"
+    names = [c[1] for c in calls if c[0] == "keys"]
+    assert names[:3] == ["alt+1", "ctrl+l", "Return"] and "Down" not in names
+    assert ("type", "% Abonnements - YouTube") in calls
+
+
+def test_tab_switch_down_when_row_not_preselected(monkeypatch):
+    out, calls = _tab_goto(monkeypatch, {"Down"})           # Entrée seul ne bascule pas : il faut descendre d'une ligne
+    names = [c[1] for c in calls if c[0] == "keys"]
+    assert out == "Voilà" and names == ["alt+1", "ctrl+l", "Return", "Down", "Return"]
+
+
+def test_tab_switch_gives_up_cleanly(monkeypatch):
+    out, calls = _tab_goto(monkeypatch, set())
+    names = [c[1] for c in calls if c[0] == "keys"]
+    assert out == "Je ne trouve pas cet onglet" and names[-1] == "Escape"   # barre d'adresse refermée, rien d'autre ne part
+
+
+def test_close_tab_never_sends_ctrl_w_when_switch_failed(monkeypatch):
+    out, calls = _tab_goto(monkeypatch, set(), "ferme l'onglet youtube")
+    assert ("keys", "ctrl+w") not in calls and out == "Je ne trouve pas cet onglet"
+
+
+def test_tab_phrase_variants_from_voice():
+    for t in ["vais sur l'onglet de recherche de la tarte aux fraises dans firefox",     # vraie transcription
+              "va sur l'onglet de recherche de la tarte de la recette de tarte aux fraises sur firefox"]:
+        assert top("fr", t)[0] == "firefox.tab.goto", t
+    from athena.executor import _TAB_SUFFIX
+    assert _TAB_SUFFIX.sub("", "recette de tarte aux fraises sur firefox") == "recette de tarte aux fraises"
+    assert _TAB_SUFFIX.sub("", "fraises dans le navigateur") == "fraises"
+    assert _TAB_SUFFIX.sub("", "tarte aux fraises") == "tarte aux fraises"
+
+
+def test_conversation_is_not_a_close_command():
+    """Phrase de conversation finissant par « ferme » : le nom de fenêtre est trop long pour être un nom."""
+    r = R["fr"].search("je parle de l'explorateur de fichiers il faut qu'il ferme")
+    assert not r or r[0].command.id != "cyberrealm.close"
+    assert R["fr"].search("ferme l'explorateur de fichiers")[0].slots == {"app": "explorateur de fichiers"}
+    assert R["fr"].search("ferme firefox, dolphin et konsole")[0].command.id == "cyberrealm.close"
+
+
+@pytest.mark.parametrize("text,app", [
+    ("ferme aussi dolphin entier", "dolphin"),                # transcription réelle : « entier » n'est pas un nom
+    ("ferme complètement firefox", "firefox"),
+])
+def test_filler_words_do_not_stick_to_window_name(text, app):
+    assert R["fr"].search(text)[0].slots == {"app": app}
+
+
+def test_delphine_means_dolphin():
+    from athena import windows
+    assert "dolphin" in windows.expand_targets("delphine", dict(DEFAULTS))

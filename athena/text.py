@@ -11,13 +11,14 @@ STOP = frozenset(
     moi me ma mon mes je tu peux pouvez veux voudrais ce cette ces pourcent
     the an to of please my i can you could would for in at and it now percent percentage
     j que qu demande demander aimerais aimerai souhaite besoin pourrais pourriez voudrait merci alors bon ok
-    want need like ask thanks hey also too aussi encore""".split()
+    want need like ask thanks hey also too aussi encore
+    entier entiere entierement complet complete completement totalement whole entirely fully completely""".split()
 )
 
 # Infinitifs/formes irrégulières ramenés à l'impératif des phrases du catalogue ("je veux aller sur…").
 IRREGULAR = {"mettre": "mets", "mettez": "mets", "mettons": "mets",
              "mais": "mets", "met": "mets", "mait": "mets",  # homophones entendus par Vosk (« mais le volume ») "eteindre": "eteins", "eteignez": "eteins",
-             "aller": "va", "allez": "va", "voir": "affiche", "montrer": "affiche"}
+             "aller": "va", "allez": "va", "vais": "va", "vas": "va", "vat": "va", "voir": "affiche", "montrer": "affiche"}
 
 
 def strip_accents(s: str) -> str:
