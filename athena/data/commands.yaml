@@ -278,8 +278,10 @@
     - type: "{message}"
   say: {fr: "Message prêt pour {contact}. Dites envoie pour l'envoyer", en: "Message ready for {contact}. Say send to send it"}
   phrases:
-    fr: ["écris à {text}", "écris un message à {text}", "prépare un message pour {text}", "dis à {text}"]
-    en: ["write to {text}", "write a message to {text}", "type a message to {text}", "tell {text}"]
+    fr: ["écris à {text}", "écris un message à {text}", "prépare un message pour {text}", "dis à {text}",
+         "envoie un message à {text}", "envoie à {text}"]   # « envoie » prépare seulement le brouillon : on envoie en 2e temps
+    en: ["write to {text}", "write a message to {text}", "type a message to {text}", "tell {text}",
+         "send a message to {text}"]
 
 - id: discord.write_test
   slots: {contact: {type: text, map: contacts, known_only: true, joined: true}}   # contact CONNU exigé
@@ -295,8 +297,9 @@
     - type: "test"
   say: {fr: "Message de test prêt pour {contact}. Dites envoie pour l'envoyer", en: "Test message ready for {contact}. Say send to send it"}
   phrases:
-    fr: ["écris un message de test à {contact}", "prépare un message de test pour {contact}"]
-    en: ["write a test message to {contact}", "type a test message to {contact}"]
+    fr: ["écris un message de test à {contact}", "prépare un message de test pour {contact}",
+         "envoie un message de test à {contact}", "envoie un test à {contact}"]
+    en: ["write a test message to {contact}", "type a test message to {contact}", "send a test message to {contact}"]
 
 - id: discord.send
   steps: [{focus: [discord, vesktop, legcord]}, {wait: 0.3}, {keys: Return}]

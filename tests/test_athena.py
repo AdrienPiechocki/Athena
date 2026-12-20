@@ -1084,3 +1084,23 @@ def test_conversation_still_accepts_unlisted_names(monkeypatch):
     calls = _spy(monkeypatch)
     execute(R["fr"].search("affiche ma conversation discord avec paul")[0], {**DEFAULTS, "contacts": CONTACTS}, env=_env())
     assert ("type", "paul") in calls                      # ouvrir une conversation reste permissif : rien n'est écrit
+
+
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "envoie un message de test à jules", "discord.write_test"),          # transcription réelle de Vosk
+    ("fr", "envoie un test à jules", "discord.write_test"),
+    ("fr", "envoie un message à jules bonjour", "discord.write"),
+    ("fr", "envoie à jules salut", "discord.write"),
+    ("fr", "envoie le message", "discord.send"),                                  # sans destinataire : envoi du brouillon
+    ("en", "send a test message to jules", "discord.write_test"),
+    ("en", "send the message", "discord.send"),
+])
+def test_envoie_prepares_draft_with_recipient(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd, res
+
+
+def test_envoie_with_recipient_never_presses_enter_after_message(monkeypatch):
+    out, calls = _write(monkeypatch, "envoie un message de test à jules")
+    assert out.startswith("Message de test prêt") and ("type", "test") in calls
+    assert [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"] == ["ctrl+k", "Return"]
