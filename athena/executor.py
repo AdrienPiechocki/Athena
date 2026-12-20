@@ -16,6 +16,7 @@ MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
            "failed": "La commande a échoué", "no_term": "Aucun terminal trouvé",
            "no_focus": "Je ne trouve pas la fenêtre", "no_input": "Je ne peux pas envoyer de touches",
+           "no_contact": "Je ne connais pas ce contact : ajoutez-le dans config.yaml", "no_message": "Quel message ?",
            "no_tab": "Je ne trouve pas cet onglet", "no_match": "Je ne trouve pas cet onglet",
            "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
            "no_nth": "Il n'y a pas de résultat {n}",
@@ -25,6 +26,7 @@ MSG = {
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
+           "no_contact": "I don't know that contact: add it to config.yaml", "no_message": "What message?",
            "no_tab": "I can't find that tab", "no_match": "I can't find that tab",
            "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
            "no_nth": "There is no result {n}",
@@ -99,8 +101,19 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             ctx[f"{name}_pos"] = tab.get("pos", 0)
             ctx[f"{name}_alone"] = 1 if len((env.tabs if env and env.windows else [])) == 0 or \
                 len({t["window"] for t in (env.tabs if env and env.windows else [])}) <= 1 else 0
+        if spec.get("split_contact") and name in ctx:   # « jules bonjour ça va » -> contact + message
+            contact, message = windows.split_contact(str(ctx[name]), cfg.get(spec["split_contact"]) or {})
+            if not contact:
+                return msgs["no_contact"]
+            if not message:
+                return msgs["no_message"]
+            ctx["contact"], ctx["message"] = contact, message
+            continue
         if spec.get("map") and name in ctx:
-            ctx[name] = windows.resolve_mapped(str(ctx[name]), cfg.get(spec["map"]) or {})
+            known = windows.resolve_mapped(str(ctx[name]), cfg.get(spec["map"]) or {}, strict=bool(spec.get("known_only")))
+            if known is None:   # écrire : jamais à un nom deviné
+                return msgs["no_contact"]
+            ctx[name] = known
 
     steps = (cmd.by_app.get(env.active_app) if env and cmd.by_app else None) or cmd.steps
     if steps:

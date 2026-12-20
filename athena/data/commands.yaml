@@ -263,6 +263,48 @@
          "show the conversation with {contact}", "open the conversation with {contact}",
          "show me my chat with {contact}", "open my chat with {contact}"]
 
+# Écrire à un contact : le message est TAPÉ mais jamais envoyé. On relit, puis « envoie » (ou Entrée).
+- id: discord.write
+  slots: {text: {type: text, split_contact: contacts, joined: true}}   # « jules bonjour ça va » : contact connu + message
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k
+    - wait: 0.5
+    - type: "{contact}"
+    - wait: 1.0
+    - keys: Return
+    - wait: 0.8
+    - type: "{message}"
+  say: {fr: "Message prêt pour {contact}. Dites envoie pour l'envoyer", en: "Message ready for {contact}. Say send to send it"}
+  phrases:
+    fr: ["écris à {text}", "écris un message à {text}", "prépare un message pour {text}", "dis à {text}"]
+    en: ["write to {text}", "write a message to {text}", "type a message to {text}", "tell {text}"]
+
+- id: discord.write_test
+  slots: {contact: {type: text, map: contacts, known_only: true, joined: true}}   # contact CONNU exigé
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k
+    - wait: 0.5
+    - type: "{contact}"
+    - wait: 1.0
+    - keys: Return
+    - wait: 0.8
+    - type: "test"
+  say: {fr: "Message de test prêt pour {contact}. Dites envoie pour l'envoyer", en: "Test message ready for {contact}. Say send to send it"}
+  phrases:
+    fr: ["écris un message de test à {contact}", "prépare un message de test pour {contact}"]
+    en: ["write a test message to {contact}", "type a test message to {contact}"]
+
+- id: discord.send
+  steps: [{focus: [discord, vesktop, legcord]}, {wait: 0.3}, {keys: Return}]
+  say: {fr: "Message envoyé", en: "Message sent"}
+  phrases:
+    fr: ["envoie le message", "envoie-le", "envoie ce message", "envoie sur discord"]
+    en: ["send the message", "send it", "send this message", "send it on discord"]
+
 # --- CyberRealm (bureau 3D, IPC cyberrealm-exec) ---
 
 - id: cyberrealm.unfocus

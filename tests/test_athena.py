@@ -999,14 +999,88 @@ def test_goto_in_firefox_restricts_to_tabs(monkeypatch):
 
 
 @pytest.mark.parametrize("lang,text", [
-    ("fr", "montre-moi la conversation avec thibault"),            # transcription réelle de Vosk
-    ("fr", "affiche la conversation avec thibault"),
-    ("fr", "ouvre ma conversation avec thibault"),
-    ("fr", "ouvre ma discussion avec thibault"),
-    ("fr", "affiche ma conversation discord avec thibault"),
-    ("en", "show me my chat with thibault"),
-    ("en", "open the conversation with thibault"),
+    ("fr", "montre-moi la conversation avec jules"),            # transcription réelle de Vosk
+    ("fr", "affiche la conversation avec jules"),
+    ("fr", "ouvre ma conversation avec jules"),
+    ("fr", "ouvre ma discussion avec jules"),
+    ("fr", "affiche ma conversation discord avec jules"),
+    ("en", "show me my chat with jules"),
+    ("en", "open the conversation with jules"),
 ])
 def test_discord_conversation_without_saying_discord(lang, text):
     res = top(lang, text)
-    assert res and res[0] == "discord.conversation" and res[1] == {"contact": "thibault"}, res
+    assert res and res[0] == "discord.conversation" and res[1] == {"contact": "jules"}, res
+
+
+# ---- Écrire à un contact (brouillon, jamais envoyé automatiquement) ----
+CONTACTS = {"jules": "xk_gamer42", "lucas": "kaybee_z", "jean paul": "jp_gaming"}
+
+
+def test_split_contact_requires_a_known_contact():
+    from athena.windows import split_contact
+    assert split_contact("jules bonjour ça va", CONTACTS) == ("xk_gamer42", "bonjour ça va")
+    assert split_contact("Jule salut", CONTACTS) == ("xk_gamer42", "salut")                  # faute de transcription tolérée
+    assert split_contact("jean paul à demain", CONTACTS) == ("jp_gaming", "à demain")        # contact en deux mots
+    assert split_contact("lucas", CONTACTS) == ("kaybee_z", "")
+    assert split_contact("paul salut", CONTACTS)[0] == ""                                     # inconnu : jamais deviné
+    assert split_contact("salut jules", CONTACTS)[0] == ""                                 # le contact vient en premier
+
+
+def _write(monkeypatch, text, contacts=CONTACTS):
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    cfg = {**DEFAULTS, "contacts": contacts}
+    return execute(R["fr"].search(text)[0], cfg, env=_env()), calls
+
+
+def test_write_types_the_message_but_never_sends(monkeypatch):
+    out, calls = _write(monkeypatch, "écris à jules bonjour comment ça va")
+    assert out == "Message prêt pour xk_gamer42. Dites envoie pour l'envoyer"
+    typed = [c[1] for c in calls if isinstance(c, tuple) and c[0] == "type"]
+    assert typed == ["xk_gamer42", "bonjour comment ça va"]
+    keys = [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"]
+    assert keys == ["ctrl+k", "Return"]                  # Entrée seulement pour ouvrir la conversation, pas après le message
+
+
+def test_write_unknown_contact_or_empty_message_types_nothing(monkeypatch):
+    out, calls = _write(monkeypatch, "écris à paul salut")
+    assert out.startswith("Je ne connais pas ce contact") and not any(c[0] == "type" for c in calls if isinstance(c, tuple))
+    out, calls = _write(monkeypatch, "écris à lucas")
+    assert out == "Quel message ?" and not any(c[0] == "type" for c in calls if isinstance(c, tuple))
+
+
+def test_write_test_message_and_send(monkeypatch):
+    out, calls = _write(monkeypatch, "écris un message de test à jules")
+    assert [c[1] for c in calls if isinstance(c, tuple) and c[0] == "type"] == ["xk_gamer42", "test"]
+    assert out.startswith("Message de test prêt pour xk_gamer42")
+    out, calls = _write(monkeypatch, "envoie le message")
+    assert out == "Message envoyé" and [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"] == ["Return"]
+
+
+def test_message_with_and_is_not_split():
+    plan = _engine().plan_compound({"fr": "écris à lucas du pain et du fromage", "en": ""})
+    assert plan is None                                    # un seul message : « et » en fait partie
+
+
+def test_written_message_restores_apostrophes():
+    from athena.windows import split_contact
+    assert split_contact("jules j arrive dans l heure qu il vienne", CONTACTS)[1] == "j'arrive dans l'heure qu'il vienne"
+    assert split_contact("jules à demain", CONTACTS)[1] == "à demain"               # pas de fausse élision
+    assert split_contact("jules c est bon", CONTACTS)[1] == "c'est bon"
+
+
+def test_write_test_refuses_unknown_or_garbled_contact(monkeypatch):
+    out, calls = _write(monkeypatch, "écris un message de test à envoie un de jules")      # transcription réelle
+    assert out.startswith("Je ne connais pas ce contact")
+    assert calls == []                                                                         # pas même la recherche Discord
+    out, calls = _write(monkeypatch, "écris un message de test à paul")
+    assert out.startswith("Je ne connais pas ce contact") and calls == []
+    out, calls = _write(monkeypatch, "écris un message de test à jules")
+    assert out.startswith("Message de test prêt") and ("type", "test") in calls
+
+
+def test_conversation_still_accepts_unlisted_names(monkeypatch):
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    execute(R["fr"].search("affiche ma conversation discord avec paul")[0], {**DEFAULTS, "contacts": CONTACTS}, env=_env())
+    assert ("type", "paul") in calls                      # ouvrir une conversation reste permissif : rien n'est écrit

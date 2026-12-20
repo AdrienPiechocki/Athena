@@ -284,7 +284,7 @@ def type_text(text: str, cfg: dict, dry: bool = False) -> None:
 
 
 # -- noms propres ------------------------------------------------------------
-def resolve_mapped(spoken: str, mapping: dict[str, str]) -> str:
+def resolve_mapped(spoken: str, mapping: dict[str, str], strict: bool = False) -> str | None:
     """Rapproche ce que la reconnaissance a compris d'un nom connu (config) ; sinon texte brut.
 
     Utile pour les pseudos que la reconnaissance vocale ne sait pas écrire.
@@ -296,7 +296,31 @@ def resolve_mapped(spoken: str, mapping: dict[str, str]) -> str:
         s = SequenceMatcher(None, q, norm(heard)).ratio()
         if s > best_s:
             best, best_s = typed, s
-    return best if best is not None and best_s >= 0.7 else spoken
+    if best is not None and best_s >= 0.7:
+        return best
+    return None if strict else spoken
+
+
+def split_contact(spoken: str, contacts: dict[str, str]) -> tuple[str, str]:
+    """« jules bonjour ça va » -> (pseudo, « bonjour ça va »). Le contact doit être CONNU (config.yaml) :
+    on n'écrit jamais à quelqu'un dont on a deviné le nom. Retourne ('', spoken) sinon."""
+    words = spoken.split()
+    norm = lambda s: re.sub(r"\W+", "", strip_accents(s.lower()))
+    best, best_n, best_s = "", 0, 0.0
+    for heard, typed in contacts.items():
+        n = len(heard.split())
+        if n > len(words):
+            continue
+        s = SequenceMatcher(None, norm(" ".join(words[:n])), norm(heard)).ratio()
+        if s >= 0.75 and (s, n) > (best_s, best_n):
+            best, best_n, best_s = typed, n, s
+    message = _elide(" ".join(words[best_n:]).strip())
+    return (best, message) if best else ("", spoken)
+
+
+def _elide(text: str) -> str:
+    """« j arrive », « l ami », « qu il vient » -> « j'arrive »… (la reconnaissance coupe aux apostrophes)."""
+    return re.sub(r"\b(qu|[ldjnmcst])\s+(?=[a-zàâäéèêëîïôöùûüç])", r"\1'", text, flags=re.I)
 
 
 def type_prefix(text: str, cfg: dict, dry: bool = False) -> None:
