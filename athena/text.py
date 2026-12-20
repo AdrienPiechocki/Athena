@@ -29,12 +29,15 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
     return raw, [IRREGULAR.get(n, n) for n in map(strip_accents, raw)]
 
 
+PREFIX_SIM = 0.951  # valeur réservée : « même verbe / même mot fléchi » (ouvre/ouvrir, actif/actifs)
+
+
 def similar(a: str, b: str) -> float:
     """Similarité de deux mots. Des formes d'un même verbe (ouvre/ouvrir, open/opening) comptent comme proches."""
     if a == b:
         return 1.0
     if min(len(a), len(b)) >= 4 and a[:4] == b[:4] and abs(len(a) - len(b)) <= 3:
-        return 0.9
+        return PREFIX_SIM
     return SequenceMatcher(None, a, b).ratio()
 
 

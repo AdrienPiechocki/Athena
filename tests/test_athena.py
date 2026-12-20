@@ -603,3 +603,21 @@ def test_close_several_targets_and_never_ambiguous(monkeypatch):
     calls.clear()
     execute(R["fr"].search("ferme console")[0], dict(DEFAULTS))
     assert calls == [["cyberrealm-exec", "close", "5"]]                      # « console » = Konsole (alias)
+
+
+@pytest.mark.parametrize("lang,text,cmd", [
+    ("fr", "ferme l'onglet actifs de firefox", "firefox.tab.close_current"),       # transcription réelle de Vosk
+    ("fr", "ferme l'onglet actif", "firefox.tab.close_current"),
+    ("fr", "ferme l'onglet courant", "firefox.tab.close_current"),
+    ("fr", "ferme l'onglet twitch", "firefox.tab.close"),                          # un onglet nommé reste nommé
+    ("fr", "ferme cet onglet", "window.closetab"),                                  # fenêtre active, pas forcément Firefox
+    ("fr", "coupe le son de l'onglet actif", "firefox.tab.mute_current"),
+    ("fr", "coupe le son de l'onglet twitch", "firefox.tab.mute_named"),
+    ("fr", "recharge l'onglet actif", "firefox.tab.reload_current"),
+    ("en", "close the active tab in firefox", "firefox.tab.close_current"),
+    ("en", "close the twitch tab", "firefox.tab.close"),
+    ("en", "mute the current tab", "firefox.tab.mute_current"),
+])
+def test_active_tab_vs_named_tab(lang, text, cmd):
+    res = top(lang, text)
+    assert res and res[0] == cmd, res

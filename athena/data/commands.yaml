@@ -327,8 +327,27 @@
   steps: [{focus: firefox}, {wait: 0.3}, {keys: ctrl+m}]
   say: {fr: "Son de la page basculé", en: "Page sound toggled"}
   phrases:
-    fr: ["coupe le son de la page", "coupe le son de cet onglet", "remets le son de la page", "mute la page"]
-    en: ["mute this tab", "unmute this tab", "mute the page", "toggle the page sound"]
+    fr: ["coupe le son de la page", "coupe le son de cet onglet", "remets le son de la page", "mute la page",
+         "coupe le son de l'onglet actif", "coupe le son de l'onglet courant", "remets le son de l'onglet actif"]
+    en: ["mute this tab", "unmute this tab", "mute the page", "toggle the page sound",
+         "mute the active tab", "mute the current tab", "unmute the active tab"]
+
+# « l'onglet actif » = celui qui est affiché dans Firefox : pas besoin de le nommer.
+- id: firefox.tab.close_current
+  steps: [{focus: firefox}, {wait: 0.3}, {keys: ctrl+w}]
+  say: {fr: "Onglet fermé", en: "Tab closed"}
+  phrases:
+    fr: ["ferme l'onglet actif de firefox", "ferme l'onglet actif", "ferme l'onglet courant", "ferme l'onglet actuel",
+         "ferme l'onglet en cours"]
+    en: ["close the active tab in firefox", "close the active tab", "close the current tab in firefox",
+         "close the current tab"]
+
+- id: firefox.tab.reload_current
+  steps: [{focus: firefox}, {wait: 0.3}, {keys: F5}]
+  say: {fr: "Page rechargée", en: "Page reloaded"}
+  phrases:
+    fr: ["recharge l'onglet actif", "recharge l'onglet courant", "recharge la page de firefox", "actualise l'onglet actif"]
+    en: ["reload the active tab", "reload the current tab", "refresh the active tab"]
 
 - id: firefox.tab.number
   slots: {n: {type: int, min: 1, max: 8}}

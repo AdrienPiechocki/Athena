@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .commands import SLOT_RE, Command
-from .text import STOP, best_number_run, similar, tokenize
+from .text import PREFIX_SIM, STOP, best_number_run, similar, tokenize
 
 FUZZY = 0.84  # similarité minimale entre un mot dit et un mot attendu
 
@@ -98,7 +98,7 @@ class Retriever:
         n = len(norm)
         used = [False] * n
         matched = 0
-        weight = 0.0  # une correspondance exacte pèse 1, une approximative 0.9 (konsole ≠ console)
+        weight = 0.0  # exacte : 1 ; forme fléchie (ouvrir/ouvre) : 0.98 ; approximative : 0.9 (konsole ≠ console)
         for lit in ph.lits:
             bi, bs = None, 0.0
             for i, t in enumerate(norm):
@@ -109,10 +109,11 @@ class Retriever:
             if bi is not None and bs >= FUZZY:
                 used[bi] = True
                 matched += 1
-                weight += 1.0 if bs == 1.0 else 0.9
+                weight += 1.0 if bs == 1.0 else 0.98 if bs == PREFIX_SIM else 0.9
         if not matched:
             return None
         values: dict[str, str | int] = {}
+        slot_cost = 1.0
         for name in ph.slots:
             spec = ph.command.slots.get(name, {})
             if spec.get("type") == "int":
@@ -128,10 +129,12 @@ class Retriever:
                     return None
                 idx = [i for i in range(free[0], free[-1] + 1) if not used[i]]
                 values[name] = " ".join(raw[i] for i in idx)
+                # un champ libre très large ne doit pas écraser une phrase plus précise qui comprend ces mots
+                slot_cost *= 1 - min(0.1, 0.02 * (sum(norm[i] not in STOP for i in idx) - 1))
             for i in idx:
                 used[i] = True
         extras = sum(1 for i in range(n) if not used[i] and norm[i] not in STOP)
-        score = (weight / len(ph.lits)) * (matched / (matched + extras))
+        score = (weight / len(ph.lits)) * (matched / (matched + extras)) * slot_cost
         return Match(ph.command, self.lang, values, round(score, 3), ph.template, matched,
                      sum(isinstance(v, int) for v in values.values()))
 
