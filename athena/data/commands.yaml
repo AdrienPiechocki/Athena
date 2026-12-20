@@ -255,8 +255,13 @@
     - keys: Return
   say: {fr: "Conversation avec {contact}", en: "Conversation with {contact}"}
   phrases:
-    fr: ["affiche ma conversation discord avec {contact}", "ouvre ma conversation avec {contact} sur discord"]
-    en: ["show my discord conversation with {contact}", "open my conversation with {contact} on discord"]
+    fr: ["affiche ma conversation discord avec {contact}", "ouvre ma conversation avec {contact} sur discord",
+         "affiche la conversation avec {contact}", "montre-moi la conversation avec {contact}",
+         "ouvre la conversation avec {contact}", "va sur la conversation avec {contact}",
+         "ouvre ma discussion avec {contact}", "affiche ma discussion avec {contact}"]
+    en: ["show my discord conversation with {contact}", "open my conversation with {contact} on discord",
+         "show the conversation with {contact}", "open the conversation with {contact}",
+         "show me my chat with {contact}", "open my chat with {contact}"]
 
 # --- CyberRealm (bureau 3D, IPC cyberrealm-exec) ---
 

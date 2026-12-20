@@ -996,3 +996,17 @@ def test_goto_in_firefox_restricts_to_tabs(monkeypatch):
     assert context.resolve_target("twitch sur firefox", env, dict(DEFAULTS))[1]["pos"] == 2
     assert context.resolve_target("discord dans firefox", env, dict(DEFAULTS)) is None     # pas un onglet : on ne bascule pas ailleurs
     assert context.resolve_target("dashboard", env, dict(DEFAULTS))[0] == "tab"            # sans suffixe : inchangé
+
+
+@pytest.mark.parametrize("lang,text", [
+    ("fr", "montre-moi la conversation avec thibault"),            # transcription réelle de Vosk
+    ("fr", "affiche la conversation avec thibault"),
+    ("fr", "ouvre ma conversation avec thibault"),
+    ("fr", "ouvre ma discussion avec thibault"),
+    ("fr", "affiche ma conversation discord avec thibault"),
+    ("en", "show me my chat with thibault"),
+    ("en", "open the conversation with thibault"),
+])
+def test_discord_conversation_without_saying_discord(lang, text):
+    res = top(lang, text)
+    assert res and res[0] == "discord.conversation" and res[1] == {"contact": "thibault"}, res
