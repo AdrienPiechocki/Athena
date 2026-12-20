@@ -20,7 +20,7 @@ DEFAULTS: dict = {
     "window_aliases": {
         "discord": ["discord", "vesktop", "legcord"],
         "navigateur": ["firefox"], "browser": ["firefox"],
-        "terminal": ["konsole", "kitty", "alacritty", "foot"],
+        "terminal": ["konsole", "kitty", "alacritty", "foot"], "console": ["konsole"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
     },
     "search_roots": ["~"],              # où chercher les fichiers

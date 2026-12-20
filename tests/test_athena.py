@@ -577,3 +577,29 @@ def test_terminal_depends_on_desktop(monkeypatch):
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "dwl:wlr")
     execute(m, dict(DEFAULTS))
     assert spawned == [["konsole"], ["foot"], ["kitty"]]
+
+
+def test_close_several_targets_and_never_ambiguous(monkeypatch):
+    """« ferme firefox et console » : une action par cible ; plusieurs fenêtres Konsole -> on n'en ferme aucune."""
+    from athena import windows
+    from athena.executor import execute
+    wins = [{"wid": 2, "app_id": "firefox", "title": "x", "hidden": False},
+            {"wid": 5, "app_id": "org.kde.konsole", "title": "a", "hidden": False},
+            {"wid": 6, "app_id": "org.kde.konsole", "title": "b", "hidden": False},
+            {"wid": 7, "app_id": "org.kde.dolphin", "title": "d", "hidden": False}]
+    calls = []
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(windows, "cyberrealm_windows", lambda: wins)
+    monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
+    m = R["fr"].search("ferme firefox et console")[0]
+    assert m.slots == {"app": "firefox et console"}
+    out = execute(m, dict(DEFAULTS))
+    assert calls == [["cyberrealm-exec", "close", "2"]]                      # Firefox fermé, aucune Konsole
+    assert out == "Il y a plusieurs fenêtres konsole, je n'y ai pas touché : dites « ferme cette fenêtre »"
+    calls.clear()
+    assert execute(R["fr"].search("ferme firefox et dolphin")[0], dict(DEFAULTS)) == "Fenêtre fermée"
+    assert calls == [["cyberrealm-exec", "close", "2"], ["cyberrealm-exec", "close", "7"]]   # deux cibles, deux actions
+    wins[:] = [w for w in wins if w["wid"] != 6]                             # une seule Konsole : sans ambiguïté
+    calls.clear()
+    execute(R["fr"].search("ferme console")[0], dict(DEFAULTS))
+    assert calls == [["cyberrealm-exec", "close", "5"]]                      # « console » = Konsole (alias)

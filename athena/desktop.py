@@ -53,6 +53,9 @@ class Backend:
     def find(self, targets: list[str]) -> dict | None:
         return windows.match_window(self.windows(), targets)
 
+    def find_all(self, targets: list[str]) -> list[dict]:
+        return windows.match_windows(self.windows(), targets)
+
     def argv(self, action: str, wid) -> list[str] | None:
         return None
 
@@ -79,6 +82,9 @@ class CyberRealm(Backend):
 
     def find(self, targets):
         return windows.cyberrealm_find(targets)
+
+    def find_all(self, targets):
+        return windows.match_windows(windows.cyberrealm_windows(), targets)
 
     def argv(self, action, wid):
         return ["cyberrealm-exec", action, str(wid)]

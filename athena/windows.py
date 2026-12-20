@@ -20,9 +20,9 @@ from .text import strip_accents
 class WindowError(Exception):
     """code : no_focus (aucun outil/fenêtre introuvable) | no_input (aucun outil de saisie)."""
 
-    def __init__(self, code: str, detail: str = ""):
+    def __init__(self, code: str, detail: str = "", app: str = ""):
         super().__init__(detail or code)
-        self.code, self.detail = code, detail
+        self.code, self.detail, self.app = code, detail, app
 
 
 def _run(argv: list[str], dry: bool) -> int:
@@ -67,22 +67,28 @@ def cyberrealm_focus_id() -> int | None:
     return d.get("window_id") if d.get("active") and d.get("window_id", -1) >= 0 else None
 
 
-def match_window(wins: list[dict], targets: list[str], fuzzy: bool = True) -> dict | None:
-    """Première fenêtre dont l'app_id correspond à l'une des cibles (ordre des cibles)."""
+def match_windows(wins: list[dict], targets: list[str], fuzzy: bool = True) -> list[dict]:
+    """TOUTES les fenêtres de la première cible qui correspond (une appli peut avoir plusieurs fenêtres)."""
     for t in targets:
         t = t.lower()
-        for w in wins:
-            app = str(w.get("app_id", "")).lower()
-            if app == t or app.split(".")[-1] == t.split(".")[-1]:
-                return w
+        hit = [w for w in wins if str(w.get("app_id", "")).lower() == t
+               or str(w.get("app_id", "")).lower().split(".")[-1] == t.split(".")[-1]]
+        if hit:
+            return hit
     if fuzzy:  # 2e passage : approximatif (erreurs de transcription)
         for t in targets:
             t = t.lower().split(".")[-1]
-            for w in wins:
-                app = str(w.get("app_id", "")).lower().split(".")[-1]
-                if len(t) >= 4 and SequenceMatcher(None, t, app).ratio() >= 0.85:
-                    return w
-    return None
+            hit = [w for w in wins if len(t) >= 4 and SequenceMatcher(
+                None, t, str(w.get("app_id", "")).lower().split(".")[-1]).ratio() >= 0.85]
+            if hit:
+                return hit
+    return []
+
+
+def match_window(wins: list[dict], targets: list[str], fuzzy: bool = True) -> dict | None:
+    """Première fenêtre dont l'app_id correspond à l'une des cibles (ordre des cibles)."""
+    hit = match_windows(wins, targets, fuzzy)
+    return hit[0] if hit else None
 
 
 def cyberrealm_find(targets: list[str]) -> dict | None:
@@ -112,6 +118,11 @@ def window_action(action: str, targets: list[str], cfg: dict, dry: bool = False)
     w = b.find(targets)
     if not w:
         raise WindowError("no_focus", f"fenêtre introuvable : {', '.join(targets)}")
+    if action == "close":  # fermer est irréversible : jamais au hasard parmi plusieurs fenêtres de la même appli
+        n = len(match_windows(b.windows(), targets)) if not hasattr(b, "find_all") else len(b.find_all(targets))
+        if n > 1:
+            raise WindowError("ambiguous", f"{n} fenêtres correspondent à {targets[0]} : celle-ci n'a pas été fermée",
+                              app=targets[0])
     b.act(action, w["wid"], dry)
 
 

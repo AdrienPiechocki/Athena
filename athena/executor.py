@@ -20,7 +20,7 @@ MSG = {
            "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
            "no_nth": "Il n'y a pas de résultat {n}",
            "no_active": "Aucune fenêtre active", "no_target": "Je ne trouve ni fenêtre ni onglet {target}",
-           "no_firefox": "Firefox n'est pas ouvert", "no_context": "Je ne vois aucune fenêtre",
+           "no_firefox": "Firefox n'est pas ouvert", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
@@ -29,7 +29,7 @@ MSG = {
            "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
            "no_nth": "There is no result {n}",
            "no_active": "No active window", "no_target": "I can't find a window or tab {target}",
-           "no_firefox": "Firefox is not open", "no_context": "I can't see any window",
+           "no_firefox": "Firefox is not open", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}"},
 }
 MONTHS = {
@@ -42,6 +42,7 @@ DAYS = {
 }
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
+_SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
 
@@ -116,7 +117,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
                 windows.window_action_wid("focus", w["wid"], dry_run, cfg)
             except windows.WindowError as e:
                 print(f"  ! {e.detail}")
-                return msgs[e.code]
+                return _err_msg(e, msgs)
             return msgs["focused"].format(app=context.pretty(w))
         argv = ["gtk-launch", app]
     elif cmd.builtin == "goto":
@@ -209,13 +210,25 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
                 if not env or not env.active:
                     raise windows.WindowError("no_active", "aucune fenêtre active")
                 windows.window_action_wid(op, env.active["wid"], dry, cfg)
-            elif op in ("focus", "close", "pin", "hide"):
+            elif op in ("close", "pin", "hide"):  # « ferme firefox et console » : une action par cible
+                first_error = None
+                for part in _SPLIT_TARGETS.split(_fill(arg, ctx)):
+                    targets = windows.expand_targets(part, cfg)
+                    current = targets
+                    try:
+                        windows.window_action(op, targets, cfg, dry)
+                    except windows.WindowError as e:  # on traite quand même les autres cibles
+                        print(f"  ! {part} : {e.detail}")
+                        first_error = first_error or e
+                if first_error:
+                    raise first_error
+            elif op == "focus":
                 targets: list[str] = []
                 for t in [arg] if isinstance(arg, str) else arg:
                     targets += windows.expand_targets(_fill(t, ctx), cfg)
                 targets = list(dict.fromkeys(targets))
                 current = targets
-                windows.focus(targets, cfg, dry) if op == "focus" else windows.window_action(op, targets, cfg, dry)
+                windows.focus(targets, cfg, dry)
             elif op == "keys":
                 windows.keys(_fill(arg, ctx), cfg, dry)
             elif op == "type":
@@ -228,8 +241,13 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
                 raise ValueError(f"étape inconnue : {op}")
     except windows.WindowError as e:
         print(f"  ! {e.detail}")
-        return msgs[e.code]
+        return _err_msg(e, msgs)
     return ""
+
+
+def _err_msg(e: windows.WindowError, msgs: dict) -> str:
+    m = msgs[e.code]
+    return m.format(app=e.app) if "{app}" in m else m
 
 
 def _notify(title: str, lines: list[str], dry: bool) -> None:
@@ -265,4 +283,4 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
         return msgs["focused"].format(app=spoken)
     except windows.WindowError as e:
         print(f"  ! {e.detail}")
-        return msgs[e.code]
+        return _err_msg(e, msgs)
