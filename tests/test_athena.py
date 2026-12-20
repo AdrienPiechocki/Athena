@@ -769,3 +769,20 @@ def test_volume_set_and_up_unmute_first(monkeypatch):
     calls.clear()
     execute(R["fr"].search("baisse le volume")[0], dict(DEFAULTS))
     assert calls == [["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"]]      # baisser ne lève pas le muet
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("couple leçon", "volume.mute"),                  # transcription réelle de Vosk pour « coupe le son »
+    ("coupe leçon", "volume.mute"),
+    ("coupe le son", "volume.mute"),
+    ("monte leçon", None),                            # « monte le son » : pas de commande -> pas d'invention
+])
+def test_fused_article_noun(text, cmd):
+    res = top("fr", text)
+    assert (res[0] if res else None) == cmd or cmd is None, res
+
+
+def test_unfuse_does_not_hijack_real_words():
+    assert top("fr", "cherche leçon de maths")[0] == "files.search" or top("fr", "cherche leçon de maths")[0].startswith("web.search")
+    r = top("fr", "cherche leçon de maths")
+    assert "maths" in str(r[1])

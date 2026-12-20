@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .commands import SLOT_RE, Command
-from .text import PREFIX_SIM, STOP, best_number_run, similar, tokenize
+from .text import PREFIX_SIM, strip_accents, STOP, best_number_run, similar, tokenize
 
 FUZZY = 0.84  # similarité minimale entre un mot dit et un mot attendu
 
@@ -69,10 +69,40 @@ class Retriever:
     def __bool__(self) -> bool:
         return bool(self.phrases)
 
+    FUSED_HEADS = ("le", "la", "les", "l", "un", "une", "du", "de", "des", "au", "ce", "cet", "mon", "ma")
+
+    def _unfuse(self, raw: list[str], norm: list[str]) -> tuple[list[str], list[str]] | None:
+        """« leçon » (entendu pour « le son ») : un mot inconnu = article + mot du vocabulaire, prononcés pareil."""
+        out_r, out_n, changed = [], [], False
+        for r, n in zip(raw, norm):
+            if n not in self.bm25.idf and len(n) >= 4:
+                sound = r.replace("ç", "s")
+                for h in self.FUSED_HEADS:
+                    rest = strip_accents(sound)[len(h):]
+                    if strip_accents(sound).startswith(h) and len(rest) >= 2:
+                        close = max(self.vocab, key=lambda v: similar(rest, v))
+                        if similar(rest, close) >= 0.95:
+                            out_r += [h, close]; out_n += [h, close]; changed = True
+                            break
+                else:
+                    out_r.append(r); out_n.append(n)
+                continue
+            out_r.append(r); out_n.append(n)
+        return (out_r, out_n) if changed else None
+
     def search(self, text: str) -> list[Match]:
         raw, norm = tokenize(text)
         if not norm or not self.phrases:
             return []
+        res = self._search(raw, norm)
+        alt = self._unfuse(raw, norm)
+        if alt:  # seconde lecture, retenue seulement si elle est meilleure
+            res2 = self._search(*alt)
+            if res2 and (not res or _key(res2[0]) > _key(res[0])):
+                return res2
+        return res
+
+    def _search(self, raw: list[str], norm: list[str]) -> list[Match]:
         # Étape 1 — récupération : BM25 (les mots inconnus sont rapprochés du vocabulaire)
         q = []
         for t in norm:
