@@ -983,3 +983,16 @@ def test_filler_words_do_not_stick_to_window_name(text, app):
 def test_delphine_means_dolphin():
     from athena import windows
     assert "dolphin" in windows.expand_targets("delphine", dict(DEFAULTS))
+
+
+def test_goto_in_firefox_restricts_to_tabs(monkeypatch):
+    from athena import context
+    from athena.executor import execute
+    env = _env()
+    env.tabs[:] = [{"title": "Accueil · Dashboard", "url": "https://x.test/", "pos": 4, "window": 0, "selected": False},
+                   {"title": "Sundae - Twitch", "url": "https://twitch.tv/", "pos": 2, "window": 0, "selected": False}]
+    kind, obj = context.resolve_target("dashboard dans firefox", env, dict(DEFAULTS))
+    assert kind == "tab" and obj["pos"] == 4
+    assert context.resolve_target("twitch sur firefox", env, dict(DEFAULTS))[1]["pos"] == 2
+    assert context.resolve_target("discord dans firefox", env, dict(DEFAULTS)) is None     # pas un onglet : on ne bascule pas ailleurs
+    assert context.resolve_target("dashboard", env, dict(DEFAULTS))[0] == "tab"            # sans suffixe : inchangé

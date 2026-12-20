@@ -42,7 +42,7 @@ DAYS = {
 }
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
-_TAB_SUFFIX = re.compile(r"\s+(?:dans|sur|de|in|on|in the|on the)\s+(?:firefox|le navigateur|the browser)\s*$", re.I)
+_TAB_SUFFIX = context.TAB_SUFFIX
 _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 

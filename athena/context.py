@@ -7,6 +7,7 @@ Sans CyberRealm, la liste de fenêtres est vide et les commandes retombent sur l
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from . import browser, desktop, windows
@@ -67,12 +68,21 @@ def gather(cfg: dict, commands: dict | None = None) -> Context:
     return ctx
 
 
+# « … dans firefox » : précise que la cible est un onglet du navigateur
+TAB_SUFFIX = re.compile(r"\s+(?:dans|sur|de|in|on|in the|on the)\s+(?:firefox|le navigateur|the browser)\s*$", re.I)
+
+
 def resolve_target(spoken: str, env: Context, cfg: dict) -> tuple[str, dict] | None:
     """Ce que désigne « twitch » / « discord » : ('window', fenêtre) ou ('tab', onglet), ou None.
 
     1) nom d'application (alias, app_id) -> fenêtre ; 2) sinon, le meilleur entre les mots du titre
     d'une fenêtre et ceux d'un onglet (à égalité, l'onglet : il amène aussi Firefox au premier plan).
     """
+    in_browser = bool(TAB_SUFFIX.search(spoken))
+    spoken = TAB_SUFFIX.sub("", spoken).strip() or spoken
+    if in_browser:  # « va sur mon dashboard dans firefox » : un onglet, pas une autre fenêtre
+        tab, ts = browser.best_tab(spoken, env.tabs)
+        return ("tab", tab) if tab and ts >= 0.6 else None
     win = windows.match_window(env.windows, windows.expand_targets(spoken, cfg))
     if win:
         return "window", win
