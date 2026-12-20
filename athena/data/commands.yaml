@@ -46,8 +46,10 @@
   exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "{level}%"]
   say: {fr: "Volume à {level} pour cent", en: "Volume set to {level} percent"}
   phrases:
-    fr: ["mets le volume à {level}", "règle le volume sur {level} pourcent", "volume à {level}"]
-    en: ["set the volume to {level}", "set volume to {level} percent", "volume {level}"]
+    fr: ["mets le volume à {level}", "remets le volume à {level}", "règle le volume sur {level} pourcent", "volume à {level}",
+         "monte le volume à {level}", "baisse le volume à {level}", "passe le volume à {level}", "change le volume à {level}"]
+    en: ["set the volume to {level}", "set volume to {level} percent", "volume {level}", "turn the volume to {level}",
+         "put the volume at {level}", "raise the volume to {level}", "lower the volume to {level}"]
 
 - id: volume.up
   exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "+10%"]
@@ -71,13 +73,15 @@
   slots: {level: {type: int, min: 1, max: 100}}
   exec: [brightnessctl, set, "{level}%"]
   phrases:
-    fr: ["mets la luminosité à {level}", "règle la luminosité sur {level} pourcent"]
-    en: ["set the brightness to {level}", "set brightness to {level} percent"]
+    fr: ["mets la luminosité à {level}", "remets la luminosité à {level}", "règle la luminosité sur {level} pourcent",
+         "monte la luminosité à {level}", "baisse la luminosité à {level}", "passe la luminosité à {level}"]
+    en: ["set the brightness to {level}", "set brightness to {level} percent", "raise the brightness to {level}",
+         "lower the brightness to {level}"]
 
 - id: brightness.up
   exec: [brightnessctl, set, "+10%"]
   phrases:
-    fr: ["augmente la luminosité", "plus lumineux"]
+    fr: ["augmente la luminosité", "monte la luminosité", "plus lumineux"]
     en: ["increase the brightness", "brighter"]
 
 - id: brightness.down

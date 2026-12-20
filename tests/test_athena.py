@@ -702,3 +702,53 @@ def test_compound_runs_in_order_with_fresh_context(monkeypatch):
 def test_media_pause_play_toggle(lang, text, cmd):
     res = top(lang, text)
     assert res and res[0] == cmd and res[2] >= 0.6, res
+
+
+@pytest.mark.parametrize("text,level", [
+    ("mets le volume à trente pour cent", 30),
+    ("remet le volume à trente pour cent", 30),        # transcriptions réelles de Vosk
+    ("montre le volume à trente pour cent", 30),
+    ("remets le volume à cinquante", 50),
+    ("monte le volume à quatre vingt", 80),
+    ("baisse le volume à dix pour cent", 10),
+    ("mets le volume à cent", 100),                    # « cent » seul reste un nombre
+    ("mets le volume à vingt et un pour cent", 21),
+])
+def test_volume_level_with_percent_and_variants(text, level):
+    res = top("fr", text)
+    assert res and res[0] == "volume.set" and res[1] == {"level": level} and res[2] >= 0.9, res
+
+
+def test_plain_volume_commands_unchanged_by_level_phrases():
+    assert top("fr", "monte le volume")[0] == "volume.up"
+    assert top("fr", "baisse le volume")[0] == "volume.down"
+    assert top("fr", "monte la luminosité")[0] == "brightness.up"
+
+
+def test_re_prefix_similarity():
+    from athena.text import similar
+    assert similar("remets", "mets") >= 0.9 and similar("relance", "lance") >= 0.9 and similar("recherche", "cherche") >= 0.84
+    assert similar("reste", "mets") < 0.84 and similar("mets", "mais") < 0.84 and similar("remet", "ouvre") < 0.84
+
+
+def test_real_compound_sentences_from_voice():
+    e = _engine()
+    for verb in ("remet", "montre", "mets"):
+        plan = e.plan_compound({"fr": f"{verb} le volume à trente pour cent et coupe la musique", "en": "noise"})
+        assert _ids(plan) == ["volume.set", "media.pause"], (verb, _ids(plan))
+        assert plan[0].slots == {"level": 30}
+
+
+def test_un_peu_is_not_a_level():
+    assert top("fr", "baisse un peu le volume")[0] == "volume.down"
+    assert top("fr", "monte un peu le volume")[0] == "volume.up"
+    assert top("fr", "mets le volume à un")[1] == {"level": 1}            # « un » seul reste un nombre
+    assert top("fr", "va à l'onglet un")[1] == {"n": 1}
+
+
+def test_joined_guard_only_for_understood_command():
+    e = _engine()
+    # meilleure lecture de la phrase entière = une recherche sur la carte à 0,46 : trop faible pour bloquer le découpage
+    assert _ids(e.plan_compound({"fr": "montre le volume à trente pour cent et coupe la musique", "en": ""})) == \
+        ["volume.set", "media.pause"]
+    assert e.plan_compound({"fr": "cherche chats et chiens sur youtube", "en": ""}) is None   # vraie recherche : on garde « et »

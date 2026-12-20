@@ -32,13 +32,23 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
 PREFIX_SIM = 0.951  # valeur réservée : « même verbe / même mot fléchi » (ouvre/ouvrir, actif/actifs)
 
 
-def similar(a: str, b: str) -> float:
-    """Similarité de deux mots. Des formes d'un même verbe (ouvre/ouvrir, open/opening) comptent comme proches."""
+def _similar(a: str, b: str) -> float:
     if a == b:
         return 1.0
     if min(len(a), len(b)) >= 4 and a[:4] == b[:4] and abs(len(a) - len(b)) <= 3:
         return PREFIX_SIM
     return SequenceMatcher(None, a, b).ratio()
+
+
+def similar(a: str, b: str) -> float:
+    """Similarité de deux mots. Des formes d'un même verbe (ouvre/ouvrir, open/opening) comptent comme proches,
+    y compris avec le préfixe « re- » (remets/mets, relance/lance, recherche/cherche)."""
+    s = _similar(a, b)
+    if s < 0.84:
+        for x, y in ((a, b), (b, a)):
+            if x.startswith("re") and len(x) >= 5 and _similar(x[2:], y) >= 0.84:
+                return PREFIX_SIM
+    return s
 
 
 _NUM: dict[str, int] = {}
@@ -101,6 +111,9 @@ def best_number_run(norm: list[str], used: list[bool]) -> tuple[list[int], int] 
         while j > i and norm[j] in _CONNECT:  # pas de connecteur en fin de suite
             j -= 1
         idx = list(range(i, j + 1))
+        if len(idx) == 1 and norm[i] in ("un", "une") and norm[i + 1:i + 2] in (["peu"], ["petit"]):
+            i = j + 1  # « un peu » : quantité, pas le nombre 1
+            continue
         val = parse_number([norm[k] for k in idx])
         if val is not None and (best is None or len(idx) > len(best[0])):
             best = (idx, val)

@@ -121,6 +121,9 @@ class Retriever:
                 if not run:
                     return None
                 idx, val = run
+                after = norm[idx[-1] + 1: idx[-1] + 3]
+                if len(after) == 2 and after[0] == "pour" and after[1] in ("cent", "cents"):
+                    idx = idx + [idx[-1] + 1, idx[-1] + 2]  # « trente pour cent » : « cent » n'est pas un 2e nombre
                 val = max(spec.get("min", val), min(spec.get("max", val), val))
                 values[name] = val
             else:

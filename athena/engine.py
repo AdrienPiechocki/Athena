@@ -104,7 +104,8 @@ class Engine:
             if len(clauses) < 2:
                 continue
             whole = r.search(text)
-            if whole and any(sp.get("joined") for sp in whole[0].command.slots.values()):
+            if whole and whole[0].score >= self.cfg["threshold"] \
+                    and any(sp.get("joined") for sp in whole[0].command.slots.values()):
                 continue
             plan, head = [], ""
             for c in clauses:
