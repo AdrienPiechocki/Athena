@@ -53,6 +53,7 @@ def _no_real_selection(monkeypatch):
     """Les tests ne lisent ni n'écrivent la sélection et le presse-papiers de la machine."""
     from athena import selection
     monkeypatch.setattr(selection, "get", lambda: "")
+    monkeypatch.setattr(selection, "pasted", lambda: "")
     monkeypatch.setattr(selection, "copy", lambda text: True)
     monkeypatch.setattr(selection, "show", lambda text: None)
 

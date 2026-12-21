@@ -91,3 +91,43 @@ def test_typographic_apostrophe_is_typed_anyway(monkeypatch):
 def test_copy_this_is_the_selection_not_a_file(said, refers):
     from athena import memory
     assert (memory.refer(said) != said) is refers
+
+
+@pytest.mark.parametrize("said", [   # entendu pour « copie la sélection et envoie-la à Thibault »
+    "copie la sélection et envolée thibault athéna", "athéna copie la sélection et en voilà à thibault",
+])
+def test_misheard_send_after_a_copy(said, monkeypatch, capsys):
+    monkeypatch.setattr(selection, "get", lambda: "horloge")
+    e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}), CMDS, dry_run=True)
+    e.on_utterance({"fr": said})
+    out = capsys.readouterr().out
+    assert "selection.copy puis discord.write" in out and "'horloge'" in out
+
+
+def test_copying_a_file_is_not_a_send():
+    e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}), CMDS, dry_run=True)
+    for said in ("copie ça dans documents", "copie la sélection et ouvre discord", "copie le rapport et en thibault"):
+        assert e._forward(said) == said
+
+
+@pytest.mark.parametrize("said", [
+    "envoie le texte tu viens de copier à thibault",   # phrase réellement entendue
+    "envoie ce que tu viens de copier à thibault", "écris à thibault le texte copié", "envoie le presse-papiers à thibault",
+])
+def test_what_was_copied(said, monkeypatch, capsys):
+    monkeypatch.setattr(selection, "pasted", lambda: "horloge")
+    monkeypatch.setattr(selection, "get", lambda: "autre chose")
+    e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}), CMDS, dry_run=True)
+    e.run_command({"fr": said})
+    out = capsys.readouterr().out
+    assert "'kh'" in out and "'horloge'" in out and "copier" not in out.split("'kh'")[1]
+
+
+@pytest.mark.parametrize("said", ["retire le message", "enlève le message"])
+def test_remove_the_draft(said):
+    assert ids("discord", said) == ["discord.clear"]
+
+
+def test_telling_that_you_copied_stays_a_message():
+    assert not selection.COPIED.search("je viens de copier tes photos sur la clé")
+    assert not selection.COPIED.search("thibault j'ai copié le dossier")

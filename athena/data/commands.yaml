@@ -1044,7 +1044,7 @@
   builtin: clear_draft
   say: {fr: "Message effacé", en: "Message cleared"}
   phrases:
-    fr: ["supprime le message", "efface le message", "annule le message", "supprime le brouillon", "efface le brouillon",
+    fr: ["supprime le message", "efface le message", "annule le message", "supprime le brouillon", "efface le brouillon", "retire le message", "enlève le message",
          "supprime ce message", "efface ce message", "supprime le message discord"]
     en: ["delete the message", "clear the message", "delete the draft", "clear the draft"]
 

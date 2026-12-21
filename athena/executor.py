@@ -1099,14 +1099,15 @@ def _with_selection(match: Match, env: context.Context | None) -> dict | None:
             continue
         searched = "search" in f"{cmd.id} {cmd.builtin}" and value.strip().lower() in selection.THIS
         searched = searched or value.strip().lower() in selection.BARE
-        if not searched and not selection.NAMED.search(value):
+        copied = selection.COPIED.search(value)
+        if not copied and not searched and not selection.NAMED.search(value):
             continue
-        text = selection.get()
+        text = selection.pasted() if copied else selection.get()
         if not text:
             return None
         if env and env.active_app in situation.APPS["terminal"] or cmd.builtin != "type_text":
             text = " ".join(text.split())   # un retour à la ligne validerait la commande ou enverrait le message
-        slots[name] = text if searched else selection.NAMED.sub(lambda _: text, value)
+        slots[name] = text if searched and not copied else (selection.COPIED if copied else selection.NAMED).sub(lambda _: text, value)
     return slots
 
 

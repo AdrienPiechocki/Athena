@@ -14,6 +14,14 @@ import subprocess
 NAMED = re.compile(r"\b(?:(?:la|ma|cette) s[ée]lection|le texte s[ée]lectionn[ée]|(?:the|my) selection|the selected text)\b", re.I)
 # l'article est souvent retiré de la valeur (« cherche LA sélection » -> « sélection ») : valable si c'est tout ce qu'on dit
 BARE = {"sélection", "selection", "texte sélectionné", "selected text"}
+# « le texte que tu viens de copier » : le presse-papiers, qui n'est pas forcément la sélection
+_DONE = r"(?:(?:tu viens|je viens) de copier|(?:tu as|j['’ ] ?ai) copi[ée])\b"
+# « je viens de copier tes photos » est un message ordinaire : il faut « le texte … », « ce que … », ou rien d'autre
+COPIED = re.compile(r"(?:\b(?:ce|le|mon) )?\btexte (?:que )?(?:copi[ée]\b|" + _DONE + ")"
+                    r"|\bce que " + _DONE +
+                    r"|^(?:que )?(?:(?:tu|je) )?(?:viens de copier|as copi[ée])(?=$| (?:à|a|to) )"
+                    r"|(?:\b(?:le|mon) )?\bpresse[- ]papiers?\b"
+                    r"|\b(?:what (?:you|i) (?:just )?copied|the copied text|the clipboard)\b", re.I)
 THIS = {"ça", "ca", "cela", "this", "that"}   # seulement quand c'est TOUT ce qu'on cherche
 
 
@@ -23,6 +31,21 @@ def get() -> str:
         argv = ["wl-paste", "--primary", "--no-newline", "--type", "text"]
     elif shutil.which("xclip"):
         argv = ["xclip", "-o", "-selection", "primary"]
+    else:
+        return ""
+    try:
+        r = subprocess.run(argv, capture_output=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+
+
+def pasted() -> str:
+    """Le texte du presse-papiers ; "" s'il n'y en a pas."""
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"):
+        argv = ["wl-paste", "--no-newline", "--type", "text"]
+    elif shutil.which("xclip"):
+        argv = ["xclip", "-o", "-selection", "clipboard"]
     else:
         return ""
     try:
