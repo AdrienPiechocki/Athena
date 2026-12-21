@@ -236,6 +236,8 @@ def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = Fals
 def field(spoken: str) -> dict | None:
     """Le champ de saisie nommé (sans nom : le premier de la page) ; None s'il n'y est pas."""
     found = [x for x in items() if x["kind"] == "field"]
+    if spoken == "chat":   # aucun champ ne s'appelle « tchat » : c'est « Envoyer un message » (Twitch…)
+        return next((x for x in found if {"message", "chat", "discuter"} & set(tokenize(x["label"])[1])), None)
     words = [w for w in parse_target(spoken, "field")["words"] if w not in ("texte", "text")]
     return best_item(words, found) if words else next(iter(found), None)
 

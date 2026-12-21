@@ -229,7 +229,18 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         return ""
 
     if cmd.builtin == "page_type":
-        return _page_type(str(match.slots["text"]), str(match.slots.get("what", "")), cfg, dry_run, env, lang, msgs)
+        what = str(match.slots.get("what", ""))
+        if cmd.engine == "chat":
+            if env and env.active_app in situation.APPS["chat"]:   # la messagerie a déjà le curseur sur son champ
+                try:
+                    windows.type_text(str(match.slots["text"]), cfg, dry_run)
+                except windows.WindowError as e:
+                    print(f"  ! {e.detail}")
+                    fileops.STATUS["failed"] = True
+                    return _err_msg(e, msgs)
+                return ""
+            what = "chat"
+        return _page_type(str(match.slots["text"]), what, cfg, dry_run, env, lang, msgs)
 
     if cmd.builtin == "page_replace":
         return _page_replace(str(match.slots["old"]), str(match.slots.get("new", "")), dry_run, env, lang, msgs)

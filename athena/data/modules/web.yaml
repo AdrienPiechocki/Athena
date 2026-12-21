@@ -221,6 +221,15 @@ commands:
          "écris {text} dans la zone de texte", "tape {text} dans la zone de texte"]
     en: ["type {text} in the field", "type {text} in the text box", "write {text} in the text box"]
 
+- id: page.type_chat            # « écris bonjour dans le tchat » : le champ de message ; sans Entrée
+  builtin: page_type
+  engine: chat
+  slots: {text: {type: text, joined: true, closes: true}}
+  phrases:
+    fr: ["écris {text} dans le tchat", "tape {text} dans le tchat", "écris {text} dans le tchate",
+         "écris {text} dans le chat", "tape {text} dans le chat", "écris {text} dans la discussion"]
+    en: ["type {text} in the chat", "write {text} in the chat"]
+
 - id: page.replace              # « remplace pokémon par minecraft », dans un champ de la page
   builtin: page_replace
   slots: {old: {type: text, joined: true}, new: {type: text, joined: true}}

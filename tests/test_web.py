@@ -479,3 +479,16 @@ def test_links_of_a_search_page(monkeypatch, capsys, said, clicked):
     monkeypatch.setattr(web, "_call", lambda path, m: {"ok": True})
     web.run("page_click", said, "fr", False, DEFAULTS)
     assert capsys.readouterr().out.strip().endswith(f": {clicked}")
+
+
+@pytest.mark.parametrize("text", ["écris test dans le tchate", "écris test dans le tchat",   # entendu réellement
+                                  "tape test dans le chat"])
+def test_typing_in_the_chat(text):
+    match = R["fr"].search(text)[0]
+    assert match.command.id == "page.type_chat" and match.slots == {"text": "test"}
+
+
+def test_the_chat_field(monkeypatch):
+    fields = ["Afficher les résultats de la recherche", "Envoyer un message"]
+    monkeypatch.setattr(web, "items", lambda: [{"i": i, "kind": "field", "label": l} for i, l in enumerate(fields)])
+    assert web.field("chat")["label"] == "Envoyer un message"
