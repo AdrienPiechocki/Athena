@@ -51,6 +51,7 @@ def test_this_file_elsewhere_is_left_alone():
 @pytest.mark.parametrize("said", [
     "copie le fichier sélectionné est envoyé sur discord à antonin",   # phrase réellement entendue
     "copie le fichier sélectionné et envoie-le à antonin sur discord",
+    "copie le fichier sélectionné et en voleur antonin sur discord",    # phrase réellement entendue
 ])
 def test_copy_then_send(said):
     assert attach.pronoun(said) == "copie le fichier sélectionné puis joins cela à antonin sur discord"
@@ -65,3 +66,12 @@ def test_flatpak_gets_the_file_through_the_portal(tmp_path, monkeypatch):
     monkeypatch.setattr(attach.subprocess, "run", run)
     assert str(attach.readable_by(tmp_path / "notes.md", ["vesktop"])) == "/run/user/1000/doc/abc/notes.md"
     assert attach.readable_by(tmp_path / "notes.md", ["legcord"]) == tmp_path / "notes.md"
+
+
+def test_the_copied_file_stays_the_one_copied(scene, monkeypatch, capsys):
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    engine.run_command({"fr": "copie ce fichier"})
+    capsys.readouterr()
+    monkeypatch.setattr(attach, "selected", lambda *a: pytest.fail("la sélection ne doit pas être relue"))
+    engine.run_command({"fr": "joins le fichier copié"})
+    assert memory.last() == scene

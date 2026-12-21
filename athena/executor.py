@@ -136,8 +136,12 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     match = replace(match, slots=slots)
     what = str(match.slots.get("what", ""))
     if (cmd.builtin == "attach" or str(cmd.builtin).startswith("fs_")) and attach.SELECTED.search(what):
+        said = attach.SELECTED.search(what)[0]
         try:
-            picked = attach.selected(cfg, dry_run, env)
+            if attach.COPIED.search(said) and attach.holding() and memory.last() and memory.exists(memory.last()):
+                picked = [memory.last()]
+            else:
+                picked = attach.selected(cfg, dry_run, env)
         except windows.WindowError as e:
             print(f"  ! {e.detail}")
             fileops.STATUS["failed"] = True

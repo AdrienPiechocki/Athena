@@ -18,7 +18,9 @@ _AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an 
 
 # « le fichier sélectionné » : celui de l'explorateur de fichiers, pas un fichier qui s'appellerait « sélectionné »
 SELECTED = re.compile(r"\b(?:(?:le|la|les|mon|ma|mes|ce) )?(?:fichiers?|documents?|photos?|images?|vid[ée]os?|pdf) "
-                      r"s[ée]lectionn[ée]e?s?\b|\b(?:(?:the|my) )?selected (?:files?|documents?|pictures?)\b", re.I)
+                      r"(?:s[ée]lectionn[ée]e?s?|copi[ée]e?s?|que (?:tu viens|je viens) de copier)\b|\b(?:(?:the|my) )?(?:selected|copied) (?:files?|documents?|pictures?)\b", re.I)
+# « le fichier copié » : celui qu'on vient de copier, même si la sélection a changé depuis
+COPIED = re.compile(r"copi|copied", re.I)
 # devant l'explorateur, « ce fichier » (ou « le fichier », sans nom) est celui qui est sélectionné
 # seulement après un de ces verbes : « ouvre ce fichier » garde son sens (le dernier fichier manipulé)
 _THIS = re.compile(r"\b(?P<verb>copie|duplique|d[ée]place|transf[èe]re|renomme|supprime|jette|mets|joins|attache|ajoute|envoie|"
@@ -41,10 +43,17 @@ _YOU = r"(?:(?:je (?:veux|voudrais) que )?tu (?:peux )?)?"
 _TO = r"(?: (?P<place>(?:sur|dans) \w+))? (?:à|a) (?P<name>[\w' -]+?)$"   # « à X sur … » ou « sur … à X »
 _IT = re.compile("^" + _YOU + r"(?:l['’ ] ?envo(?:ie|ies|yer)|envoies?[- ](?:le|la|les))" + _TO, re.I)
 # après « copie ce fichier », le pronom se perd souvent : « et envoie-le » est entendu « est envoyé »
-_COPY_THEN_IT = re.compile(r"^(?P<head>.*?(?:" + SELECTED.pattern + r").*?) (?:et|est|puis) " + _YOU +
-                           r"(?:l['’ ] ?)?envo(?:ie|ies|yer|yé|yez)(?:[- ](?:le|la|les))?" + _TO, re.I)
+_COPY_HEAD = r"^(?P<head>.*?(?:" + SELECTED.pattern + r").*?) (?:et|est|puis) " + _YOU
+_COPY_THEN_IT = re.compile(_COPY_HEAD + r"(?:l['’ ] ?)?envo(?:ie|ies|yer|yé|yez)(?:[- ](?:le|la|les))?" + _TO, re.I)
+# « envoie-le à » entendu « en voleur », « envolée », « en voilà » : le « à » disparaît, le lieu doit alors être dit
+_COPY_THEN_GARBLED = re.compile(_COPY_HEAD + r"en(?:v\w+| v\w+)(?: (?:à|a))? (?P<name>[\w' -]+?) "
+                                r"(?P<place>(?:sur|dans) \w+)$", re.I)
 _held = float("-inf")   # quand un fichier sélectionné a été copié : « envoie-le à X » le désigne alors
 HOLD = 120.0
+
+
+def holding() -> bool:
+    return time.monotonic() - _held < HOLD
 
 
 def hold() -> None:
@@ -54,10 +63,10 @@ def hold() -> None:
 
 def pronoun(text: str) -> str:
     """« envoie-le à X » après avoir copié un fichier : le joindre. Sinon le texte tel quel."""
-    found, head = _COPY_THEN_IT.search(text), ""
+    found, head = _COPY_THEN_IT.search(text) or _COPY_THEN_GARBLED.search(text), ""
     if found:
         head = found["head"] + " puis "
-    elif time.monotonic() - _held < HOLD:
+    elif holding():
         found = _IT.search(text)
     if not found:
         return text
