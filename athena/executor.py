@@ -1108,6 +1108,17 @@ def _for_player(argv: list[str], env: context.Context | None) -> list[str]:
     return ["playerctl", "-p", f"{app},%any", *argv[1:]] if app in _PLAYERS else argv
 
 
+def _press_player(pause: bool, cfg: dict) -> bool:
+    """Le bouton « Lecture » ou « Pause » d'une page sans vidéo ; False si elle n'en montre pas."""
+    words = [(x, tokenize(x["label"])[1]) for x in web.items() if x["kind"] == ""]
+    # « Lecture ou pause » convient aux deux ; « Liste de lecture » n'est pas un bouton de lecture
+    hits = [x for x, have in words if have and ("pause" in have if pause else have[0] in ("play", "lecture", "ecouter"))]
+    if not hits:
+        return False
+    web.click_item(min(hits, key=lambda x: len(x["label"])), "fr", cfg, safe=True)
+    return not fileops.STATUS["failed"]
+
+
 def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """La vidéo de la page ; sans page, le lecteur du système. action : play, pause, start, to, forward, back."""
     pause = action == "pause"
@@ -1132,6 +1143,8 @@ def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context
             except windows.WindowError as e:
                 print(f"  ! {e.detail}")
         if state == "none" and env.active and browser.named(env.active_app) is not None:
+            if action in ("play", "pause") and _press_player(pause, cfg):   # radio, podcast : le bouton de la page
+                return ""
             return msgs["no_video"]   # devant Firefox : ne pas lancer la musique à la place
         if state and state != "none":
             if state == "ok":

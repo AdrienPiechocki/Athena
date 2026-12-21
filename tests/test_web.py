@@ -354,3 +354,20 @@ def test_typing_goes_to_the_named_field(monkeypatch, app, what, clicked, typed):
 @pytest.mark.parametrize("text", ["retire le son", "enlève le mode avion", "retire la sourdine"])
 def test_remove_leaves_other_requests_alone(text):
     assert "page.remove" not in [m.command.id for m in R["fr"].search(text)]
+
+
+@pytest.mark.parametrize("action,labels,clicked", [
+    ("play", ["Liste de lecture", "Lecture ou pause"], ["Lecture ou pause"]), ("pause", ["Lecture ou pause"], ["Lecture ou pause"]),
+    ("play", ["Liste de lecture", "Playlists"], []),
+])
+def test_without_video_the_page_button_is_pressed(monkeypatch, action, labels, clicked):
+    from athena import context, executor
+    done = []
+    monkeypatch.setattr(web, "video", lambda *a: "none")
+    monkeypatch.setattr(web, "items", lambda: [{"i": i, "kind": "", "label": x} for i, x in enumerate(labels)])
+    monkeypatch.setattr(web, "click_item",
+                        lambda item, *a, **k: done.append(item["label"]) or fileops.STATUS.update(failed=False))
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], backend="fakedesk")
+    env.active = env.windows[0]
+    said = executor._video(action, 0, DEFAULTS, False, env, executor.MSG["fr"])
+    assert done == clicked and (said == "") == bool(clicked)
