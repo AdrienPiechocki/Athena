@@ -418,6 +418,10 @@ def test_tab_drawn_in_the_page(monkeypatch, text, clicked):   # phrase réelleme
     ("génère le flash info du jour", "vesktop", False),
     ("génère le rapport du jour", "firefox", False),
     ("efface le flash du jour", "firefox", False),
+    ("joue le flash du jour", "firefox", True),                 # phrases réellement entendues
+    ("joue écouter le flash du jour", "firefox", True),
+    ("je veux jouer le flash du jour", "firefox", True),
+    ("joue le flash de la semaine", "firefox", False),
 ])
 def test_button_named_by_its_own_verb(text, app, found):
     from athena import context
@@ -425,7 +429,8 @@ def test_button_named_by_its_own_verb(text, app, found):
     from athena.commands import load_commands
     engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
     env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="fakedesk",
-                          page=[{"i": 0, "kind": "", "label": "📰 Générer le flash du jour"}])
+                          page=[{"i": 0, "kind": "", "label": "📰 Générer le flash du jour"},
+                                {"i": 1, "kind": "", "label": "▶ Écouter le flash du jour"}])
     env.active = env.windows[0]
     match = engine._button_said({"fr": text}, env)
     assert bool(match) == found and (not found or match.command.id == "page.click")

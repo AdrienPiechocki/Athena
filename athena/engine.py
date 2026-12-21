@@ -78,6 +78,7 @@ def normalize(text: str) -> str:
 COMPLETELY = re.compile(r"\b(?:compl[eè]tement|enti[eè]rement|completely|entirely)\b", re.I)
 YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
+PLAY_VERBS = {"joue", "jouer", "ecoute", "ecouter", "lance", "lancer", "lis", "lire", "play", "listen"}
 
 
 class Engine:
@@ -654,13 +655,18 @@ class Engine:
             return None
         verb = lambda w: re.sub(r"(?:er|ez|es|e|r)$", "", w) if len(w) >= 4 else w
         content = lambda t: [w for w in tokenize(t)[1] if w not in STOP and not self._is_wake(w)]
+        def parts(words: list[str]) -> tuple[str, list[str]]:
+            """(verbe, reste) ; « joue », « écouter », « lance »… disent la même chose, même à la suite."""
+            n = next((i for i, w in enumerate(words) if w not in PLAY_VERBS), len(words))
+            return ("play", words[n:]) if n else (verb(words[0]) if words else "", words[1:])
+
         for lang, text in texts.items():
-            said = content(text)
+            did, said = parts(content(text))
             for item in env.page:
-                label = content(item["label"])
+                does, label = parts(content(item["label"]))
                 # le même verbe d'abord, puis tous les mots du bouton ; un seul mot en trop (« info »)
-                if item["kind"] == "" and len(label) >= 2 and len(said) - len(label) <= 1 and said \
-                        and verb(said[0]) == verb(label[0]) and set(label[1:]) <= set(said[1:]):
+                if item["kind"] == "" and label and did == does and len(said) - len(label) <= 1 \
+                        and set(label) <= set(said):
                     return Match(self.registry["page.click"], lang, {"what": item["label"]}, 1.0, "clique sur {what}")
         return None
 
