@@ -1164,8 +1164,14 @@ def _page_type(text: str, what: str, cfg: dict, dry: bool, env: context.Context 
     fileops.STATUS["failed"] = True
     if not env or not env.active:
         return msgs["no_active"]
-    if browser.named(env.active_app) is None:   # pas la page cachée derrière une application
-        return web.MSG[lang]["page"]
+    window = env.active
+    if browser.named(env.active_app) is None:   # la page du navigateur, comme pour « clique sur … »
+        if "chat" in situation.kinds(env):   # le « champ message » est alors celui de la messagerie
+            return web.MSG[lang]["page"]
+        found = env.target_browser()
+        if not found:
+            return msgs["no_browser"]
+        window = found[1]
     if dry:
         print(f"  [dry-run] champ « {what} » : {text}")
         fileops.STATUS["failed"] = False
@@ -1173,11 +1179,13 @@ def _page_type(text: str, what: str, cfg: dict, dry: bool, env: context.Context 
     target = web.field(what)
     if not target:
         return web.MSG[lang]["none"].format(what=what or ("de champ" if lang == "fr" else "a field"))
-    web.click_item(target, lang, cfg)
-    if fileops.STATUS["failed"]:
-        return web.MSG[lang]["gone"]
     try:
-        windows.window_action_wid("focus", env.active["wid"], dry, cfg)
+        windows.window_action_wid("focus", window["wid"], dry, cfg)
+        if window is not env.active:
+            time.sleep(0.5)   # la fenêtre doit avoir le clavier avant qu'on tape
+        web.click_item(target, lang, cfg)
+        if fileops.STATUS["failed"]:
+            return web.MSG[lang]["gone"]
         windows.type_text(text, cfg, dry)
     except windows.WindowError as err:
         fileops.STATUS["failed"] = True

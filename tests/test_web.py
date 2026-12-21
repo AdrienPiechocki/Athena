@@ -320,17 +320,20 @@ def test_write_in_a_field(text, cmd, slots):
 
 @pytest.mark.parametrize("app,what,clicked,typed", [
     ("firefox", "message", [1], ["salut"]), ("firefox", "", [0], ["salut"]),
-    ("firefox", "adresse", [], []), ("konsole", "message", [], []),
+    ("firefox", "adresse", [], []), ("konsole", "message", [1], ["salut"]), ("vesktop", "message", [], []),
 ])
 def test_typing_goes_to_the_named_field(monkeypatch, app, what, clicked, typed):
-    from athena import context, executor
+    from athena import context, executor, situation
+    monkeypatch.setitem(situation.APPS, "chat", {"vesktop"})   # déclaré d'ordinaire par l'extension Discord
+    monkeypatch.setattr(executor.time, "sleep", lambda s: None)
     done, written = [], []
     fields = [{"i": 0, "kind": "field", "label": "Recherche"}, {"i": 1, "kind": "field", "label": "Envoyer un message"}]
     monkeypatch.setattr(web, "items", lambda: fields)
     monkeypatch.setattr(web, "click_item", lambda item, *a, **k: done.append(item["i"]) or fileops.STATUS.update(failed=False))
     monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
     monkeypatch.setattr(windows, "type_text", lambda text, *a: written.append(text))
-    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="fakedesk")
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}, {"wid": 2, "app_id": "firefox", "title": "y"}],
+                          backend="fakedesk")
     env.active = env.windows[0]
     executor._page_type("salut", what, DEFAULTS, False, env, "fr", executor.MSG["fr"])
     assert (done, written) == (clicked, typed)
