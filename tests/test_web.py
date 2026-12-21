@@ -312,6 +312,15 @@ def test_silent_endings_are_not_heard():   # « ouvre le dossier amie » : enten
     ("tape chaton dans la barre de recherche", "page.type", {"text": "chaton", "what": "recherche"}),
     ("écris rendez vous dans le parc dans la zone de texte", "page.type_field", {"text": "rendez vous dans le parc"}),
     ("tape chaton", "window.type", {"text": "chaton"}),
+    ("remplace pokémon par minecraft", "page.replace", {"old": "pokémon", "new": "minecraft"}),
+    ("enlève pokémon et mets minecraft", "page.replace", {"old": "pokémon", "new": "minecraft"}),
+    ("enlève la recherche", "page.search_clear", {}),
+    ("retire la recherche", "page.search_clear", {}),
+    ("retire minecraft", "page.remove", {"old": "minecraft"}),
+    ("retire le mot minecraft", "page.remove", {"old": "minecraft"}),
+    ("enlève minecraft de la barre de recherche", "page.remove", {"old": "minecraft"}),
+    ("retire le texte de la barre de recherche", "page.clear", {}),
+    ("vide le champ message", "page.clear_named", {"what": "message"}),
 ])
 def test_write_in_a_field(text, cmd, slots):
     found = R["fr"].search(text)[0]
@@ -331,9 +340,15 @@ def test_typing_goes_to_the_named_field(monkeypatch, app, what, clicked, typed):
     monkeypatch.setattr(web, "items", lambda: fields)
     monkeypatch.setattr(web, "click_item", lambda item, *a, **k: done.append(item["i"]) or fileops.STATUS.update(failed=False))
     monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
+    monkeypatch.setattr(web, "select_field", lambda item: None)
     monkeypatch.setattr(windows, "type_text", lambda text, *a: written.append(text))
     env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}, {"wid": 2, "app_id": "firefox", "title": "y"}],
                           backend="fakedesk")
     env.active = env.windows[0]
     executor._page_type("salut", what, DEFAULTS, False, env, "fr", executor.MSG["fr"])
     assert (done, written) == (clicked, typed)
+
+
+@pytest.mark.parametrize("text", ["retire le son", "enlève le mode avion", "retire la sourdine"])
+def test_remove_leaves_other_requests_alone(text):
+    assert "page.remove" not in [m.command.id for m in R["fr"].search(text)]

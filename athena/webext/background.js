@@ -42,7 +42,8 @@ async function unmute(req, active) {
 // Extensions compagnes (nommées par Athena) : elles ajoutent des repères de sites et des actions que celle-ci
 // ne connaît pas. Absente ou muette : on continue sans.
 const PAGE_ACTIONS = ["find", "click", "point", "focus", "scroll", "labels", "play", "video", "unmute", "search",
-                      "state", "texts", "select", "items", "pick"];
+                      "state", "texts", "select", "items", "pick",
+                      "selectall", "replace"];
 
 async function ask(id, message) {
   try { return await browser.runtime.sendMessage(id, message); } catch (e) { return null; }

@@ -167,6 +167,79 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
+  const isSearch = (e) => e.type === "search" || e.getAttribute("role") === "searchbox" || e.name === "q" ||
+    /recherch|search|cherch/i.test(fieldName(e));
+
+  // avant d'écrire dans une recherche : l'ancienne est sélectionnée, la frappe la remplace
+  function selectall() {
+    const e = window.athenaTarget;
+    if (!e || !e.isConnected) return {error: "gone"};
+    if (!e.matches(FIELD) || !isSearch(e)) return {ok: true};
+    if (e.select) e.select();
+    else e.ownerDocument.getSelection().selectAllChildren(e);
+    return {ok: true};
+  }
+
+  // « remplace pokémon par minecraft », « retire minecraft » (new vide), « vide le champ » (old vide) : dans le champ où est le curseur, sinon une recherche, sinon un autre.
+  function replace(req) {
+    const fold = (c) => c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const span = (text) => {   // [début, fin] dans le texte, sans tenir compte des accents ni de la casse
+      let folded = "";
+      const at = [];
+      for (let i = 0; i < text.length; i++) {
+        for (const c of fold(text[i])) { folded += c; at.push(i); }
+      }
+      if (!req.old) return text.trim() ? [0, text.length] : null;   // tout le champ
+      const wanted = [...req.old].map(fold).join(""), found = folded.indexOf(wanted);
+      if (found < 0) return null;
+      let start = at[found], end = at[found + wanted.length - 1] + 1;
+      if (!req.new) {   // en retirant un mot, l'espace qui l'accompagne
+        if (text[end] === " ") end++;
+        else if (text[start - 1] === " ") start--;
+      }
+      return [start, end];
+    };
+    const rank = (e) => (e === document.activeElement ? 0 : isSearch(e) ? 1 : 2);
+    const only = req.picked ? [window.athenaTarget].filter((e) => e && e.matches(FIELD)) : null;
+    const fields = (only || ordered(document.querySelectorAll(FIELD)))
+      .filter((e) => e.type !== "password" && !e.disabled && !e.readOnly && !nested(e))
+      .sort((a, b) => rank(a) - rank(b));
+    for (const e of fields) {
+      e.focus();
+      if (typeof e.value === "string") {
+        const hit = span(e.value);
+        if (!hit) continue;
+        const after = e.value.slice(0, hit[0]) + req.new + e.value.slice(hit[1]);
+        try { e.setSelectionRange(...hit); } catch (_) {}   // interdit sur les champs e-mail et nombre
+        if (e.selectionStart !== hit[0] || !document.execCommand("insertText", false, req.new) || e.value !== after) {
+          const proto = e.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, "value").set.call(e, after);
+          e.dispatchEvent(new Event("input", {bubbles: true}));
+        }
+        return {ok: true};
+      }
+      if (!req.old) {
+        if (!e.textContent.trim()) continue;
+        e.ownerDocument.getSelection().selectAllChildren(e);
+        e.ownerDocument.execCommand("delete");
+        return {ok: true};
+      }
+      const walker = e.ownerDocument.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const hit = span(node.data);
+        if (!hit) continue;
+        const range = e.ownerDocument.createRange(), selection = e.ownerDocument.getSelection();
+        range.setStart(node, hit[0]);
+        range.setEnd(node, hit[1]);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        e.ownerDocument.execCommand(req.new ? "insertText" : "delete", false, req.new);
+        return {ok: true};
+      }
+    }
+    return {error: "none"};
+  }
+
   function labels() {
     const rows = known("mail").length ? known("mail") : repeated();
     const buttons = ordered(document.querySelectorAll(KNOWN.button.join(",")));
@@ -393,6 +466,6 @@ var athenaPage = (function () {
 
   return (req) => {
     extra = req.selectors || {};
-    return ({find, click, point, focus, scroll, labels, play, video, unmute, search, state, texts, select, items, pick}[req.action])(req);
+    return ({find, click, point, focus, scroll, labels, play, video, unmute, search, state, texts, select, items, pick, selectall, replace}[req.action])(req);
   };
 })();

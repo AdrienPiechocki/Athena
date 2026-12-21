@@ -292,7 +292,7 @@ supprimez ce fichier pour l'effacer.
 
 ## Agir dans les pages web (Firefox)
 
-« clique sur le premier mail », « clique dans le champ message », « écris bonjour dans le champ message », « ouvre le mail de Paul », « clique sur la troisième vidéo », « clique sur le bouton
+« clique sur le premier mail », « clique dans le champ message », « écris bonjour dans le champ message », « remplace pokémon par minecraft », « retire minecraft », « vide la barre de recherche », « ouvre le mail de Paul », « clique sur la troisième vidéo », « clique sur le bouton
 répondre », « descends la page », « tout en haut de la page », « page précédente ».
 
 ```bash

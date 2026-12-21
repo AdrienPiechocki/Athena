@@ -231,6 +231,12 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "page_type":
         return _page_type(str(match.slots["text"]), str(match.slots.get("what", "")), cfg, dry_run, env, lang, msgs)
 
+    if cmd.builtin == "page_replace":
+        return _page_replace(str(match.slots["old"]), str(match.slots.get("new", "")), dry_run, env, lang, msgs)
+
+    if cmd.builtin == "page_clear":
+        return _page_replace("", "", dry_run, env, lang, msgs, str(match.slots.get("what", "")))
+
     if cmd.id == "window.close" and env and env.active:   # « ferme la vidéo » : pas une fenêtre de ce nom
         said = _close_media(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
         if said is not None:
@@ -1186,11 +1192,33 @@ def _page_type(text: str, what: str, cfg: dict, dry: bool, env: context.Context 
         web.click_item(target, lang, cfg)
         if fileops.STATUS["failed"]:
             return web.MSG[lang]["gone"]
+        web.select_field(target)
         windows.type_text(text, cfg, dry)
     except windows.WindowError as err:
         fileops.STATUS["failed"] = True
         print(f"  ! {err.detail}")
         return _err_msg(err, msgs)
+    return ""
+
+
+def _page_replace(old: str, new: str, dry: bool, env: context.Context | None, lang: str, msgs: dict,
+                  what: str = "") -> str:
+    fileops.STATUS["failed"] = True
+    if env and env.active and browser.named(env.active_app) is None:
+        if "chat" in situation.kinds(env):
+            return web.MSG[lang]["page"]
+        if not env.target_browser():
+            return msgs["no_browser"]
+    if dry:
+        print(f"  [dry-run] remplacer « {old} » par « {new} »")
+        fileops.STATUS["failed"] = False
+        return ""
+    item = web.field(what) if what else None
+    state = "none" if what and not item else web.replace(old, new, item)
+    if state != "ok":
+        missing = old or what or ("de texte à effacer" if lang == "fr" else "any text to clear")
+        return web.MSG[lang]["none"].format(what=missing) if state == "none" else web.MSG[lang]["no_ext"]
+    fileops.STATUS["failed"] = False
     return ""
 
 

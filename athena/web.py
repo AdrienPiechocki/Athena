@@ -233,6 +233,23 @@ def field(spoken: str) -> dict | None:
     return best_item(words, found) if words else next(iter(found), None)
 
 
+def replace(old: str, new: str, item: dict | None = None) -> str:
+    """Remplace un texte dans un champ de la page (`old` vide : tout ; `item` : ce champ-là). "ok" ; "none" : aucun champ
+    ne le contient ; "" : pas d'extension (ou pas à jour)."""
+    message = {"action": "replace", "old": old, "new": new}
+    if item:
+        _call(item["host"], {"action": "pick", "i": item["i"]})
+        reply = _call(item["host"], {**message, "picked": True}) or {}
+    else:
+        reply = request(message)[1] or {}
+    return "ok" if reply.get("ok") else "none" if reply.get("error") == "none" else ""
+
+
+def select_field(item: dict) -> None:
+    """Dans un champ de recherche : sélectionne l'ancienne recherche, que la frappe remplacera."""
+    _call(item["host"], {"action": "selectall"})
+
+
 def click_file(words: list[str], timeout: float = 8.0) -> str:
     """Clique sur le fichier ou dossier nommé, en laissant à la page le temps de se charger. "ok", "none" ou ""."""
     end = time.monotonic() + timeout

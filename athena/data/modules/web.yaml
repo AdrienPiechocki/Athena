@@ -220,6 +220,38 @@ commands:
          "écris {text} dans la zone de texte", "tape {text} dans la zone de texte"]
     en: ["type {text} in the field", "type {text} in the text box", "write {text} in the text box"]
 
+- id: page.replace              # « remplace pokémon par minecraft », dans un champ de la page
+  builtin: page_replace
+  slots: {old: {type: text, joined: true}, new: {type: text, joined: true}}
+  phrases:
+    fr: ["remplace {old} par {new}", "remplace {old} par {new} dans la barre de recherche",
+         "enlève {old} et mets {new}", "enlève {old} et écris {new}", "efface {old} et écris {new}"]
+    en: ["replace {old} with {new}"]
+
+- id: page.remove               # « retire minecraft » : ce mot, dans le champ qui le contient
+  builtin: page_replace
+  slots: {old: {type: text, joined: true, bare: true}}
+  phrases:
+    fr: ["retire {old}", "enlève {old}", "retire le mot {old}", "enlève le mot {old}", "retire {old} de la barre de recherche", "enlève {old} de la barre de recherche",
+         "retire {old} du champ", "enlève {old} du champ"]
+    en: ["remove {old} from the search bar", "remove {old} from the field"]
+
+- id: page.clear                # « vide la barre de recherche », « efface le champ message »
+  builtin: page_clear
+  phrases:
+    fr: ["vide la barre de recherche", "efface la barre de recherche", "vide le champ", "efface le champ",
+         "retire le texte de la barre de recherche", "enlève le texte de la barre de recherche",
+         "efface le texte de la barre de recherche", "retire le texte du champ", "efface le texte du champ",
+         "enlève le texte du champ"]
+    en: ["clear the search bar", "clear the field", "empty the search bar", "empty the field"]
+
+- id: page.clear_named
+  builtin: page_clear
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["vide le champ {what}", "efface le champ {what}", "retire le texte du champ {what}", "efface le texte du champ {what}"]
+    en: ["clear the {what} field", "empty the {what} field"]
+
 - id: page.mail
   builtin: page_mail
   slots: {what: {type: rest, joined: true}}

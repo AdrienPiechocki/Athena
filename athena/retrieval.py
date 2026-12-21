@@ -182,6 +182,8 @@ class Retriever:
                 if spec.get("closes") and where and max(where) != max(i for i in range(n) if norm[i] not in STOP):
                     return None   # « … dans le champ » : rien après, sinon c'est le nom du champ
                 idx = [i for i in range(free[0], free[-1] + 1) if not used[i]]
+                if spec.get("bare") and idx[0] and norm[idx[0] - 1] in Retriever.FUSED_HEADS:
+                    return None   # « retire minecraft » retire ce mot ; « retire le son » est une autre demande
                 if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
                     return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
                 values[name] = " ".join(raw[i] for i in idx)

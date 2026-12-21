@@ -25,7 +25,7 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
-DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "page_type", "select_text"}
+DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "page_type", "page_replace", "page_clear", "select_text"}
 # « va dans le dossier musique ET playlists » : playlists est DANS musique, pas une seconde demande.
 # Un verbe ou un article après le « et » annonce autre chose (« … et ferme firefox », « … et le dossier images »).
 _NEW_DEMAND = (r"(?:va|ouvre|ferme|lance|affiche|montre|copie|colle|cree|crée|supprime|renomme|deplace|déplace|mets|met|passe"
