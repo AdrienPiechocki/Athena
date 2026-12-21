@@ -348,3 +348,15 @@ def test_clear_search_clicks_the_button_of_the_page(monkeypatch):
     e = Engine(dict(DEFAULTS), CMDS)
     execute(e.best_match({"fr": "retire la recherche"}), e.cfg, False, env("youtube"))
     assert clicked == ["Effacer la recherche"]
+
+
+@pytest.mark.parametrize("said,expected", [
+    ("joyeux anniversaire à thibaut sur discord", ("kh", "joyeux anniversaire")),   # phrase réellement entendue
+    ("thibaut bonne soirée sur discord", ("kh", "bonne soirée")),
+    ("martin dis bonjour à thibaut", ("red", "dis bonjour à thibaut")),
+    ("bonne année à tous à martin", ("red", "bonne année à tous")),
+    ("joyeux anniversaire à zorglub", ("", "joyeux anniversaire à zorglub")),
+])
+def test_contact_named_after_the_message(said, expected):
+    from athena.windows import split_contact
+    assert split_contact(said, {"thibaut": "kh", "martin": "red"}) == expected

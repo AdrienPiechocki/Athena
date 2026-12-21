@@ -316,9 +316,13 @@ def resolve_mapped(spoken: str, mapping: dict[str, str], strict: bool = False) -
     return None if strict else spoken
 
 
+_ON_DISCORD = re.compile(r"\s+(?:sur|on) discorde?$", re.I)   # où l'écrire, pas ce qu'il faut écrire
+
+
 def split_contact(spoken: str, contacts: dict[str, str]) -> tuple[str, str]:
     """« jules bonjour ça va » -> (pseudo, « bonjour ça va »). Le contact doit être CONNU (config.yaml) :
     on n'écrit jamais à quelqu'un dont on a deviné le nom. Retourne ('', spoken) sinon."""
+    spoken = _ON_DISCORD.sub("", spoken)
     words = spoken.split()
     norm = lambda s: re.sub(r"\W+", "", strip_accents(s.lower()))
     best, best_n, best_s = "", 0, 0.0
@@ -330,7 +334,16 @@ def split_contact(spoken: str, contacts: dict[str, str]) -> tuple[str, str]:
         if s >= 0.75 and (s, n) > (best_s, best_n):
             best, best_n, best_s = typed, n, s
     message = _elide(" ".join(words[best_n:]).strip())
-    return (best, message) if best else ("", spoken)
+    if best:
+        return best, message
+    # « joyeux anniversaire À THIBAUT » : le contact à la fin, après le dernier « à »
+    for i in range(len(words) - 2, 0, -1):
+        if words[i].lower() in ("à", "a", "to"):
+            name = norm(" ".join(words[i + 1:]))
+            score, typed = max(((SequenceMatcher(None, name, norm(h)).ratio(), t) for h, t in contacts.items()),
+                               default=(0, ""))
+            return (typed, _elide(" ".join(words[:i]))) if score >= 0.8 else ("", spoken)
+    return "", spoken
 
 
 def _elide(text: str) -> str:
