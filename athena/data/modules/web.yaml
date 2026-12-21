@@ -200,7 +200,8 @@ commands:
   builtin: page_click
   slots: {what: {type: rest, joined: true}}
   phrases:
-    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}", "clique dans {what}", "place le curseur dans {what}"]
+    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}", "clique dans {what}", "place le curseur dans {what}",
+         "reclique sur {what}", "re clique sur {what}"]
     en: ["click on {what}", "click {what}", "click in {what}", "put the cursor in {what}"]
 
 - id: page.type                 # « écris bonjour dans le champ message » : sans Entrée

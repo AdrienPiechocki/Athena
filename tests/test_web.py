@@ -21,6 +21,8 @@ R = {l: Retriever(CMDS, l) for l in ("fr", "en")}
     ("fr", "ouvre le dernier e-mail", "page.mail_nth"),
     ("fr", "ouvre proton mail", "app.open"),
     ("fr", "ouvre le mail de paul", "page.mail"),
+    ("fr", "re clique sur le bouton pause", "page.click"),
+    ("fr", "reclique sur le bouton pause", "page.click"),
     ("fr", "descends la page", "page.down"),
     ("fr", "clique dans le champ de recherche", "page.click"),
     ("fr", "page précédente", "page.back"),
