@@ -295,3 +295,10 @@ def test_button_that_is_really_a_link(monkeypatch):   # phrase réellement enten
     monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "")
     web.run("page_click", "bouton radio d eve", "fr", False, DEFAULTS)
     assert clicked == ["radio-dev"]
+
+
+def test_silent_endings_are_not_heard():   # « ouvre le dossier amie » : entendu, le dossier s'appelle Amis
+    found = [{"i": 0, "kind": "file", "label": "Musique"}, {"i": 1, "kind": "file", "label": "Amis"}]
+    assert web.best_item(["amie"], found, "file")["label"] == "Amis"
+    found.append({"i": 2, "kind": "file", "label": "Amie"})
+    assert web.best_item(["amie"], found, "file")["label"] == "Amie"   # le nom exact passe devant

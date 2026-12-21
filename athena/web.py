@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import socket
 import sys
@@ -148,14 +149,21 @@ def items() -> list[dict]:
     return [{**x, "host": path} for x in reply.get("items", [])] if reply else []
 
 
+def _sound(word: str) -> str:
+    return re.sub(r"(?<=\w\w)(?:es|e|s|x)$", "", word)
+
+
 def likeness(words: list[str], label: str) -> float:
-    """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2 : collés (« libre office » = LibreOffice) ;
+    """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2,5 : aux terminaisons muettes près ;
+    2 : collés (« libre office » = LibreOffice) ;
     0,82 à 1 : ça sonne presque pareil (« next claude ») ; 0 : non."""
     have = tokenize(label)[1]
     if not words or not have:
         return 0
     if all(any(w == h or (len(w) >= 4 and h.startswith(w)) for h in have) for w in words):
         return 3
+    if all(any(_sound(w) == _sound(h) for h in have) for w in words):
+        return 2.5   # « amie » pour « Amis » : les terminaisons muettes ne s'entendent pas
     said = "".join(words)
     joined = {"".join(have[a:a + n]) for n in range(1, len(words) + 2) for a in range(len(have) - n + 1)}
     if said in joined:

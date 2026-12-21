@@ -138,7 +138,7 @@ class Engine:
             if kind == "mail" and time.monotonic() - self.searched_at < self.cfg["followup_seconds"]:
                 continue
             own = self.situated.get((lang, kind))
-            found = own.search(text) if own else []
+            found = [m for m in own.search(text) if all(ok_for(m.command.id, text) for ok_for in ACCEPT)] if own else []
             if not found or found[0].score < ok:
                 continue
             m = found[0]
