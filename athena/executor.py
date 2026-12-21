@@ -10,7 +10,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from urllib.parse import quote, quote_plus, urlparse
 
-from . import appui, audio, bookmarks, browser, context, fileops, files, memory, situation, tray, vocabulary, web, windows
+from . import appui, audio, bookmarks, browser, context, fileops, files, mail, memory, situation, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -31,7 +31,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -47,7 +47,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -127,6 +127,13 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "site_search":
         return _site_search(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "mail_write":
+        return _mail_write(match, cfg, dry_run, env, msgs)
+
+    in_mail = bool(env and env.active) and "mail" in situation.kinds(env)
+    if cmd.builtin == "mail_send" or (cmd.id == "discord.send" and in_mail):   # « envoie-le » devant un mail
+        return _mail_send(lang, cfg, dry_run, env, msgs)
 
     if cmd.builtin == "clear_draft":
         if env and env.active and "mail" in (env.kinds or situation.kinds(env)):   # devant un mail : pas Discord
@@ -1047,6 +1054,37 @@ def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kin
         # un nom de plusieurs mots ne tombe pas là par hasard : « protocole » peut désigner « Protocol »
         hit = hit or web.best_item(ws, pool, least=0.85 if len(ws) >= 2 else 2)
     return web.click_item(hit, lang, cfg, safe=kind == "file") if hit else None
+
+
+def _mail_write(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    emails = cfg.get("emails") or {}
+    address, subject, body = mail.parse(str(match.slots["text"]), emails)
+    if not address:
+        return msgs["no_email"]
+    template = cfg.get("mail_compose") or mail.PROTON
+    if template == mail.PROTON:   # le même compte que l'onglet ouvert (/u/1…)
+        urls = (str(t.get("url", "")) for t in (env.tabs if env else []))
+        account = next((m[1] for u in urls if (m := re.match(r"https://mail\.proton\.me/u/(\d+)/", u))), "0")
+        template = template.replace("/u/0/", f"/u/{account}/")
+    _open_url(mail.draft_url(address, subject, body, template), dry)
+    return _fill(match.command.say[match.lang], {"address": address})
+
+
+def _mail_send(lang: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """Le bouton « Envoyer » du brouillon affiché ; la confirmation est demandée par le clic."""
+    if not env or not env.active or "mail" not in situation.kinds(env):
+        tab = next((t for t in (env.tabs if env and env.windows else [])
+                    if "mail.proton.me" in str(t.get("url", ""))), None)
+        if not tab or "browser.tab.goto" not in env.commands:
+            return msgs["no_mail"]
+        sub = Match(env.commands["browser.tab.goto"], lang, {"tab": tab["title"]}, 1.0, "")
+        execute(sub, cfg, dry, env, tab=tab)
+    if dry:
+        print("  [dry-run] clic sur Envoyer (après confirmation)")
+        return ""
+    # ce bouton-là exactement : « Envoyés » (le dossier) ne doit pas passer pour lui
+    button = next((x for x in web.items() if tokenize(x["label"])[1] in (["envoyer"], ["send"])), None)
+    return web.click_item(button, lang, cfg) if button else msgs["no_mail"]
 
 
 def _open_url(url: str, dry: bool) -> None:

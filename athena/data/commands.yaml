@@ -330,7 +330,7 @@
          "send a message to {text}"]
 
 - id: discord.write_test
-  slots: {contact: {type: text, map: contacts, known_only: true, joined: true}}   # contact CONNU exigé
+  slots: {contact: {type: text, map: contacts, known_only: true, joined: true, max_words: 2}}   # contact CONNU exigé
   steps:
     - focus: [discord, vesktop, legcord]
     - wait: 0.4
@@ -1045,3 +1045,19 @@
     fr: ["supprime le message", "efface le message", "annule le message", "supprime le brouillon", "efface le brouillon",
          "supprime ce message", "efface ce message", "supprime le message discord"]
     en: ["delete the message", "clear the message", "delete the draft", "clear the draft"]
+
+# --- Mails : le brouillon est préparé, l'envoi demande confirmation ---
+- id: mail.write
+  builtin: mail_write
+  slots: {text: {type: text, joined: true}}
+  say: {fr: "Mail prêt pour {address}. Dites envoie le mail pour l'envoyer", en: "Email ready for {address}. Say send the email to send it"}
+  phrases:
+    fr: ["envoie un mail à {text}", "écris un mail à {text}", "prépare un mail pour {text}", "rédige un mail à {text}",
+         "envoie un mail de {text}", "écris un mail de {text}", "envoie un courriel à {text}"]
+    en: ["send an email to {text}", "write an email to {text}", "draft an email to {text}", "compose an email to {text}"]
+
+- id: mail.send
+  builtin: mail_send
+  phrases:
+    fr: ["envoie le mail", "envoie ce mail", "envoie mon mail", "envoie le courriel"]
+    en: ["send the email", "send this email", "send my email"]

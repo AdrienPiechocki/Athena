@@ -44,6 +44,8 @@ DEFAULTS: dict = {
         "maps": "https://www.openstreetmap.org/search?query={q}",
     },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
+    "emails": {},                       # prononcé -> adresse, ex: {"thibaut": "t.martin@example.org"}
+    "mail_compose": "",                 # vide = Proton Mail ; "mailto" = messagerie du système ; ou une URL avec {mailto}
     "desktop": "auto",                  # auto | cyberrealm | sway | hyprland | kde | gnome | x11
     "tab_switch_timeout": 1.5,          # secondes d'attente que le titre du navigateur suive après un changement d'onglet
     "keyboard_layout": "",              # fr, us, de… (vide = détection automatique de la session)

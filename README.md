@@ -179,6 +179,20 @@ when:
   youtube: {fr: ["passe la pub"]}   # youtube, wikipedia, maps, mail, video, chat, terminal, files, browser, window
 ```
 
+## Mails
+
+- « envoie un mail à Thibaut objet réunion message on se voit demain »
+- « écris un mail de bonne année à Thibaut », « envoie un mail à Thibaut »
+- « envoie le mail » : clique sur « Envoyer » **après confirmation**.
+
+Le brouillon s'ouvre prérempli dans Proton Mail ; rien ne part sans vous. Le destinataire doit être connu :
+
+```yaml
+emails:
+  thibaut: t.martin@example.org     # prononcé: adresse
+mail_compose: ""                    # "mailto" pour la messagerie du système
+```
+
 ## Volume d'une vidéo ou d'une application
 
 « mets le volume de la vidéo à 50 », « baisse le volume du stream », « coupe le son de Discord »,
