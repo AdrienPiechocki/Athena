@@ -138,7 +138,7 @@ def test_context_and_close_guard_work_on_any_backend(monkeypatch):
     monkeypatch.setattr(desktop, "_out", fake_out({("swaymsg", "-t", "get_tree"): json.dumps(SWAY_TREE)}))
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setenv("SWAYSOCK", "/run/sway.sock")
-    monkeypatch.setattr(browser, "open_tabs", lambda: [])
+    monkeypatch.setattr(browser, "open_tabs", lambda keys=None: [])
     env = context.gather(DEFAULTS)
     assert env.backend == "sway" and env.active_app == "xterm" and "sway" in env.summary()
     calls = []

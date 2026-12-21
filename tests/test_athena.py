@@ -87,12 +87,12 @@ def test_confirmation(monkeypatch):
 
 
 @pytest.mark.parametrize("lang,text,cmd", [
-    ("fr", "ouvre un nouvel onglet dans firefox", "firefox.newtab"),
+    ("fr", "ouvre un nouvel onglet dans firefox", "browser.newtab"),
     ("fr", "ouvre un nouvel onglet", "window.newtab"),
     ("fr", "affiche ma conversation discord avec kaybee", "discord.conversation"),
     ("fr", "affiche firefox", "window.focus"),
     ("en", "show my discord conversation with john", "discord.conversation"),
-    ("en", "open a new tab in firefox", "firefox.newtab"),
+    ("en", "open a new tab in firefox", "browser.newtab"),
     ("en", "switch to discord", "window.focus"),
     ("fr", "ouvre firefox", "app.open"),
 ])
@@ -222,15 +222,15 @@ def test_resolve_tab_fuzzy():
 
 
 @pytest.mark.parametrize("lang,text,cmd", [
-    ("fr", "ferme l'onglet twitch", "firefox.tab.close"),
-    ("fr", "va sur l'onglet youtube", "firefox.tab.goto"),
-    ("fr", "va à l'onglet trois", "firefox.tab.number"),
-    ("fr", "coupe le son de la page", "firefox.tab.mute_current"),
-    ("fr", "coupe le son de l'onglet twitch", "firefox.tab.mute_named"),
+    ("fr", "ferme l'onglet twitch", "browser.tab.close"),
+    ("fr", "va sur l'onglet youtube", "browser.tab.goto"),
+    ("fr", "va à l'onglet trois", "browser.tab.number"),
+    ("fr", "coupe le son de la page", "browser.tab.mute_current"),
+    ("fr", "coupe le son de l'onglet twitch", "browser.tab.mute_named"),
     ("fr", "coupe le son", "volume.mute"),
-    ("en", "close the twitch tab", "firefox.tab.close"),
-    ("en", "go to tab 4", "firefox.tab.number"),
-    ("en", "mute this tab", "firefox.tab.mute_current"),
+    ("en", "close the twitch tab", "browser.tab.close"),
+    ("en", "go to tab 4", "browser.tab.number"),
+    ("en", "mute this tab", "browser.tab.mute_current"),
     ("fr", "ferme firefox", "cyberrealm.close"),
     ("fr", "ferme l'onglet", "window.closetab"),
 ])
@@ -286,7 +286,7 @@ def test_type_prefix_truncates_at_untypable_char(monkeypatch):
     ("fr", "peux-tu monter le volume", "volume.up"),
     ("fr", "je voudrais baisser le volume s'il te plaît", "volume.down"),
     ("fr", "je veux mettre le volume à vingt", "volume.set"),
-    ("fr", "je veux aller sur l'onglet youtube", "firefox.tab.goto"),
+    ("fr", "je veux aller sur l'onglet youtube", "browser.tab.goto"),
     ("fr", "pourrais-tu éteindre l'ordinateur", "system.poweroff"),
     ("en", "i want you to open the browser", "web.browser"),
     ("en", "could you please turn the volume up", "volume.up"),
@@ -435,7 +435,7 @@ def test_gather_reads_live_state(monkeypatch):
     monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
     monkeypatch.setattr(windows, "cyberrealm_windows", lambda: _env().windows)
     monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: 4)
-    monkeypatch.setattr(browser, "open_tabs", lambda: _env().tabs)
+    monkeypatch.setattr(browser, "open_tabs", lambda keys=None: _env().tabs)
     cfg = {**DEFAULTS, "desktop": "cyberrealm"}
     e = context.gather(cfg)
     assert e.active_app == "vesktop" and len(e.tabs) == 2 and e.has_app("firefox")
@@ -533,7 +533,7 @@ def test_tab_commands_need_firefox_open(monkeypatch):
     calls = _spy(monkeypatch)
     e = _env()
     e.windows = [w for w in e.windows if w["app_id"] != "firefox"]
-    assert execute(R["fr"].search("ferme l'onglet twitch")[0], dict(DEFAULTS), env=e) == "Firefox n'est pas ouvert"
+    assert execute(R["fr"].search("ferme l'onglet twitch")[0], dict(DEFAULTS), env=e) == "Aucun navigateur n'est ouvert"
     assert calls == []
 
 
@@ -542,7 +542,7 @@ def test_describe_context(monkeypatch, capsys):
     e = _env("konsole")
     assert execute(R["fr"].search("qu'est-ce qui est ouvert")[0], dict(DEFAULTS), True, e) == "Ouvert : Firefox, Vesktop, Konsole"
     assert execute(R["fr"].search("quelle est la fenêtre active")[0], dict(DEFAULTS), True, e) == "La fenêtre active est Konsole"
-    assert execute(R["fr"].search("quels onglets sont ouverts")[0], dict(DEFAULTS), True, e) == "2 onglets ouverts dans Firefox"
+    assert execute(R["fr"].search("quels onglets sont ouverts")[0], dict(DEFAULTS), True, e) == "2 onglets ouverts"
     from athena.context import Context
     assert execute(R["fr"].search("qu'est-ce qui est ouvert")[0], dict(DEFAULTS), True, Context()) == "Je ne vois aucune fenêtre"
 
@@ -607,17 +607,17 @@ def test_close_several_targets_and_never_ambiguous(monkeypatch):
 
 
 @pytest.mark.parametrize("lang,text,cmd", [
-    ("fr", "ferme l'onglet actifs de firefox", "firefox.tab.close_current"),       # transcription réelle de Vosk
-    ("fr", "ferme l'onglet actif", "firefox.tab.close_current"),
-    ("fr", "ferme l'onglet courant", "firefox.tab.close_current"),
-    ("fr", "ferme l'onglet twitch", "firefox.tab.close"),                          # un onglet nommé reste nommé
+    ("fr", "ferme l'onglet actifs de firefox", "browser.tab.close_current"),       # transcription réelle de Vosk
+    ("fr", "ferme l'onglet actif", "browser.tab.close_current"),
+    ("fr", "ferme l'onglet courant", "browser.tab.close_current"),
+    ("fr", "ferme l'onglet twitch", "browser.tab.close"),                          # un onglet nommé reste nommé
     ("fr", "ferme cet onglet", "window.closetab"),                                  # fenêtre active, pas forcément Firefox
-    ("fr", "coupe le son de l'onglet actif", "firefox.tab.mute_current"),
-    ("fr", "coupe le son de l'onglet twitch", "firefox.tab.mute_named"),
-    ("fr", "recharge l'onglet actif", "firefox.tab.reload_current"),
-    ("en", "close the active tab in firefox", "firefox.tab.close_current"),
-    ("en", "close the twitch tab", "firefox.tab.close"),
-    ("en", "mute the current tab", "firefox.tab.mute_current"),
+    ("fr", "coupe le son de l'onglet actif", "browser.tab.mute_current"),
+    ("fr", "coupe le son de l'onglet twitch", "browser.tab.mute_named"),
+    ("fr", "recharge l'onglet actif", "browser.tab.reload_current"),
+    ("en", "close the active tab in firefox", "browser.tab.close_current"),
+    ("en", "close the twitch tab", "browser.tab.close"),
+    ("en", "mute the current tab", "browser.tab.mute_current"),
 ])
 def test_active_tab_vs_named_tab(lang, text, cmd):
     res = top(lang, text)
@@ -646,7 +646,7 @@ def test_split_clauses():
 def test_compound_with_inherited_verb():
     e = _engine()
     plan = e.plan_compound({"fr": "ferme l'onglet actifs de firefox et l'explorateur de fichiers aussi", "en": "garbage"})
-    assert _ids(plan) == ["firefox.tab.close_current", "cyberrealm.close"]
+    assert _ids(plan) == ["browser.tab.close_current", "cyberrealm.close"]
     assert plan[1].slots == {"app": "explorateur de fichiers"}                # « ferme » hérité de la 1re partie
 
 
@@ -957,11 +957,11 @@ def test_close_tab_never_sends_ctrl_w_when_switch_failed(monkeypatch):
 def test_tab_phrase_variants_from_voice():
     for t in ["vais sur l'onglet de recherche de la tarte aux fraises dans firefox",     # vraie transcription
               "va sur l'onglet de recherche de la tarte de la recette de tarte aux fraises sur firefox"]:
-        assert top("fr", t)[0] == "firefox.tab.goto", t
-    from athena.executor import _TAB_SUFFIX
-    assert _TAB_SUFFIX.sub("", "recette de tarte aux fraises sur firefox") == "recette de tarte aux fraises"
-    assert _TAB_SUFFIX.sub("", "fraises dans le navigateur") == "fraises"
-    assert _TAB_SUFFIX.sub("", "tarte aux fraises") == "tarte aux fraises"
+        assert top("fr", t)[0] == "browser.tab.goto", t
+    from athena.browser import split_suffix
+    assert split_suffix("recette de tarte aux fraises sur firefox") == ("recette de tarte aux fraises", "firefox")
+    assert split_suffix("fraises dans le navigateur") == ("fraises", "")
+    assert split_suffix("tarte aux fraises") == ("tarte aux fraises", None)
 
 
 def test_conversation_is_not_a_close_command():
@@ -1104,3 +1104,162 @@ def test_envoie_with_recipient_never_presses_enter_after_message(monkeypatch):
     out, calls = _write(monkeypatch, "envoie un message de test à jules")
     assert out.startswith("Message de test prêt") and ("type", "test") in calls
     assert [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"] == ["ctrl+k", "Return"]
+
+
+# ---- Autres navigateurs ----
+def _snss(*cmds) -> bytes:
+    return b"SNSS" + (3).to_bytes(4, "little") + b"".join(
+        (len(d) + 1).to_bytes(2, "little") + bytes([c]) + d for c, d in cmds)
+
+
+def _ints(*v):
+    return b"".join(x.to_bytes(4, "little") for x in v)
+
+
+def _nav(tab, index, url, title):
+    pad = lambda b: b + b"\0" * (-len(b) % 4)
+    u, t = url.encode(), title.encode("utf-16-le")
+    body = _ints(tab, index, len(u)) + pad(u) + _ints(len(t) // 2) + pad(t)
+    return 6, _ints(len(body)) + body
+
+
+def test_read_chromium_session(tmp_path):
+    from athena import browser
+    f = tmp_path / "Session_1"
+    f.write_bytes(_snss(
+        (0, _ints(1, 10)), (0, _ints(1, 11)), (0, _ints(1, 12)), (0, _ints(2, 20)),
+        (2, _ints(10, 1)), (2, _ints(11, 0)), (2, _ints(12, 2)),
+        _nav(10, 0, "https://a.test/", "Ancienne"), _nav(10, 1, "https://b.test/", "Été"), (7, _ints(10, 1)),
+        _nav(11, 0, "https://c.test/", "Premier"), _nav(12, 0, "https://d.test/", "Fermé"),
+        _nav(20, 0, "https://e.test/", "Fenêtre fermée"),
+        (8, _ints(1, 1)), (16, _ints(12, 0, 0, 0)), (17, _ints(2, 0, 0, 0))) + b"\x40\x00\x06")  # fin tronquée
+    tabs = browser.read_snss(str(f))
+    assert [(t["title"], t["pos"], t["selected"]) for t in tabs] == [("Premier", 1, False), ("Été", 2, True)]
+    f.write_bytes(b"SNSS" + (5).to_bytes(4, "little"))
+    with pytest.raises(ValueError):
+        browser.read_snss(str(f))
+
+
+@pytest.mark.parametrize("app_id,key", [
+    ("org.mozilla.firefox", "firefox"), ("Navigator.firefox", "firefox"), ("brave-browser", "brave"),
+    ("com.brave.Browser", "brave"), ("google-chrome.Google-chrome", "chrome"), ("app.zen_browser.zen", "zen"),
+    ("chrome-abcdef-Default", None), ("org.kde.konsole", None),
+])
+def test_identify_browser(app_id, key):
+    from athena import browser
+    assert browser.identify(app_id) == key
+
+
+@pytest.mark.parametrize("lang,text,cid", [
+    ("fr", "ouvre un nouvel onglet dans brave", "browser.newtab"),
+    ("fr", "nouvelle fenêtre chrome", "browser.newwindow"),
+    ("fr", "navigation privée librewolf", "browser.private"),
+    ("fr", "ouvre un nouvel onglet", "window.newtab"),
+    ("fr", "ferme l'onglet actif de vivaldi", "browser.tab.close_current"),
+    ("en", "open a new tab in chromium", "browser.newtab"),
+])
+def test_browser_phrases(lang, text, cid):
+    assert top(lang, text)[0] == cid
+
+
+def _browser_env(app_id, titles, monkeypatch):
+    """Un seul navigateur ouvert, sans liste d'onglets : Ctrl+PageDown fait défiler `titles`."""
+    from athena import windows
+    from athena.context import Context
+    calls = _spy(monkeypatch)
+    win = {"wid": 9, "app_id": app_id, "title": titles[0], "hidden": False}
+    state = {"i": 0}
+
+    def keys(combo, cfg, dry=False):
+        calls.append(("keys", combo))
+        if combo == "ctrl+pagedown":
+            state["i"] = (state["i"] + 1) % len(titles)
+
+    monkeypatch.setattr(windows, "keys", keys)
+    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {**win, "title": titles[state["i"]]})
+    return Context(windows=[win], commands={c.id: c for c in CMDS}), calls
+
+
+def test_unknown_session_browser_cycles_tabs(monkeypatch):
+    from athena.executor import execute
+    titles = ["Accueil — Web", "Courrier — Web", "Sundae - Twitch — Web"]
+    env, calls = _browser_env("org.gnome.Epiphany", titles, monkeypatch)
+    assert execute(R["fr"].search("ferme l'onglet twitch")[0], dict(DEFAULTS), env=env) == "Onglet fermé"
+    assert [c[1] for c in calls if c[0] == "keys"] == ["ctrl+pagedown", "ctrl+pagedown", "ctrl+w"]
+
+
+def test_cycling_never_closes_an_unmatched_tab(monkeypatch):
+    from athena.executor import execute
+    env, calls = _browser_env("org.gnome.Epiphany", ["Accueil — Web", "Courrier — Web"], monkeypatch)
+    out = execute(R["fr"].search("ferme l'onglet twitch")[0], dict(DEFAULTS), env=env)
+    assert out == "Je ne trouve pas cet onglet" and ("keys", "ctrl+w") not in calls
+
+
+def test_mute_refused_on_chromium_and_named_browser_must_be_open(monkeypatch):
+    from athena.executor import execute
+    env, calls = _browser_env("brave-browser", ["x - Brave"], monkeypatch)
+    out = execute(R["fr"].search("coupe le son de la page")[0], dict(DEFAULTS), env=env)
+    assert out == "Brave n'a pas de raccourci pour couper le son d'un onglet" and not [c for c in calls if c[0] == "keys"]
+    out = execute(R["fr"].search("ferme l'onglet actif de firefox")[0], dict(DEFAULTS), env=env)
+    assert out == "Firefox n'est pas ouvert"
+
+
+# ---- Marque-pages ----
+from athena.bookmarks import load as _real_load  # capturé avant la neutralisation de conftest
+
+MARKS = [{"title": "Tableau de bord - Nextcloud", "url": "https://cloud.test/", "browser": "firefox"},
+         {"title": "Recette de tarte aux fraises", "url": "https://cuisine.test/t", "browser": "firefox"}]
+
+
+def test_read_bookmarks(tmp_path, monkeypatch):
+    import json, sqlite3
+    from athena import bookmarks
+    db = sqlite3.connect(tmp_path / "places.sqlite")
+    db.executescript("""CREATE TABLE moz_places(id INTEGER, url TEXT);
+        CREATE TABLE moz_bookmarks(type INTEGER, fk INTEGER, title TEXT, dateAdded INTEGER);
+        INSERT INTO moz_places VALUES (1, 'https://a.test/'), (2, 'place:sort=8');
+        INSERT INTO moz_bookmarks VALUES (1, 1, 'Alpha', 1), (1, 2, 'Récents', 2), (2, NULL, 'Dossier', 3);""")
+    db.commit(); db.close()
+    firefox = bookmarks.read_places(str(tmp_path / "places.sqlite"))
+    assert [m["title"] for m in firefox] == ["Alpha", "Récents"]
+    f = tmp_path / "Bookmarks"
+    f.write_text(json.dumps({"roots": {"bookmark_bar": {"type": "folder", "children": [
+        {"type": "url", "name": "Bêta", "url": "https://b.test/"},
+        {"type": "url", "name": "Script", "url": "javascript:alert(1)"}]}}}))
+    monkeypatch.setattr(bookmarks, "_read", lambda k: {"firefox": firefox, "brave": bookmarks.read_chromium(str(f))}.get(k, []))
+    assert sorted(m["title"] for m in _real_load()) == ["Alpha", "Bêta"]   # ni place: ni javascript:
+
+
+@pytest.mark.parametrize("lang,text,cid", [
+    ("fr", "ouvre le marque page nextcloud", "bookmarks.open"),
+    ("fr", "ouvre mon favori nextcloud", "bookmarks.open"),
+    ("fr", "cherche tarte dans mes marque pages", "bookmarks.search"),
+    ("fr", "liste mes marque pages", "bookmarks.list"),
+    ("fr", "recharge la page", "window.reload"),
+    ("en", "open the bookmark nextcloud", "bookmarks.open"),
+])
+def test_bookmark_phrases(lang, text, cid):
+    assert top(lang, text)[0] == cid
+
+
+def test_bookmarks_open_search_and_goto(monkeypatch):
+    from athena import bookmarks
+    from athena.executor import execute
+    _spy(monkeypatch)
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr(bookmarks, "load", lambda key="": MARKS)
+    say = lambda t, **k: execute(R["fr"].search(t)[0], dict(DEFAULTS), **k)
+
+    assert say("ouvre le marque page nextcloud").startswith("J'ouvre Tableau")
+    assert spawned[-1] == ["xdg-open", "https://cloud.test/"]
+    say("ouvre le marque page nextcloud dans brave")
+    assert spawned[-1] == ["brave", "https://cloud.test/"]
+    say("cherche tarte dans mes marque pages")
+    say("ouvre le résultat un")
+    assert spawned[-1] == ["xdg-open", "https://cuisine.test/t"]
+    assert say("va sur nextcloud", env=_env()).startswith("J'ouvre le marque-page")
+    n = len(spawned)
+    assert say("va sur netflix", env=_env()).startswith("Je ne trouve ni fenêtre")
+    assert len([a for a in spawned[n:] if a[0] == "xdg-open"]) == 0

@@ -97,7 +97,7 @@ les commandes de fenêtres répondent par un message clair au lieu d'échouer en
 ## Contexte
 
 À **chaque demande**, Athena relève l'état courant (via le bureau détecté) : fenêtres ouvertes, fenêtre active (en
-mode focus) et onglets Firefox. `athena context` affiche ce qu'elle voit ; la ligne `contexte :` apparaît aussi
+mode focus) et onglets des navigateurs. `athena context` affiche ce qu'elle voit ; la ligne `contexte :` apparaît aussi
 dans la console à chaque commande. Elle s'en sert pour :
 
 - **Deviner ce que vous désignez** : « va sur discord » (fenêtre), « va sur youtube » (onglet), « va sur twitch ».
@@ -105,9 +105,9 @@ dans la console à chaque commande. Elle s'en sert pour :
 - **Ne pas relancer ce qui est déjà ouvert** : « ouvre firefox » passe sur la fenêtre existante
   (`open_focuses_existing: false` pour toujours lancer une nouvelle instance).
 - **Viser la fenêtre active** : « ferme cette fenêtre », « ferme ça », « épingle / cache cette fenêtre ».
-- **Adapter les raccourcis à l'application active** : « onglet suivant » = `Ctrl+Tab` dans Firefox,
+- **Adapter les raccourcis à l'application active** : « onglet suivant » = `Ctrl+Tab` dans un navigateur,
   `Shift+Droite` dans Konsole. Dans le YAML : `by_app: {konsole: [{keys: "shift+Right"}]}`.
-- **Refuser proprement** : « ferme l'onglet twitch » sans Firefox ouvert répond « Firefox n'est pas ouvert ».
+- **Refuser proprement** : « ferme l'onglet twitch » sans navigateur ouvert répond « Aucun navigateur n'est ouvert ».
 - **Répondre sur l'état** : « qu'est-ce qui est ouvert ? », « quelle est la fenêtre active ? »,
   « quels onglets sont ouverts ? ».
 
@@ -165,19 +165,36 @@ Les prénoms courants (« Marie ») fonctionnent sans déclaration.
 Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app}"]`
 (`{app}` = app_id de la fenêtre) permet de brancher le vôtre.
 
-## Onglets Firefox
+## Onglets des navigateurs
 
 « ferme l'onglet twitch », « va sur l'onglet youtube », « va à l'onglet trois », « dernier onglet »,
-« coupe le son de la page », « coupe le son de l'onglet twitch ».
+« coupe le son de la page », « ouvre un nouvel onglet dans brave », « va sur youtube dans chrome ».
 
-- Athena lit la liste des onglets dans le fichier de session de Firefox (`recovery.jsonlz4`) et rapproche
-  ce que vous dites du **titre et du site** : « twitch » trouve « Sundae - Twitch » même si la transcription
-  est approximative. Firefox met ce fichier à jour toutes les ~15 s : un onglet ouvert à l'instant peut manquer.
-- Pour atteindre un onglet : `Ctrl+L`, `% <titre>`, Entrée (la barre d'adresse cherche dans les onglets ouverts).
-- **Garde-fou** : avant `Ctrl+W`, Athena vérifie que le titre de la fenêtre est bien celui de l'onglet visé
-  (titre fourni par le bureau détecté) et abandonne sinon. Sans bureau reconnu, la fermeture ciblée est refusée.
-- Le son de la page = `Ctrl+M` de Firefox (bascule muet/son de l'onglet).
+| Navigateurs | Liste des onglets | Atteindre un onglet | Son |
+|---|---|---|---|
+| Firefox, LibreWolf, Zen, Floorp, Waterfox | session `recovery.jsonlz4` (~15 s de retard) | `Alt+n`, puis barre d'adresse `% titre` | `Ctrl+M` |
+| Chrome, Chromium, Brave, Edge | session `Sessions/Session_*` | `Ctrl+n`, puis `Ctrl+Maj+A`, puis parcours | non |
+| Vivaldi, Opera | session `Sessions/Session_*` | `Ctrl+n`, puis parcours | non |
+| Epiphany, Falkon, qutebrowser, autres | aucune | parcours `Ctrl+PageDown` | non |
+
+- Sans précision, le navigateur visé est la fenêtre active, sinon le navigateur par défaut, sinon le premier ouvert.
+- **Parcours** : Athena passe d'onglet en onglet et lit le titre de la fenêtre. Il faut que tous les mots dits
+  figurent dans le titre. Les raccourcis de ces navigateurs peuvent différer de ceux attendus.
+- **Garde-fou** : avant `Ctrl+W`, le titre de la fenêtre doit correspondre à l'onglet visé, sinon rien n'est fermé.
+- Un navigateur non reconnu se déclare par son app_id (voir `athena context`) : `browsers: [midori]`.
+- Si un Chromium n'écrit plus que ses sessions chiffrées, Athena repasse au parcours.
 - Les chiffres dans une combinaison (`alt+3`) désignent la touche physique de la rangée des chiffres.
+
+## Marque-pages
+
+« ouvre le marque-page nextcloud », « ouvre mon favori twitch dans brave », « cherche recette dans mes marque-pages »
+puis « ouvre le deuxième », « liste mes marque-pages ». « va sur X » ouvre aussi le marque-page X quand aucune
+fenêtre ni aucun onglet ne correspond (tous les mots dits doivent y figurer).
+
+- Familles Firefox et Chromium ; la recherche porte sur le titre et le nom de domaine.
+- Lecture seule, sur votre machine : Athena ne modifie ni n'envoie rien. Pour Firefox, elle lit une copie
+  temporaire de `places.sqlite` (qui contient aussi l'historique, non consulté), effacée aussitôt.
+- Seules les adresses `http`, `https`, `file` et `ftp` sont ouvertes.
 
 ## Ajouter vos commandes
 
@@ -204,7 +221,7 @@ wakewords: [athena, athéna, atena]   # ajoutez les variantes que Vosk vous renv
 threshold: 0.6
 feedback: speak            # ou none
 terminal: kitty
-app_aliases: {navigateur: firefox, musique: spotify}
+app_aliases: {navigateur: brave-browser, musique: spotify}
 models: {fr: /chemin/vers/modele}
 ```
 

@@ -49,7 +49,7 @@ def _parse(entry: dict) -> Command:
     for phrases in cmd.phrases.values():
         for p in phrases:
             for name in SLOT_RE.findall(p):
-                cmd.slots.setdefault(name, {"type": "text"})
+                cmd.slots.setdefault(name, {"type": "browser" if name == "browser" else "text"})
     return cmd
 
 

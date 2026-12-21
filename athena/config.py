@@ -6,6 +6,8 @@ from pathlib import Path
 
 import yaml
 
+from .browser import ALL_IDS
+
 DEFAULTS: dict = {
     "languages": ["fr", "en"],          # langues écoutées en parallèle
     "wakewords": ["athena", "athéna", "atena", "athina"],
@@ -20,7 +22,7 @@ DEFAULTS: dict = {
     # nom dit -> app_id possibles de la fenêtre (comparaison floue : "discorde" ~ "discord")
     "window_aliases": {
         "discord": ["discord", "vesktop", "legcord"],
-        "navigateur": ["firefox"], "browser": ["firefox"],
+        "navigateur": list(ALL_IDS), "browser": list(ALL_IDS),
         "terminal": ["konsole", "kitty", "alacritty", "foot"], "console": ["konsole"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
         "delphine": ["dolphin"], "dauphin": ["dolphin"], "dolphine": ["dolphin"],   # transcriptions de « Dolphin »
@@ -30,6 +32,7 @@ DEFAULTS: dict = {
         "file explorer": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
         "file manager": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
     },
+    "browsers": [],                     # app_id d'autres navigateurs non reconnus, ex: [midori]
     "search_roots": ["~"],              # où chercher les fichiers
     "search_timeout": 4.0,              # secondes max pour une recherche de fichiers
     "search_engines": {                 # {q} = recherche ; "default" sert à « cherche … »
@@ -40,7 +43,7 @@ DEFAULTS: dict = {
     },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
     "desktop": "auto",                  # auto | cyberrealm | sway | hyprland | kde | gnome | x11
-    "tab_switch_timeout": 1.5,          # secondes d'attente que le titre de Firefox suive après un changement d'onglet
+    "tab_switch_timeout": 1.5,          # secondes d'attente que le titre du navigateur suive après un changement d'onglet
     "keyboard_layout": "",              # fr, us, de… (vide = détection automatique de la session)
     "type_via_clipboard": False,        # taper via wl-copy + Ctrl+V (si ydotool tape en QWERTY sur AZERTY)
     "window_focus_cmd": None,           # ex: ["mon-script-focus", "{app}"] (sinon détection auto)

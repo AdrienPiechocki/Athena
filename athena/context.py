@@ -1,4 +1,4 @@
-"""Contexte courant, relevé à CHAQUE demande : fenêtres ouvertes, fenêtre active, onglets Firefox.
+"""Contexte courant, relevé à CHAQUE demande : fenêtres ouvertes, fenêtre active, onglets des navigateurs.
 
 Il sert à (1) résoudre ce que l'utilisateur désigne (« va sur twitch » : fenêtre ou onglet ?),
 (2) viser la fenêtre active (« ferme cette fenêtre »), (3) adapter l'action à l'application active
@@ -7,7 +7,6 @@ Sans CyberRealm, la liste de fenêtres est vide et les commandes retombent sur l
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from . import browser, desktop, windows
@@ -29,6 +28,7 @@ class Context:
     windows: list[dict] = field(default_factory=list)
     active: dict | None = None
     tabs: list[dict] = field(default_factory=list)
+    extra_browsers: list = field(default_factory=list)  # app_id déclarés dans la config (`browsers`)
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 
@@ -43,16 +43,32 @@ class Context:
     def has_app(self, name: str) -> bool:
         return any(app_key(w) == name for w in self.windows)
 
+    def browser_windows(self, key: str = "") -> list[tuple[str, dict]]:
+        """[(clé, fenêtre)] des navigateurs ouverts (tous, ou seulement `key`)."""
+        found = [(browser.identify(w.get("app_id", ""), self.extra_browsers), w) for w in self.windows]
+        return [(k, w) for k, w in found if k and (not key or k == key)]
+
+    def target_browser(self, key: str = "") -> tuple[str, dict] | None:
+        """Le navigateur visé : la fenêtre active, sinon le navigateur par défaut, sinon le premier ouvert."""
+        found = self.browser_windows(key)
+        if not found:
+            return None
+        for k, w in found:
+            if self.active and w.get("wid") == self.active.get("wid"):
+                return k, w
+        default = browser.default_key() if len({k for k, _ in found}) > 1 else None
+        return next((x for x in found if x[0] == default), found[0])
+
     def summary(self) -> str:
         if not self.windows:
             return f"contexte [{self.backend or 'aucun bureau reconnu'}] : (aucune fenêtre connue)"
         names = ", ".join(pretty(w) for w in self.visible)
         return (f"contexte [{self.backend}] : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
-                f"onglets Firefox={len(self.tabs)}")
+                f"onglets={len(self.tabs)}")
 
 
 def gather(cfg: dict, commands: dict | None = None) -> Context:
-    ctx = Context(commands=commands or {})
+    ctx = Context(commands=commands or {}, extra_browsers=list(cfg.get("browsers") or []))
     b = desktop.get(cfg)
     if not b:
         return ctx
@@ -60,28 +76,21 @@ def gather(cfg: dict, commands: dict | None = None) -> Context:
     ctx.windows = b.windows()
     wid = b.active_id()
     ctx.active = next((w for w in ctx.windows if str(w.get("wid")) == str(wid)), None) if wid is not None else None
-    if ctx.has_app("firefox"):
-        try:
-            ctx.tabs = browser.open_tabs()
-        except (OSError, ValueError):
-            ctx.tabs = []
+    keys = list(dict.fromkeys(k for k, _ in ctx.browser_windows()))
+    if keys:
+        ctx.tabs = browser.open_tabs(keys)
     return ctx
-
-
-# « … dans firefox » : précise que la cible est un onglet du navigateur
-TAB_SUFFIX = re.compile(r"\s+(?:dans|sur|de|in|on|in the|on the)\s+(?:firefox|le navigateur|the browser)\s*$", re.I)
 
 
 def resolve_target(spoken: str, env: Context, cfg: dict) -> tuple[str, dict] | None:
     """Ce que désigne « twitch » / « discord » : ('window', fenêtre) ou ('tab', onglet), ou None.
 
     1) nom d'application (alias, app_id) -> fenêtre ; 2) sinon, le meilleur entre les mots du titre
-    d'une fenêtre et ceux d'un onglet (à égalité, l'onglet : il amène aussi Firefox au premier plan).
+    d'une fenêtre et ceux d'un onglet (à égalité, l'onglet : il amène aussi le navigateur au premier plan).
     """
-    in_browser = bool(TAB_SUFFIX.search(spoken))
-    spoken = TAB_SUFFIX.sub("", spoken).strip() or spoken
-    if in_browser:  # « va sur mon dashboard dans firefox » : un onglet, pas une autre fenêtre
-        tab, ts = browser.best_tab(spoken, env.tabs)
+    spoken, wanted = browser.split_suffix(spoken)
+    if wanted is not None:  # « va sur mon dashboard dans firefox » : un onglet, pas une autre fenêtre
+        tab, ts = browser.best_tab(spoken, [t for t in env.tabs if not wanted or t.get("browser", wanted) == wanted])
         return ("tab", tab) if tab and ts >= 0.6 else None
     win = windows.match_window(env.windows, windows.expand_targets(spoken, cfg))
     if win:

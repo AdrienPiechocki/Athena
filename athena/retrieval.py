@@ -8,6 +8,7 @@ import math
 from collections import Counter
 from dataclasses import dataclass, field
 
+from . import browser
 from .commands import SLOT_RE, Command
 from .text import PREFIX_SIM, strip_accents, STOP, best_number_run, similar, tokenize
 
@@ -164,6 +165,8 @@ class Retriever:
                 if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
                     return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
                 values[name] = " ".join(raw[i] for i in idx)
+                if spec.get("type") == "browser" and browser.named(values[name]) is None:
+                    return None  # « nouvel onglet dans X » : X doit être un navigateur
                 # un champ libre très large ne doit pas écraser une phrase plus précise qui comprend ces mots
                 slot_cost *= 1 - min(0.1, 0.02 * (sum(norm[i] not in STOP for i in idx) - 1))
             for i in idx:

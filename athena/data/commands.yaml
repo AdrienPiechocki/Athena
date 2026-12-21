@@ -181,30 +181,31 @@
 
 # --- Fenêtres ouvertes (nécessite wtype/ydotool + un outil de focus, voir README) ---
 
-- id: firefox.newtab
-  exec: [firefox, --new-tab, "about:newtab"]
+# {browser} : un nom de navigateur (Firefox, Brave, Chrome…) ou « le navigateur ».
+- id: browser.newtab
+  steps: [{browser_open: tab}]
   say: {fr: "Nouvel onglet", en: "New tab"}
   phrases:
-    fr: ["ouvre un nouvel onglet dans firefox", "nouvel onglet firefox", "ouvre un onglet dans firefox"]
-    en: ["open a new tab in firefox", "new tab in firefox", "firefox new tab"]
+    fr: ["ouvre un nouvel onglet dans {browser}", "nouvel onglet {browser}", "ouvre un onglet dans {browser}"]
+    en: ["open a new tab in {browser}", "new tab in {browser}", "{browser} new tab"]
 
-- id: firefox.newwindow
-  exec: [firefox, --new-window, "about:blank"]
+- id: browser.newwindow
+  steps: [{browser_open: window}]
   say: {fr: "Nouvelle fenêtre", en: "New window"}
   phrases:
-    fr: ["ouvre une nouvelle fenêtre dans firefox", "nouvelle fenêtre firefox"]
-    en: ["open a new window in firefox", "firefox new window"]
+    fr: ["ouvre une nouvelle fenêtre dans {browser}", "nouvelle fenêtre {browser}"]
+    en: ["open a new window in {browser}", "{browser} new window"]
 
-- id: firefox.private
-  exec: [firefox, --private-window]
+- id: browser.private
+  steps: [{browser_open: private}]
   say: {fr: "Navigation privée", en: "Private window"}
   phrases:
-    fr: ["ouvre une fenêtre privée dans firefox", "navigation privée firefox"]
-    en: ["open a private window in firefox", "firefox private window"]
+    fr: ["ouvre une fenêtre privée dans {browser}", "navigation privée {browser}"]
+    en: ["open a private window in {browser}", "{browser} private window"]
 
 - id: window.focus
   slots: {target: {type: text}}
-  builtin: goto            # « twitch » : une application ouverte, le titre d'une fenêtre ou un onglet Firefox
+  builtin: goto            # « twitch » : une application ouverte, le titre d'une fenêtre ou un onglet de navigateur
   phrases:
     fr: ["affiche {target}", "va sur {target}", "passe sur {target}", "bascule sur {target}"]
     en: ["show {target}", "go to {target}", "switch to {target}"]
@@ -339,28 +340,28 @@
     fr: ["cache {app}", "masque {app}", "affiche ou cache {app}"]
     en: ["hide {app}", "unhide {app}"]
 
-# --- Onglets Firefox ---
-# {tab} est rapproché des onglets réellement ouverts (titre + site) via le fichier de session de Firefox
-# (mis à jour toutes les ~15 s). Les actions destructrices vérifient le titre de la fenêtre avant d'agir.
+# --- Onglets des navigateurs ---
+# {tab} est rapproché des onglets réellement ouverts (titre + site) via le fichier de session des navigateurs
+# Firefox et Chromium (voir browser.py) ; sinon les onglets sont parcourus au clavier. Les actions destructrices vérifient le titre de la fenêtre avant d'agir.
 
-- id: firefox.tab.goto
-  slots: {tab: {type: text, resolve: firefox_tab}}
+- id: browser.tab.goto
+  slots: {tab: {type: text, resolve: browser_tab}}
   steps:
-    - focus: firefox
+    - focus: "@browser"
     - wait: 0.5
-    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
     - expect_title: "{tab}"
   say: {fr: "Voilà", en: "There you go"}
   phrases:
     fr: ["va sur l'onglet {tab}", "affiche l'onglet {tab}", "va à l'onglet {tab}", "passe sur l'onglet {tab}"]
     en: ["go to the {tab} tab", "switch to the {tab} tab", "show the {tab} tab", "go to tab {tab}"]
 
-- id: firefox.tab.close
-  slots: {tab: {type: text, resolve: firefox_tab}}
+- id: browser.tab.close
+  slots: {tab: {type: text, resolve: browser_tab}}
   steps:
-    - focus: firefox
+    - focus: "@browser"
     - wait: 0.5
-    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
     - expect_title: "{tab}"       # on ne ferme que si c'est bien le bon onglet
     - keys: ctrl+w
   say: {fr: "Onglet fermé", en: "Tab closed"}
@@ -368,21 +369,21 @@
     fr: ["ferme l'onglet {tab}", "supprime l'onglet {tab}"]
     en: ["close the {tab} tab", "close tab {tab}"]
 
-- id: firefox.tab.mute_named
-  slots: {tab: {type: text, resolve: firefox_tab}}
+- id: browser.tab.mute_named
+  slots: {tab: {type: text, resolve: browser_tab}}
   steps:
-    - focus: firefox
+    - focus: "@browser"
     - wait: 0.5
-    - switch_tab: "{tab}"        # position (Alt+n), puis barre d'adresse en secours ; titre toujours vérifié
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
     - expect_title: "{tab}"
-    - keys: ctrl+m
+    - mute_tab: true
   say: {fr: "Son de l'onglet basculé", en: "Tab sound toggled"}
   phrases:
     fr: ["coupe le son de l'onglet {tab}", "remets le son de l'onglet {tab}", "mute l'onglet {tab}"]
     en: ["mute the {tab} tab", "unmute the {tab} tab", "toggle the sound of the {tab} tab"]
 
-- id: firefox.tab.mute_current
-  steps: [{focus: firefox}, {wait: 0.3}, {keys: ctrl+m}]
+- id: browser.tab.mute_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {mute_tab: true}]
   say: {fr: "Son de la page basculé", en: "Page sound toggled"}
   phrases:
     fr: ["coupe le son de la page", "coupe le son de cet onglet", "remets le son de la page", "mute la page",
@@ -390,32 +391,32 @@
     en: ["mute this tab", "unmute this tab", "mute the page", "toggle the page sound",
          "mute the active tab", "mute the current tab", "unmute the active tab"]
 
-# « l'onglet actif » = celui qui est affiché dans Firefox : pas besoin de le nommer.
-- id: firefox.tab.close_current
-  steps: [{focus: firefox}, {wait: 0.3}, {keys: ctrl+w}]
+# « l'onglet actif » = celui qui est affiché dans le navigateur : pas besoin de le nommer.
+- id: browser.tab.close_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: ctrl+w}]
   say: {fr: "Onglet fermé", en: "Tab closed"}
   phrases:
-    fr: ["ferme l'onglet actif de firefox", "ferme l'onglet actif", "ferme l'onglet courant", "ferme l'onglet actuel",
+    fr: ["ferme l'onglet actif de {browser}", "ferme l'onglet actif", "ferme l'onglet courant", "ferme l'onglet actuel",
          "ferme l'onglet en cours"]
-    en: ["close the active tab in firefox", "close the active tab", "close the current tab in firefox",
+    en: ["close the active tab in {browser}", "close the active tab", "close the current tab in {browser}",
          "close the current tab"]
 
-- id: firefox.tab.reload_current
-  steps: [{focus: firefox}, {wait: 0.3}, {keys: F5}]
+- id: browser.tab.reload_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: F5}]
   say: {fr: "Page rechargée", en: "Page reloaded"}
   phrases:
-    fr: ["recharge l'onglet actif", "recharge l'onglet courant", "recharge la page de firefox", "actualise l'onglet actif"]
+    fr: ["recharge l'onglet actif", "recharge l'onglet courant", "recharge la page de {browser}", "actualise l'onglet actif"]
     en: ["reload the active tab", "reload the current tab", "refresh the active tab"]
 
-- id: firefox.tab.number
+- id: browser.tab.number
   slots: {n: {type: int, min: 1, max: 8}}
-  steps: [{focus: firefox}, {wait: 0.3}, {keys: "alt+{n}"}]
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: "{tabmod}+{n}"}]
   phrases:
     fr: ["va à l'onglet {n}", "affiche l'onglet numéro {n}", "onglet numéro {n}"]
     en: ["go to tab {n}", "switch to tab number {n}", "tab number {n}"]
 
-- id: firefox.tab.last
-  steps: [{focus: firefox}, {wait: 0.3}, {keys: "alt+9"}]
+- id: browser.tab.last
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: "{tabmod}+9"}]
   phrases:
     fr: ["va au dernier onglet", "affiche le dernier onglet"]
     en: ["go to the last tab", "show the last tab"]
@@ -429,7 +430,7 @@
   slots: {query: {type: text, joined: true}}
   say: {fr: "Je cherche {query}", en: "Searching for {query}"}
   phrases:
-    fr: ["cherche {query} dans le navigateur", "recherche {query} dans le navigateur", "fais une recherche sur {query}", "cherche {query} sur firefox"]
+    fr: ["cherche {query} dans le navigateur", "recherche {query} dans le navigateur", "fais une recherche sur {query}", "cherche {query} sur firefox", "cherche {query} sur chrome", "cherche {query} sur brave"]
     en: ["search {query} in the browser", "search for {query} in the browser", "do a search for {query}"]
 
 - id: web.search.youtube
@@ -540,7 +541,34 @@
 
 - id: context.tabs
   builtin: describe_tabs
-  say: {fr: "{count} onglets ouverts dans Firefox", en: "{count} tabs open in Firefox"}
+  say: {fr: "{count} onglets ouverts", en: "{count} tabs open"}
   phrases:
     fr: ["quels onglets sont ouverts", "liste les onglets", "combien d'onglets sont ouverts"]
     en: ["which tabs are open", "list the tabs", "how many tabs are open"]
+
+# --- Marque-pages (lecture seule) ---
+# Après une recherche ou une liste, « ouvre le deuxième » ouvre le résultat.
+- id: bookmarks.open
+  builtin: bookmark_open
+  slots: {name: {type: text, joined: true}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le marque page {name}", "ouvre mon marque page {name}", "ouvre le favori {name}", "ouvre mon favori {name}",
+         "va sur le marque page {name}", "affiche le marque page {name}"]
+    en: ["open the bookmark {name}", "open my {name} bookmark", "open bookmark {name}", "go to the bookmark {name}"]
+
+- id: bookmarks.search
+  builtin: bookmark_search
+  slots: {name: {type: text, joined: true}}
+  say: {fr: "{count} résultats. Le premier : {first}", en: "{count} results. The first one: {first}"}
+  phrases:
+    fr: ["cherche {name} dans mes marque pages", "cherche le marque page {name}", "cherche {name} dans mes favoris",
+         "trouve le marque page {name}"]
+    en: ["search my bookmarks for {name}", "find {name} in my bookmarks", "find the bookmark {name}"]
+
+- id: bookmarks.list
+  builtin: bookmark_list
+  say: {fr: "{count} marque-pages. Voici les derniers ajoutés", en: "{count} bookmarks. Here are the latest"}
+  phrases:
+    fr: ["liste mes marque pages", "quels sont mes marque pages", "montre mes marque pages", "liste mes favoris"]
+    en: ["list my bookmarks", "what are my bookmarks", "show my bookmarks"]

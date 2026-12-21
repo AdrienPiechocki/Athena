@@ -8,9 +8,10 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from . import browser, context, files, windows
+from . import bookmarks, browser, context, files, windows
 from .apps import resolve_app
 from .retrieval import Match
+from .text import strip_accents
 
 MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
@@ -21,7 +22,9 @@ MSG = {
            "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
            "no_nth": "Il n'y a pas de résultat {n}",
            "no_active": "Aucune fenêtre active", "no_target": "Je ne trouve ni fenêtre ni onglet {target}",
-           "no_firefox": "Firefox n'est pas ouvert", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
+           "no_bookmark": "Je ne trouve pas ce marque-page", "no_bookmarks": "Je ne trouve aucun marque-page",
+           "no_browser": "Aucun navigateur n'est ouvert", "not_open": "{app} n'est pas ouvert",
+           "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
@@ -31,7 +34,9 @@ MSG = {
            "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
            "no_nth": "There is no result {n}",
            "no_active": "No active window", "no_target": "I can't find a window or tab {target}",
-           "no_firefox": "Firefox is not open", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
+           "no_bookmark": "I can't find that bookmark", "no_bookmarks": "I can't find any bookmark",
+           "no_browser": "No browser is open", "not_open": "{app} is not open",
+           "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}"},
 }
 MONTHS = {
@@ -44,7 +49,6 @@ DAYS = {
 }
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
-_TAB_SUFFIX = context.TAB_SUFFIX
 _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
@@ -69,10 +73,12 @@ def _fill(template: str, ctx: dict) -> str:
     return _VAR.sub(sub, template)
 
 
-def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context | None = None) -> str:
+def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context | None = None,
+            tab: dict | None = None) -> str:
     """Lance la commande et renvoie la phrase à prononcer.
 
     env : contexte courant (fenêtres, fenêtre active, onglets). Sans lui, comportement de base.
+    tab : onglet déjà identifié (par « va sur X »), pour ne pas le rechercher une seconde fois.
     """
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
@@ -86,21 +92,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             ctx[name] = app.removesuffix(".desktop")
 
     for name, spec in cmd.slots.items():
-        if spec.get("resolve") == "firefox_tab" and name in ctx:
-            if env and env.windows and not env.has_app("firefox"):
-                return msgs["no_firefox"]
-            ctx[name] = _TAB_SUFFIX.sub("", str(ctx[name])).strip() or ctx[name]   # « … dans firefox »
-            try:  # liste d'onglets du contexte si disponible (évite une relecture), sinon fichier de session
-                tab = browser.resolve_tab(str(ctx[name]), env.tabs if env and env.windows else None)
-            except (OSError, ValueError) as e:
-                print(f"  ! session Firefox illisible : {e}")
-                tab = None
-            if not tab:
-                return msgs["no_tab"]
-            ctx[name] = tab["title"]
-            ctx[f"{name}_pos"] = tab.get("pos", 0)
-            ctx[f"{name}_alone"] = 1 if len((env.tabs if env and env.windows else [])) == 0 or \
-                len({t["window"] for t in (env.tabs if env and env.windows else [])}) <= 1 else 0
+        if spec.get("resolve") == "browser_tab" and name in ctx:
+            problem = _resolve_tab(name, ctx, env, tab)
+            if problem:
+                return msgs[problem[0]].format(app=problem[1])
         if spec.get("split_contact") and name in ctx:   # « jules bonjour ça va » -> contact + message
             contact, message = windows.split_contact(str(ctx[name]), cfg.get(spec["split_contact"]) or {})
             if not contact:
@@ -114,6 +109,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             if known is None:   # écrire : jamais à un nom deviné
                 return msgs["no_contact"]
             ctx[name] = known
+
+    if "browser" in ctx:   # « … dans brave » ; "" = « le navigateur »
+        ctx["browser_key"] = browser.named(str(ctx["browser"])) or ""
 
     steps = (cmd.by_app.get(env.active_app) if env and cmd.by_app else None) or cmd.steps
     if steps:
@@ -151,11 +149,31 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             ctx["active"] = context.pretty(env.active)
             print(f"  fenêtre active : {env.active.get('title', '')}")
         else:
+            if not env.browser_windows() and not env.tabs:
+                return msgs["no_browser"]
             if not env.tabs:
-                return msgs["no_firefox"]
+                return msgs["no_tab"]
             ctx["count"] = len(env.tabs)
             _notify("Onglets" if lang == "fr" else "Tabs",
                     [f"{i}. {t['title'][:70]}" for i, t in enumerate(env.tabs, 1)], dry_run)
+    elif cmd.builtin in ("bookmark_open", "bookmark_search"):
+        spoken, wanted = browser.split_suffix(str(ctx["name"]))
+        marks = bookmarks.search(spoken, bookmarks.load(wanted or ""))
+        if not marks:
+            return msgs["no_bookmark"]
+        ctx.update(count=len(marks), first=marks[0]["title"][:60])
+        if cmd.builtin == "bookmark_search":
+            files.remember(marks)
+            _show_bookmarks(marks, lang, dry_run)
+        else:
+            argv = _url_argv(marks[0]["url"], wanted)
+    elif cmd.builtin == "bookmark_list":
+        marks = bookmarks.load()
+        if not marks:
+            return msgs["no_bookmarks"]
+        ctx["count"] = len(marks)
+        files.remember(marks[-8:][::-1])   # les derniers ajoutés
+        _show_bookmarks(marks[-8:][::-1], lang, dry_run)
     elif cmd.builtin == "web_search":
         url = (cfg.get("search_engines") or {}).get(cmd.engine) or (cfg.get("search_engines") or {}).get("default")
         argv = ["xdg-open", url.replace("{q}", quote_plus(str(ctx["query"])))]
@@ -187,8 +205,14 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         path = files.recall(int(ctx["n"]))
         if not path:
             return msgs["no_nth"].format(n=ctx["n"])
-        argv = ["xdg-open", str(path if cmd.builtin == "file_open" else path.parent)]
-        ctx["first"] = path.name
+        if isinstance(path, dict):   # résultat d'une recherche de marque-pages
+            if cmd.builtin == "file_reveal":
+                return msgs["no_recent"]
+            argv = ["xdg-open", path["url"]]
+            ctx["first"] = path["title"][:60]
+        else:
+            argv = ["xdg-open", str(path if cmd.builtin == "file_open" else path.parent)]
+            ctx["first"] = path.name
     elif cmd.builtin == "browser":  # navigateur par défaut du système
         r = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True) \
             if shutil.which("xdg-settings") else None
@@ -228,6 +252,9 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
     try:
         for step in steps:
             (op, arg), = step.items()
+            if op == "focus" and arg == "@browser":
+                current = _focus_browser(ctx, env, cfg, dry)
+                continue
             if op == "wait":
                 time.sleep(0 if dry else float(arg))
             elif op in ("focus", "close", "pin", "hide") and arg == "@active":  # la fenêtre active (contexte)
@@ -255,6 +282,13 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
                 windows.focus(targets, cfg, dry)
             elif op == "keys":
                 windows.keys(_fill(arg, ctx), cfg, dry)
+            elif op == "browser_open":
+                _browser_open(arg, ctx, env, cfg, dry)
+            elif op == "mute_tab":
+                keys = browser.mute_keys(ctx["active_browser"])
+                if not keys:
+                    raise windows.WindowError("no_mute", "pas de raccourci", app=browser.get(ctx["active_browser"]).name)
+                windows.keys(keys, cfg, dry)
             elif op == "type":
                 windows.type_text(_fill(arg, ctx), cfg, dry)
             elif op == "type_prefix":
@@ -262,6 +296,8 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
             elif op == "switch_tab":
                 _switch_tab(_fill(arg, ctx), ctx, current, cfg, dry)
             elif op == "expect_title":
+                if ctx.get("tab_cycle"):
+                    continue          # déjà vérifié pendant le parcours des onglets
                 windows.wait_title(current, _fill(arg, ctx), dry, cfg=cfg)
             else:
                 raise ValueError(f"étape inconnue : {op}")
@@ -271,15 +307,86 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
     return ""
 
 
-def _switch_tab(title: str, ctx: dict, current: list[str], cfg: dict, dry: bool) -> None:
-    """Affiche l'onglet `title` de Firefox, puis vérifie que c'est le bon (sinon WindowError).
+def _resolve_tab(name: str, ctx: dict, env: context.Context | None, known: dict | None) -> tuple[str, str] | None:
+    """Trouve l'onglet désigné et remplit ctx. Renvoie (code d'erreur, application) en cas d'échec.
 
-    1. par sa position (Alt+n, n ≤ 8) : fiable, ne dépend pas de la barre d'adresse ;
-    2. sinon / si le titre ne suit pas : barre d'adresse « % titre » (Entrée, puis ↓ Entrée si la ligne
-       n'était pas présélectionnée) ;
+    Si le navigateur ouvert ne donne pas la liste de ses onglets, on les parcourra au clavier (`tab_cycle`).
+    """
+    spoken, wanted = browser.split_suffix(str(ctx[name]))
+    wanted = wanted or ctx.get("browser_key") or ""
+    live = bool(env and env.windows)
+    running = [k for k, _ in env.browser_windows(wanted)] if live else []
+    if live and not running:
+        return ("not_open", browser.get(wanted).name) if wanted else ("no_browser", "")
+    tabs = env.tabs if live else browser.open_tabs([wanted] if wanted else None)
+    tabs = [t for t in tabs if not wanted or t.get("browser", wanted) == wanted]
+    tab = known or browser.resolve_tab(spoken, tabs)
+    if tab:
+        key = tab.get("browser") or wanted or (running[0] if running else "firefox")
+        mine = [t for t in tabs if t.get("browser", key) == key]
+        ctx.update({name: tab["title"], f"{name}_pos": tab.get("pos", 0), "browser_key": key,
+                    f"{name}_alone": int(len({t["window"] for t in mine}) <= 1), "tab_count": len(mine)})
+        return None
+    listed = {t.get("browser") for t in tabs}
+    blind = [k for k in running if k not in listed and browser.get(k).engine != "gecko"]
+    if not blind:
+        return "no_tab", ""
+    ctx.update({name: spoken, "browser_key": blind[0], "tab_cycle": 1})
+    return None
+
+
+def _focus_browser(ctx: dict, env: context.Context | None, cfg: dict, dry: bool) -> list[str]:
+    """Met au premier plan le navigateur visé ; renvoie son app_id (pour les vérifications de titre)."""
+    wanted = ctx.get("browser_key") or ""
+    found = env.target_browser(wanted) if env and env.windows else None
+    if found:
+        key, w = found
+        targets = [str(w["app_id"]).lower()]
+        windows.window_action_wid("focus", w["wid"], dry, cfg)
+    elif env and env.windows:
+        raise windows.WindowError("not_open" if wanted else "no_browser", "navigateur pas ouvert",
+                                  app=browser.get(wanted).name if wanted else "")
+    else:   # pas de liste de fenêtres : au mieux
+        key = wanted or browser.default_key() or "firefox"
+        targets = list(browser.get(key).ids)
+        windows.focus(targets, cfg, dry)
+    ctx.update(active_browser=key, tabmod=browser.tab_modifier(key))
+    return targets
+
+
+def _browser_open(what: str, ctx: dict, env: context.Context | None, cfg: dict, dry: bool) -> None:
+    """Nouvel onglet / fenêtre / fenêtre privée : par la ligne de commande, sinon au clavier."""
+    wanted = ctx.get("browser_key") or ""
+    found = env.target_browser(wanted) if env and env.windows else None
+    key = found[0] if found else wanted or browser.default_key() or "firefox"
+    argv = browser.open_argv(key, what)
+    if argv:
+        if dry:
+            print("  [dry-run]", argv)
+        else:
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        return
+    ctx["browser_key"] = key
+    _focus_browser(ctx, env, cfg, dry)
+    windows.keys({"tab": "ctrl+t", "window": "ctrl+n", "private": "ctrl+shift+n"}[what], cfg, dry)
+
+
+def _switch_tab(title: str, ctx: dict, current: list[str], cfg: dict, dry: bool) -> None:
+    """Affiche l'onglet `title`, puis vérifie que c'est le bon (sinon WindowError).
+
+    1. par sa position (Alt+n ou Ctrl+n, n ≤ 8) : fiable, ne dépend pas de la barre d'adresse ;
+    2. sinon / si le titre ne suit pas, selon le navigateur : barre d'adresse « % titre » (Gecko) ou
+       recherche d'onglets Ctrl+Maj+A (Chromium) ;
+    3. navigateur sans liste d'onglets : on les parcourt un à un.
     Rien n'est jamais validé sans que le titre de la fenêtre corresponde.
     """
     import time
+
+    key = ctx["active_browser"]
+    engine = browser.get(key).engine
+    if ctx.get("tab_cycle"):
+        return _cycle_tabs(title, ctx, current, cfg, dry)
 
     def confirmed() -> bool:
         try:
@@ -290,27 +397,100 @@ def _switch_tab(title: str, ctx: dict, current: list[str], cfg: dict, dry: bool)
 
     pos = int(ctx.get("tab_pos") or 0)
     if 1 <= pos <= 8 and ctx.get("tab_alone", 1):
-        windows.keys(f"alt+{pos}", cfg, dry)
+        windows.keys(f"{ctx['tabmod']}+{pos}", cfg, dry)
         if confirmed():
             return
-    windows.keys("ctrl+l", cfg, dry)
-    time.sleep(0 if dry else 0.2)
-    windows.type_prefix(f"% {title[:50].rstrip()}", cfg, dry)
-    time.sleep(0 if dry else 0.8)
-    windows.keys("Return", cfg, dry)
-    if confirmed():
-        return
-    windows.keys("Down", cfg, dry)      # la ligne « Aller à l'onglet » n'était pas présélectionnée
-    windows.keys("Return", cfg, dry)
-    if confirmed():
-        return
-    windows.keys("Escape", cfg, dry)    # on referme la barre d'adresse : rien d'autre ne doit partir
+    if engine == "gecko" or key in ("chrome", "chromium", "brave", "edge"):
+        windows.keys("ctrl+l" if engine == "gecko" else "ctrl+shift+a", cfg, dry)
+        time.sleep(0 if dry else 0.2)
+        query = title[:50].rstrip()
+        windows.type_prefix(f"% {query}" if engine == "gecko" else query, cfg, dry)
+        time.sleep(0 if dry else 0.8)
+        windows.keys("Return", cfg, dry)
+        if confirmed():
+            return
+        if engine == "gecko":
+            windows.keys("Down", cfg, dry)   # la ligne « Aller à l'onglet » n'était pas présélectionnée
+            windows.keys("Return", cfg, dry)
+            if confirmed():
+                return
+        windows.keys("Escape", cfg, dry)     # on referme la barre : rien d'autre ne doit partir
+    if engine != "gecko":
+        return _cycle_tabs(title, ctx, current, cfg, dry, exact=True)
     raise windows.WindowError("no_match", f"impossible d'afficher l'onglet « {title[:40]} »")
+
+
+def _cycle_tabs(wanted: str, ctx: dict, current: list[str], cfg: dict, dry: bool, exact: bool = False) -> None:
+    """Ctrl+PageDown (commun à tous les navigateurs) jusqu'au titre voulu, au plus un tour complet.
+
+    exact : `wanted` est le titre de l'onglet ; sinon ce sont les mots dits, qui doivent TOUS y figurer.
+    """
+    import time
+
+    if dry:
+        print(f"  [dry-run] parcours des onglets jusqu'à « {wanted[:40]} »")
+        return
+
+    def title() -> str:
+        w = windows._backend(cfg).find(current) if windows._backend(cfg) else None
+        return str((w or {}).get("title", ""))
+
+    def found(t: str) -> bool:
+        if exact:
+            return strip_accents(t.lower()).startswith(strip_accents(wanted.lower())[:40])
+        page = re.sub(r"\s[-—–]\s[^-—–]*$", "", t)   # sans « — Nom du navigateur »
+        return browser.best_tab(wanted, [{"title": page, "url": ""}])[1] >= 1.0
+
+    start = title()
+    if not start:
+        raise windows.WindowError("no_match", "titre de fenêtre indisponible")
+    if found(start):
+        return
+    known = int(ctx.get("tab_count") or 0)
+    for _ in range(known or 40):
+        before = title()
+        windows.keys("ctrl+pagedown", cfg, dry)
+        end = time.monotonic() + 0.4
+        while title() == before and time.monotonic() < end:
+            time.sleep(0.05)
+        now = title()
+        if found(now):
+            return
+        if not known and now == start:
+            break
+    raise windows.WindowError("no_match", f"aucun onglet « {wanted[:40]} »")
 
 
 def _err_msg(e: windows.WindowError, msgs: dict) -> str:
     m = msgs[e.code]
     return m.format(app=e.app) if "{app}" in m else m
+
+
+def _url_argv(url: str, wanted: str | None) -> list[str]:
+    """Ouvre `url` dans le navigateur nommé, sinon dans le navigateur par défaut."""
+    exe = next((x for x in browser.get(wanted).bins if shutil.which(x)), None) if wanted else None
+    return [exe or "xdg-open", url]
+
+
+def _goto_bookmark(match: Match, spoken: str, dry: bool, msgs: dict) -> str:
+    """« va sur X » sans fenêtre ni onglet : le marque-page qui contient TOUS les mots dits."""
+    name, wanted = browser.split_suffix(spoken)
+    marks = bookmarks.search(name, bookmarks.load(wanted or ""), limit=1, min_score=1.0)
+    if not marks:
+        return msgs["no_target"].format(target=spoken)
+    argv = _url_argv(marks[0]["url"], wanted)
+    if dry:
+        print("  [dry-run]", argv)
+    else:
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    title = marks[0]["title"][:60]
+    return f"J'ouvre le marque-page {title}" if match.lang == "fr" else f"Opening the bookmark {title}"
+
+
+def _show_bookmarks(marks: list[dict], lang: str, dry: bool) -> None:
+    _notify("Marque-pages" if lang == "fr" else "Bookmarks",
+            [f"{i}. {m['title'][:70]}" for i, m in enumerate(marks, 1)], dry)
 
 
 def _notify(title: str, lines: list[str], dry: bool) -> None:
@@ -329,17 +509,22 @@ def _show_results(found: list, lang: str, dry: bool, extras: list[str] | None = 
 
 
 def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """« va sur X » : X est une application ouverte, le titre d'une fenêtre ou un onglet Firefox."""
+    """« va sur X » : X est une application ouverte, le titre d'une fenêtre ou un onglet de navigateur."""
     spoken = str(ctx["target"])
     try:
         if env and env.windows:
             found = context.resolve_target(spoken, env, cfg)
             if not found:
-                return msgs["no_target"].format(target=spoken)
-            kind, obj = found
-            if kind == "tab" and "firefox.tab.goto" in env.commands:
-                sub = Match(env.commands["firefox.tab.goto"], match.lang, {"tab": obj["title"]}, 1.0, match.phrase)
+                wanted = browser.split_suffix(spoken)[1]
+                blind = {k for k, _ in env.browser_windows(wanted or "")} - {t.get("browser") for t in env.tabs}
+                if wanted is None or not blind or "browser.tab.goto" not in env.commands:
+                    return _goto_bookmark(match, spoken, dry, msgs)
+                sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": spoken}, 1.0, match.phrase)
                 return execute(sub, cfg, dry, env)
+            kind, obj = found
+            if kind == "tab" and "browser.tab.goto" in env.commands:
+                sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": obj["title"]}, 1.0, match.phrase)
+                return execute(sub, cfg, dry, env, tab=obj)
             windows.window_action_wid("focus", obj["wid"], dry, cfg)
             return msgs["focused"].format(app=context.pretty(obj))
         windows.focus(windows.expand_targets(spoken, cfg), cfg, dry)  # sans CyberRealm : meilleur effort
