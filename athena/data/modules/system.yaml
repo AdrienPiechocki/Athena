@@ -1,5 +1,5 @@
 title: {fr: "Système", en: "System"}
-description: {fr: "Luminosité, wifi, veille, heure et informations système.", en: "Brightness, wifi, power and system information."}
+description: {fr: "Luminosité, wifi, verrouillage, heure et informations système.", en: "Brightness, wifi, screen lock and system information."}
 commands:
 
 - id: brightness.set
@@ -42,27 +42,6 @@ commands:
   phrases:
     fr: ["verrouille l'écran", "verrouille la session", "verrouille le pc", "verrouille l'ordinateur"]
     en: ["lock the screen", "lock the session", "lock my computer", "lock the computer", "lock the pc"]
-
-- id: system.suspend
-  confirm: true
-  exec: [systemctl, suspend]
-  phrases:
-    fr: ["mets en veille", "mets l'ordinateur en veille", "mets le pc en veille"]
-    en: ["suspend", "go to sleep", "put the computer to sleep"]
-
-- id: system.reboot
-  confirm: true
-  exec: [systemctl, reboot]
-  phrases:
-    fr: ["redémarre l'ordinateur", "redémarre le système", "redémarre le pc"]
-    en: ["reboot the computer", "restart the computer", "reboot"]
-
-- id: system.poweroff
-  confirm: true
-  exec: [systemctl, poweroff]
-  phrases:
-    fr: ["éteins l'ordinateur", "arrête l'ordinateur", "éteins le système", "éteins le pc", "arrête le pc"]
-    en: ["shut down the computer", "power off the computer", "shut down"]
 
 - id: info.time
   builtin: say

@@ -1,0 +1,24 @@
+title: {fr: "Alimentation", en: "Power"}
+description: {fr: "Veille, redémarrage et extinction de l'ordinateur.", en: "Suspend, reboot and power off the computer."}
+commands:
+
+- id: system.suspend
+  confirm: true
+  exec: [systemctl, suspend]
+  phrases:
+    fr: ["mets en veille", "mets l'ordinateur en veille", "mets le pc en veille"]
+    en: ["suspend", "go to sleep", "put the computer to sleep"]
+
+- id: system.reboot
+  confirm: true
+  exec: [systemctl, reboot]
+  phrases:
+    fr: ["redémarre l'ordinateur", "redémarre le système", "redémarre le pc"]
+    en: ["reboot the computer", "restart the computer", "reboot"]
+
+- id: system.poweroff
+  confirm: true
+  exec: [systemctl, poweroff]
+  phrases:
+    fr: ["éteins l'ordinateur", "arrête l'ordinateur", "éteins le système", "éteins le pc", "arrête le pc"]
+    en: ["shut down the computer", "power off the computer", "shut down"]

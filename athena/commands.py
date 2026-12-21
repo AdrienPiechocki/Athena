@@ -19,7 +19,7 @@ from .config import aliases_path, config_dir, people_path
 
 SLOT_RE = re.compile(r"\{(\w+)\}")
 # l'ordre départage deux commandes à score égal
-MODULES = ("apps", "web", "sound", "video", "system", "windows", "files", "editing")
+MODULES = ("apps", "web", "sound", "video", "system", "power", "windows", "files", "editing")
 USER = "user"   # module d'une commande venant de commands.d/
 _which = shutil.which
 
