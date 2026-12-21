@@ -395,37 +395,47 @@ class Engine:
 
     def _hear_head(self, texts: dict[str, str], rest: dict[str, str], ear, kinds: tuple[str, ...],
                    armed: bool) -> dict[str, str] | None:
-        """« mélodieux en pose et ouvre github » : la 1re commande, mal entendue, se fait avaler par la 2de.
+        """« mélodieux on pose eva sur github » : une commande de son mal entendue, puis une autre.
 
-        La réécoute parmi les phrases du catalogue donne le début ; la fin reste celle de l'écoute libre.
-        Sans question : seulement pour le son et la lecture, qui se rattrapent d'un mot.
+        La réécoute parmi les phrases du catalogue ET les noms connus donne les deux. La seconde n'est crue que si
+        elle ressemble à la fin de l'écoute libre ; sinon on garde ce que celle-ci a entendu après « et ».
+        Sans question : seulement si la première touche au son ou à la lecture, qui se rattrapent d'un mot.
         """
         lang = self.cfg["languages"][0]
         said = self.split_wake(texts.get(lang, ""))[1]
-        *before, tail = re.split(r"\b(?:et|puis)\b", said)
-        head = " et ".join(before).strip()
-        if not head or not set(tokenize(tail)[1][:1]) & STARTS \
-                or self.interpret(lang, head, kinds) or self.plan_compound(rest, kinds):
+        if not said or self.plan_compound(rest, kinds):
             return None
         retrievers = [self.retrievers.get(lang), *(self.situated.get((lang, k)) for k in kinds)]
         known = [p for r in retrievers if r for p in r.phrases]
-        phrases = rescue.grammar(known, lang, self.wakes[0])
+        sounds = [p for p in known if not p.slots and not p.command.confirm
+                  and p.command.id.startswith(("media.", "audio."))]
+        squeeze = lambda t: "".join(tokenize(t)[1])
+        looks = lambda a, b: SequenceMatcher(None, a, b, autojunk=False).ratio()
+        # rien qui commence comme une commande de son : inutile de réécouter deux fois
+        if not any(looks(squeeze(said)[:len(squeeze(p.template))], squeeze(p.template)) >= 0.5 for p in sounds) \
+                or len(tokenize(said)[1]) < 4:
+            return None
+        names, spoken = vocabulary.grammar(self.known_names(), lang, self.wakes[0], lambda w: ear.known(lang, w))
+        phrases = list(dict.fromkeys([*rescue.grammar(known, lang, self.wakes[0]), *names]))
         if not phrases:
             return None
         heard, confidence = ear.decode(lang, phrases)
         woke = armed or self.split_wake(heard)[0] or any(self.split_wake(t)[0] for t in texts.values())
         text = heard.removeprefix(f"{self.wakes[0]} ")
-        # la plus longue phrase sans valeur par laquelle commence la réécoute
-        first = max((p.template for p in known if not p.slots and f"{text} ".startswith(f"{p.template} ")),
-                    key=len, default="")
-        match = self.interpret(lang, first, kinds)
-        squeeze = lambda t: "".join(tokenize(t)[1])
-        if not (woke and match and match.command.id.startswith(("media.", "audio.")) and not match.command.confirm
-                and confidence >= vocabulary.MIN_CONFIDENCE
-                and SequenceMatcher(None, squeeze(head), squeeze(first)).ratio() >= 0.5):   # ça doit y ressembler
+        first = max((p.template for p in sounds if text.startswith(f"{p.template} ")), key=len, default="")
+        if not (woke and first and confidence >= vocabulary.MIN_CONFIDENCE):
             return None
-        fixed = f"{first} et {tail.strip()}"
-        if not self.plan_compound({lang: fixed}, kinds):
+        then = re.sub(r"^(?:(?:et|puis|athena) )+", "", text[len(first):].strip())
+        then = vocabulary.restore(then, spoken) or then
+        end = squeeze(said)[-len(squeeze(then)):]
+        if "[unk]" in then or not then or looks(end, squeeze(then)) < 0.8:
+            *before, tail = re.split(r"\b(?:et|puis)\b", said)
+            then = tail.strip() if before else ""
+        if not then or not set(tokenize(then)[1][:1]) & STARTS:
+            return None
+        head = squeeze(said)[:-len(squeeze(then))]
+        fixed = f"{first} et {then}"
+        if looks(head, squeeze(first)) < 0.5 or not self.plan_compound({lang: fixed}, kinds):   # ça doit y ressembler
             return None
         print(f"  début réécouté : « {fixed} » (confiance {confidence:.2f}, première écoute : « {said} »)")
         return {lang: f"{self.wakes[0]} {fixed}"}

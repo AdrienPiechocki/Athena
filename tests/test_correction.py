@@ -144,6 +144,17 @@ def test_garbled_first_command_is_reheard(heard):
     assert fixed == {"fr": "athena mets l'audio en pause et ouvre github"}
 
 
+def test_and_swallowed_with_the_name():
+    """« et va sur » entendu « eva sur » : la réécoute connaît le nom."""
+    engine = Engine(DEFAULTS, load_commands(), dry_run=True)
+    engine.known_names = lambda page=True: {"GitHub": ""}
+    fixed = engine.refine({"fr": "athéna mélodieux on pose eva sur github"},
+                          Ear("athena mets l'audio en pause va sur github"))
+    assert fixed == {"fr": "athena mets l'audio en pause et va sur github"}
+    assert engine.refine({"fr": "athéna mélodieux on pose eva sur github"},
+                         Ear("athena mets l'audio en pause va sur discord")) != fixed
+
+
 @pytest.mark.parametrize("heard,reheard,confidence", [
     ("athéna bonjour tout le monde et ouvre github", "athena mets l'audio en pause ouvre quitte", 1.0),
     ("athéna mélodieux en pose et ouvre github", "athena mets l'audio en pause ouvre quitte", 0.6),
