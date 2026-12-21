@@ -717,7 +717,8 @@ class Engine:
                 break
             opened = self._opened_browser(m)
             just_opened = opened or just_opened
-            if i + 1 < len(plan) and not self.dry_run and (situation.after(m) or m.command.builtin == "page_click"):
+            if i + 1 < len(plan) and not self.dry_run and (situation.after(m) or m.command.builtin == "page_click"
+                    or m.command.id == "browser.tab.goto"):   # ou un onglet dans la page, et son lecteur
                 time.sleep(float(self.cfg.get("step_settle", 1.5)))   # la page ou la fenêtre suivante se charge
             if opened is not None and i + 1 < len(plan) and not self.dry_run:
                 context.wait_browser(self.cfg, opened)   # sa fenêtre doit exister avant la suite

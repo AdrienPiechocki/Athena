@@ -517,3 +517,16 @@ def test_nombre_dans_un_nom():
     found = [{"i": i, "kind": "link", "label": label} for i, label in enumerate(["Route 20", "Route 201", "Route 202"])]
     assert web.best_item(["route", "201"], found)["label"] == "Route 201"
     assert web.best_item(["route", "203"], found) is None
+
+
+@pytest.mark.parametrize("text", ["clique sur l'onglet podcast", "appuie sur l'onglet podcast"])
+def test_click_on_a_tab(text):
+    match = R["fr"].search(text)[0]
+    assert (match.command.id, match.slots["tab"]) == ("browser.tab.goto", "podcast")
+
+
+def test_click_tab_then_play():
+    from athena.engine import Engine
+    plan = Engine(DEFAULTS, load_commands(), dry_run=True).plan_compound(
+        {"fr": "clique sur l'onglet podcasts et joue l'audio"})
+    assert [(m.command.id, m.slots) for m in plan] == [("browser.tab.goto", {"tab": "podcasts"}), ("media.play", {})]

@@ -48,8 +48,10 @@ commands:
     - expect_title: "{tab}"
   say: {fr: "Voilà", en: "There you go"}
   phrases:
-    fr: ["va sur l'onglet {tab}", "affiche l'onglet {tab}", "va à l'onglet {tab}", "passe sur l'onglet {tab}"]
-    en: ["go to the {tab} tab", "switch to the {tab} tab", "show the {tab} tab", "go to tab {tab}"]
+    fr: ["va sur l'onglet {tab}", "affiche l'onglet {tab}", "va à l'onglet {tab}", "passe sur l'onglet {tab}",
+         "clique sur l'onglet {tab}", "appuie sur l'onglet {tab}"]
+    en: ["go to the {tab} tab", "switch to the {tab} tab", "show the {tab} tab", "go to tab {tab}",
+         "click the {tab} tab"]
 
 - id: browser.tab.close
   slots: {tab: {type: text, resolve: browser_tab}}

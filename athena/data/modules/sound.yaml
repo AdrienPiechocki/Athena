@@ -82,8 +82,9 @@ commands:
   exec: [playerctl, play]
   phrases:
     fr: ["lecture", "joue", "joue la musique", "mets la musique", "lance la musique", "reprends la musique",
-         "relance la musique", "allume la musique", "démarre la musique", "remets la musique"]
-    en: ["play", "play the music", "resume the music", "resume playback", "start the music", "turn on the music"]
+         "relance la musique", "allume la musique", "démarre la musique", "remets la musique",
+         "joue l'audio", "lance l'audio"]
+    en: ["play", "play the music", "resume the music", "resume playback", "start the music", "turn on the music", "play the audio"]
 
 - id: media.playpause       # bascule
   exec: [playerctl, play-pause]
