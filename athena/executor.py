@@ -12,7 +12,7 @@ from urllib.parse import quote_plus, urlparse
 from . import audio, bookmarks, browser, context, fileops, files, memory, tray, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
-from .text import STOP, strip_accents, tokenize
+from .text import STOP, parse_duration, strip_accents, tokenize
 
 MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
@@ -30,7 +30,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -46,7 +46,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MONTHS = {
     "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
@@ -59,6 +59,10 @@ DAYS = {
 TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"]
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
 _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
+# ce qu'est la chose, pas son nom
+_SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "document", "film", "morceau", "page"}
+_PLAYERS = {"mpv", "vlc", "haruna", "dragonplayer", "totem", "celluloid", "showtime", "clapper"}
+_LOCAL = re.compile(r"\s*(?:(?:de|sur) (?:l ordinateur|mon ordinateur|la machine)|en local|on (?:my|the) computer)$")
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
 
@@ -123,10 +127,31 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return "" if state == "ok" else msgs["autoplay"]
         # pas de lecteur sur la page : le lecteur du système, comme d'habitude
 
+    if str(cmd.builtin).startswith("video_"):
+        seconds = parse_duration(tokenize(str(match.slots.get("what", "")))[1]) or 0
+        return _video(cmd.builtin.removeprefix("video_"), seconds, cfg, dry_run, env, msgs)
+
     if str(cmd.builtin).startswith("page_"):
         if env and env.backend and not env.browser_windows():
             return msgs["no_browser"]
         return web.run(cmd.builtin, str(match.slots.get("what", "")), lang, dry_run, cfg)
+
+    if cmd.builtin == "fs_open":   # devant une liste de fichiers, « le dossier X » est celui de la page
+        spoken = str(match.slots.get("what", ""))
+        local = _LOCAL.sub("", spoken)
+        if local != spoken:        # « … de l'ordinateur » : le dossier de la machine, où qu'on soit
+            match = Match(cmd, lang, {"what": local}, match.score, match.phrase)
+        elif env and env.active and browser.named(env.active_app) is not None:
+            if "nextcloud" in str(env.active.get("title", "")).lower():
+                return _nextcloud_folder(match, spoken, cfg, dry_run, env, msgs)
+            said = _on_page(spoken, cfg, env, lang, "file") if not dry_run else None
+            if said is not None:
+                return said
+
+    if cmd.builtin == "file_open_named" and not dry_run:   # « ouvre le fichier X » : affiché devant vous ?
+        said = _on_page(str(match.slots.get("query", "")), cfg, env, lang, "file")
+        if said is not None:
+            return said
 
     if str(cmd.builtin).startswith(("fs_", "sys_")):
         return fileops.run(cmd.builtin, str(match.slots.get("what", "")), cfg, lang, dry_run,
@@ -149,6 +174,13 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         if spec.get("type") == "app" and name in ctx:
             app = resolve_app(str(ctx[name]), cfg.get("app_aliases"))
             if not app:
+                said = _on_page(str(ctx[name]), cfg, env, lang) if not dry_run else None
+                if said is not None:
+                    return said
+                if cmd.builtin == "app_open" and fileops.media_request(str(ctx[name])):   # « lance la vidéo de X »
+                    return fileops.run("fs_media", str(ctx[name]), cfg, lang, dry_run,
+                                       show=lambda found: _show_results(found, lang, dry_run),
+                                       notify=lambda title, lines: _notify(title, lines, dry_run))
                 return msgs["no_app"].format(app=ctx[name])
             ctx[name] = app.removesuffix(".desktop")
 
@@ -676,6 +708,61 @@ def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Con
     return f"J'ouvre {title}" if match.lang == "fr" else f"Opening {title}"
 
 
+def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """La vidéo de la page ; sans page, le lecteur du système. action : play, pause, start, to, forward, back."""
+    pause = action == "pause"
+    to = {"start": 0, "to": seconds}.get(action)
+    by = {"forward": seconds, "back": -seconds}.get(action)
+    if action in ("play", "pause"):
+        argv = ["playerctl", action]
+    else:
+        argv = ["playerctl", "position", str(to) if to is not None else f"{abs(by)}{'+' if by > 0 else '-'}"]
+    found = env.target_browser("") if env and env.windows else None
+    if env and env.active_app.lower().split(".")[-1] in _PLAYERS:
+        found = None   # vous regardez un lecteur vidéo : ne pas commander la page derrière
+    if found and not dry:
+        state = web.video(pause, to, by)
+        if state == "press":
+            try:
+                windows.window_action_wid("focus", found[1]["wid"], dry, cfg)
+                windows.keys("space", cfg, dry)
+                time.sleep(0.5)
+                state = web.video(pause, to, by)
+            except windows.WindowError as e:
+                print(f"  ! {e.detail}")
+        if state == "none" and env.active and browser.named(env.active_app) is not None:
+            return msgs["no_video"]   # devant Firefox : ne pas lancer la musique à la place
+        if state and state != "none":
+            if state == "ok":
+                where = "en pause" if pause else "en lecture" if action == "play" else (
+                    f"à {to // 60}:{to % 60:02d}" if to is not None else f"{by:+d} s")
+                print(f"  vidéo de la page : {where}")
+            return "" if state == "ok" else msgs["autoplay"]
+    if dry:
+        print("  [dry-run]", argv)
+    elif not shutil.which(argv[0]):
+        return msgs["missing"].format(prog=argv[0])
+    else:
+        print("  pas de vidéo lue dans la page : lecteur du système")
+        subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    return ""
+
+
+def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kind: str = "") -> str | None:
+    """Ce nom est affiché dans la page devant vous : on clique dessus. Sans ressemblance approximative ici,
+    car rien ne dit que la demande visait la page."""
+    if not env or not env.page or browser.named(env.active_app or "-") is None:
+        return None
+    words = [w for w in tokenize(spoken)[1] if w not in STOP]
+    named = words[next((i for i, w in enumerate(words) if w not in _SORTS), len(words)):]   # « la vidéo X » : X
+    pool = [x for x in env.page if x["kind"] == kind] if kind else env.page
+    hit = None
+    for ws in (words, named):
+        # un nom de plusieurs mots ne tombe pas là par hasard : « protocole » peut désigner « Protocol »
+        hit = hit or web.best_item(ws, pool, least=0.85 if len(ws) >= 2 else 2)
+    return web.click_item(hit, lang, cfg, safe=kind == "file") if hit else None
+
+
 def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """Affiche la racine des fichiers Nextcloud, puis clique sur le dossier : sa casse exacte n'a pas à être devinée."""
     # « youtube de vidéos » : Vidéos puis youtube
@@ -772,6 +859,9 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
                 wanted = browser.split_suffix(spoken)[1]
                 blind = {k for k, _ in env.browser_windows(wanted or "")} - {t.get("browser") for t in env.tabs}
                 if wanted is None or not blind or "browser.tab.goto" not in env.commands:
+                    said = _on_page(spoken, cfg, env, match.lang) if not dry else None
+                    if said is not None:
+                        return said
                     return _goto_bookmark(match, spoken, cfg, dry, env, msgs)
                 sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": spoken}, 1.0, match.phrase)
                 return execute(sub, cfg, dry, env)

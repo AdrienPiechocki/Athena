@@ -111,6 +111,8 @@ def cmd_context(args, cfg, commands) -> int:
         print(f" {mark} {w.get('wid'):>3}  {w.get('app_id')}  {w.get('title', '')[:60]}")
     for i in env.background:
         print(f"    arrière-plan : {i['name']}")
+    for x in env.page[:40]:
+        print(f"    page : {x['label'][:70]}")
     for t in env.tabs:
         print(f"    onglet {t.get('browser', '')} {t['pos']}: {t['title'][:60]}")
     return 0

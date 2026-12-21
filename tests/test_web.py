@@ -55,7 +55,7 @@ def extension(tmp_path, monkeypatch):
     server = socket.socket(socket.AF_UNIX)
     server.bind(str(web.socket_dir() / "web-1.sock"))
     server.listen()
-    seen, replies = [], {"find": {"ok": True, "label": "Alice — Bonjour"}, "click": {"ok": True}, "scroll": {"ok": True}}
+    seen, replies = [], {"items": {"ok": True, "items": []}, "find": {"ok": True, "label": "Alice — Bonjour"}, "click": {"ok": True}, "scroll": {"ok": True}}
     to_ext_r, to_ext_w = os.pipe()
     out, inp = os.fdopen(to_ext_w, "wb"), os.fdopen(to_ext_r, "rb")
 
@@ -83,7 +83,7 @@ def test_risky_button_asks_first(extension):
     seen, replies = extension
     replies["find"] = {"ok": True, "label": "Envoyer"}
     assert web.run("page_click", "envoyer", "fr", False, DEFAULTS) == "Cliquer sur « Envoyer » ?"
-    assert [m["action"] for m in seen] == ["find"]
+    assert [m["action"] for m in seen] == ["items", "find"]
     assert fileops.confirm() == "Voilà" and seen[-1]["action"] == "click"
 
 
@@ -163,3 +163,126 @@ def test_play_targets_the_shown_tab(monkeypatch, app, state, said, system):
     out = executor.execute(R["fr"].search("mets la musique")[0], DEFAULTS, False, env)
     assert said in out and ran == ([["playerctl", "play"]] if system else [])
     assert pressed == (["Return"] if state == "press" else [])
+
+
+PAGE = ["CyberRealm", "Vidéos", "YouTube", "Envoyer", "Nextcloud Talk", "Répondre à tous", "Répondre"]
+
+
+def shown(kind="file"):
+    return [{"i": i, "kind": kind, "label": label, "host": None} for i, label in enumerate(PAGE)]
+
+
+@pytest.mark.parametrize("said,label", [
+    ("cyber realm", "CyberRealm"), ("you tube", "YouTube"), ("video", "Vidéos"), ("next claude talk", "Nextcloud Talk"),
+    ("repondre", "Répondre"), ("minecraft", None),
+])
+def test_heard_words_meet_the_page(said, label):
+    hit = web.best_item(said.split(), shown())
+    assert (hit and hit["label"]) == label
+
+
+@pytest.mark.parametrize("text", ["va dans le dossier cyber realm", "ouvre le dossier cyber realm"])
+def test_folder_on_the_shown_page(monkeypatch, text):
+    from athena import context, executor
+    clicked = []
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "Voilà")
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=shown(), backend="cyberrealm")
+    env.active = env.windows[0]
+    assert executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env) == "Voilà" and clicked == ["CyberRealm"]
+
+
+def test_named_button_is_taken_from_the_page(extension):
+    seen, replies = extension
+    replies["items"] = {"ok": True, "items": [{"i": 4, "kind": "", "label": "Envoyer"}]}
+    replies["pick"] = {"ok": True}
+    assert web.run("page_click", "envoyer", "fr", False, DEFAULTS) == "Cliquer sur « Envoyer » ?"
+    assert fileops.confirm() == "Voilà" and [m["action"] for m in seen] == ["items", "pick", "click"]
+
+
+def test_opening_a_folder_does_not_wait_for_its_window(monkeypatch):
+    ran = []
+    monkeypatch.setattr(fileops.shutil, "which", lambda p: p)
+    monkeypatch.setattr(fileops.subprocess, "Popen", lambda argv, **k: ran.append(argv))
+    monkeypatch.setattr(fileops.subprocess, "run", lambda *a, **k: pytest.fail("bloquerait Athena"))
+    fileops._run(["xdg-open", "/tmp"], dry=False)
+    assert ran == [["xdg-open", "/tmp"]]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("ouvre le dossier vidéo", "nextcloud https://cloud.example.org"), ("ouvre le dossier vidéo de l'ordinateur", "xdg-open"),
+])
+def test_folder_while_looking_at_nextcloud(monkeypatch, capsys, tmp_path, text, expected):
+    from athena import bookmarks, context, executor
+    (tmp_path / "Videos").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    monkeypatch.setattr(bookmarks, "load", lambda key="": [{"title": "Nextcloud", "url": "https://cloud.example.org/apps/files/"}])
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "Fichiers - Nextcloud"}], backend="cyberrealm")
+    env.active = env.windows[0]
+    executor.execute(R["fr"].search(text)[0], DEFAULTS, True, env)
+    assert expected in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["ouvre la vidéo test ultimate protocole", "ouvre le fichier test ultimate protocol"])
+def test_video_shown_on_the_page(monkeypatch, text):          # phrase réellement entendue
+    from athena import context, executor
+    clicked = []
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "Voilà")
+    monkeypatch.setattr(executor, "resolve_app", lambda *a, **k: None)
+    page = [{"i": i, "kind": "file", "label": l, "host": None}
+            for i, l in enumerate(["Test Ultimate Protocol - Build Linux .mp4", "Test Ultimate Protocol .mp4"])]
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=page, backend="cyberrealm")
+    env.active = env.windows[0]
+    executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env)
+    assert clicked == ["Test Ultimate Protocol .mp4"]
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("joue la vidéo", "media.video_play"), ("appuie sur le bouton play de la vidéo", "media.video_play"),
+    ("mets la vidéo en pause", "media.video_pause"), ("mets la musique", "media.play"),
+    ("ouvre la vidéo test", "app.open"), ("coupe le son de la vidéo", "stream.mute"),
+    ("clique sur le premier mail", "page.click"),
+])
+def test_video_phrases(text, cmd):
+    assert R["fr"].search(text)[0].command.id == cmd
+
+
+def test_heard_avis_sur():
+    from athena.engine import normalize
+    assert normalize("avis sur le bouton play") == "appuie sur le bouton play"
+
+
+@pytest.mark.parametrize("app,said,system", [("firefox", "Aucune vidéo", False), ("konsole", "", True)])
+def test_no_video_on_screen(monkeypatch, app, said, system):
+    from athena import context, executor
+    ran = []
+    monkeypatch.setattr(web, "video", lambda *a: "none")
+    monkeypatch.setattr(executor.shutil, "which", lambda p: p)
+    monkeypatch.setattr(executor.subprocess, "run", lambda argv, **k: ran.append(argv))
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}, {"wid": 2, "app_id": "firefox", "title": "y"}],
+                          backend="cyberrealm")
+    env.active = env.windows[0]
+    out = executor.execute(R["fr"].search("joue la vidéo")[0], DEFAULTS, False, env)
+    assert said in out and ran == ([["playerctl", "play"]] if system else [])
+
+
+@pytest.mark.parametrize("text,cmd,seconds", [
+    ("remet la vidéo au début", "media.video_start", 0),                      # phrases réellement entendues
+    ("mais la vidéo à cinq minutes", "media.video_to", 300),
+    ("mets la vidéo à une heure et demie", "media.video_to", 5400),
+    ("va à deux minutes trente dans la vidéo", "media.video_to", 150),
+    ("avance de trente secondes", "media.video_forward", 30),
+    ("recule la vidéo de une minute", "media.video_back", 60),
+    ("mets la vidéo en pause", "media.video_pause", 0),
+    ("joue la vidéo", "media.video_play", 0),
+])
+def test_seek_phrases(text, cmd, seconds):
+    from athena.text import parse_duration, tokenize
+    m = R["fr"].search(text)[0]
+    assert m.command.id == cmd and (parse_duration(tokenize(str(m.slots.get("what", "")))[1]) or 0) == seconds
+
+
+def test_seek_without_page_uses_the_system_player(capsys):
+    from athena import executor
+    executor.execute(R["fr"].search("recule de dix secondes")[0], DEFAULTS, True)
+    assert "['playerctl', 'position', '10-']" in capsys.readouterr().out

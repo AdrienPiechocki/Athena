@@ -217,6 +217,8 @@ athena browser status
 - « le dernier mail » est le dernier reçu (en haut de la liste). « reviens en arrière » revient à la page précédente
   si un navigateur est devant, sinon au morceau précédent.
 - Sur une page à lecteur audio (radio, podcasts), « mets la musique » lance ce lecteur ; ailleurs, celui du système.
+- « joue la vidéo », « appuie sur play », « mets la vidéo en pause » : la vidéo affichée dans le navigateur.
+- « remets la vidéo au début », « mets la vidéo à cinq minutes », « avance de trente secondes », « recule de une minute ».
 - L'extension change aussi d'onglet elle-même (« va dans mes mails »), sans simuler de touches.
 - L'extension a accès à toutes les pages (mails compris), mais ne lit rien sans une demande d'Athena et n'envoie rien
   sur le réseau : elle parle à Athena par le « native messaging » de Firefox et un socket réservé à votre utilisateur.
@@ -233,6 +235,16 @@ nom (à défaut, le titre).
 
 « ouvre le dossier Vidéos de Nextcloud » : cherche le dossier dans celui qui est affiché, sinon depuis la racine (« … le dossier YouTube de Vidéos de Nextcloud »)
 (extension requise ; l'adresse vient de vos onglets ou marque-pages). « next claude » est compris comme Nextcloud.
+
+### Le contenu de la page fait partie du contexte
+
+Avec l'extension, Athena relève à chaque demande ce que l'onglet affiche (liens, boutons, lignes de liste) et y
+rapproche ce qu'elle entend : « cyber realm » désigne le dossier « CyberRealm ». Quand Firefox est devant, un nom
+affiché suffit (devant Nextcloud, ajoutez « de l'ordinateur » pour un dossier local) : « va dans le dossier Vidéos », « va sur … ». `athena context` montre ce qu'elle voit. La console
+n'affiche que le nombre d'éléments et celui qui est cliqué.
+
+« lance la vidéo CyberRealm », « ouvre la photo … » : le fichier de votre ordinateur, cherché dans son dossier habituel
+puis partout (« lequel ? » s'il y en a plusieurs). Ce que la page affiche passe d'abord.
 
 ## Fenêtres ouvertes
 

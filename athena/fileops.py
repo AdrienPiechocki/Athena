@@ -26,7 +26,7 @@ SHOWN = 8
 
 MSG = {
     "fr": {
-        "forgot": "Je n'ai pas de fichier en mémoire", "gone": "{name} n'existe plus",
+        "opening": "J'ouvre {name}", "forgot": "Je n'ai pas de fichier en mémoire", "gone": "{name} n'existe plus",
         "no_file": "Je ne trouve pas {name}", "no_dir": "Je ne trouve pas le dossier {name}",
         "no_dest": "Vers quel dossier ?", "no_name": "Il me faut un nom", "bad_name": "Ce nom n'est pas possible",
         "exists": "{name} existe déjà dans {dir}, je ne l'écrase pas", "protected": "Je ne touche pas à ce dossier",
@@ -44,7 +44,7 @@ MSG = {
         "online": "Internet fonctionne", "offline": "Pas de connexion à internet",
     },
     "en": {
-        "forgot": "I have no file in memory", "gone": "{name} no longer exists",
+        "opening": "Opening {name}", "forgot": "I have no file in memory", "gone": "{name} no longer exists",
         "no_file": "I can't find {name}", "no_dir": "I can't find the folder {name}",
         "no_dest": "To which folder?", "no_name": "I need a name", "bad_name": "That name is not possible",
         "exists": "{name} already exists in {dir}, I won't overwrite it", "protected": "I won't touch that folder",
@@ -273,6 +273,10 @@ def _run(argv: list[str], dry: bool) -> None:
         return
     if not shutil.which(argv[0]):
         raise Problem("missing", prog=argv[0])
+    if argv[0] == "xdg-open":   # ne rend la main qu'à la fermeture de la fenêtre : ne pas l'attendre
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return
     r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=600)
     if r.returncode:
         print(f"  ! {r.stderr.strip()[:300]}")
@@ -313,6 +317,24 @@ def _guard(lang: str, action: Callable[[], str]) -> str:
 
 
 # -- commandes ----------------------------------------------------------------
+_KINDS_OF_MEDIA = {   # « la vidéo de X » : le mot dit -> dossier habituel, extensions
+    ("video", "film"): ("VIDEOS", {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}),
+    ("photo", "image"): ("PICTURES", {".jpg", ".jpeg", ".png", ".webp", ".gif"}),
+    ("musique", "morceau", "chanson", "song"): ("MUSIC", {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}),
+}
+
+
+def media_request(spoken: str) -> tuple[str, set[str], list[str]] | None:
+    """(dossier XDG, extensions, mots du nom) si la demande porte sur une vidéo, une photo ou un morceau nommé."""
+    words = _strip_lead(_words(spoken))
+    head = strip_accents(words[0]) if words else ""
+    for said, (folder, extensions) in _KINDS_OF_MEDIA.items():
+        name = [w for w in _norm(words[1:]) if w not in STOP]
+        if head in said and name:
+            return folder, extensions, name
+    return None
+
+
 class _Op:
     def __init__(self, cfg: dict, lang: str, dry: bool, show: Callable[[list[Path]], None],
                  notify: Callable[[str, list[str]], None]):
@@ -495,6 +517,20 @@ class _Op:
         memory.remember(path)
         return self.open(path)
 
+    def media(self, spoken: str) -> str:
+        """Ouvre la vidéo (photo, morceau) nommée : dans son dossier habituel, sinon partout."""
+        key, extensions, name = media_request(spoken)
+        for where in ([str(xdg_dirs()[key])], self.roots):
+            found = [p for p in files.search(" ".join(name), where, limit=50) if p.suffix.lower() in extensions]
+            if found:
+                def act(path: Path) -> str:
+                    memory.remember(path)
+                    self.open(path)
+                    return self.say("opening", name=path.name)
+
+                return self.pick(found, act)
+        raise Problem("no_file", name=" ".join(name))
+
     def system(self, what: str) -> str:
         if what == "disk":
             total, free = _output(["df", "-B1", "--output=size,avail", "--", str(Path.home())]).split()[-2:]
@@ -528,6 +564,8 @@ def run(builtin: str, spoken: str, cfg: dict, lang: str, dry: bool, show: Callab
     clear()
     op = _Op(cfg, lang, dry, show, notify)
     words = _words(spoken)
+    if builtin == "fs_media":
+        return _guard(lang, lambda: op.media(spoken))
     kind, _, name = builtin.partition("_")
 
     def action() -> str:

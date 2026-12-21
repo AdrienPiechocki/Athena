@@ -684,7 +684,7 @@
   builtin: fs_open
   slots: {what: {type: rest, joined: true}}
   phrases:
-    fr: ["ouvre le dossier {what}"]
+    fr: ["ouvre le dossier {what}", "va dans le dossier {what}"]
     en: ["open the folder {what}", "open the {what} folder"]
 
 - id: fs.read
@@ -830,3 +830,45 @@
   phrases:
     fr: ["ouvre le dossier {what} de nextcloud", "ouvre le dossier {what} sur nextcloud", "va dans le dossier {what} de nextcloud"]
     en: ["open the folder {what} on nextcloud", "open the {what} folder on nextcloud"]
+
+- id: media.video_play        # la vidéo affichée dans le navigateur
+  builtin: video_play
+  phrases:
+    fr: ["joue la vidéo", "lance la vidéo", "lis la vidéo", "démarre la vidéo", "mets la vidéo", "reprends la vidéo",
+         "relance la vidéo", "appuie sur play", "clique sur play", "appuie sur lecture", "clique sur lecture",
+         "appuie sur le bouton play", "clique sur le bouton play", "appuie sur le bouton play de la vidéo",
+         "clique sur le bouton play de la vidéo", "appuie sur le bouton lecture de la vidéo"]
+    en: ["play the video", "start the video", "resume the video", "press play", "click play"]
+
+- id: media.video_pause
+  builtin: video_pause
+  phrases:
+    fr: ["mets la vidéo en pause", "pause la vidéo", "arrête la vidéo", "stoppe la vidéo"]
+    en: ["pause the video", "stop the video"]
+
+- id: media.video_start
+  builtin: video_start
+  phrases:
+    fr: ["remets la vidéo au début", "reviens au début de la vidéo", "recommence la vidéo", "remets au début"]
+    en: ["restart the video", "go to the beginning of the video", "start the video over"]
+
+- id: media.video_to
+  builtin: video_to
+  slots: {what: {type: rest, duration: true, joined: true}}
+  phrases:
+    fr: ["mets la vidéo à {what}", "avance la vidéo à {what}", "va à {what} dans la vidéo", "va à {what} de la vidéo"]
+    en: ["go to {what} in the video", "skip the video to {what}"]
+
+- id: media.video_forward
+  builtin: video_forward
+  slots: {what: {type: rest, duration: true, joined: true}}
+  phrases:
+    fr: ["avance la vidéo de {what}", "avance de {what}"]
+    en: ["skip forward {what}", "forward the video {what}"]
+
+- id: media.video_back
+  builtin: video_back
+  slots: {what: {type: rest, duration: true, joined: true}}
+  phrases:
+    fr: ["recule la vidéo de {what}", "recule de {what}", "reviens de {what} en arrière"]
+    en: ["rewind {what}", "skip back {what}"]

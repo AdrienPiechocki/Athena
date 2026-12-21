@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from . import browser, desktop, tray, windows
+from . import browser, desktop, tray, windows, web
 from .text import STOP, tokenize
 
 
@@ -30,6 +30,7 @@ class Context:
     active: dict | None = None
     tabs: list[dict] = field(default_factory=list)
     extra_browsers: list = field(default_factory=list)  # app_id déclarés dans la config (`browsers`)
+    page: list[dict] = field(default_factory=list)       # ce que l'onglet affiché propose (extension Firefox)
     just_opened: str = ""                             # navigateur lancé par la commande précédente de la phrase
     page_next: bool = False                            # la commande suivante de la phrase agit dans une page
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
@@ -74,7 +75,7 @@ class Context:
             return f"contexte [{self.backend or 'aucun bureau reconnu'}] : (aucune fenêtre connue)"
         names = ", ".join(pretty(w) for w in self.visible)
         return (f"contexte [{self.backend}] : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
-                f"onglets={len(self.tabs)}"
+                f"onglets={len(self.tabs)}" + (f" ; page={len(self.page)} éléments" if self.page else "")
                 + (f" ; arrière-plan=[{', '.join(i['name'] for i in self.background)}]" if self.background else ""))
 
 
@@ -90,6 +91,8 @@ def gather(cfg: dict, commands: dict | None = None) -> Context:
     keys = list(dict.fromkeys(k for k, _ in ctx.browser_windows()))
     if keys:
         ctx.tabs = browser.open_tabs(keys)
+    if ctx.browser_windows():
+        ctx.page = web.items()
     return ctx
 
 

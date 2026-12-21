@@ -228,3 +228,14 @@ def test_dry_run_does_not_write_memory(home):
     e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
     e.run_command({"fr": "copie notes de documents vers téléchargements et ouvre le"})
     assert memory.last() == home / "Téléchargements/notes.txt" and not memory.path().exists()
+
+
+@pytest.mark.parametrize("text", ["lance la vidéo de cyber realm", "ouvre la vidéo cyber realm"])  # entendu en vrai
+def test_local_video_by_name(home, engine, opened, monkeypatch, text):
+    monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: None)
+    (home / "Videos").mkdir()
+    for n in ("CyberRealm.mp4", "CyberRealm.fr.srt", "CyberRealm.description.txt"):
+        (home / "Videos" / n).write_text("x")
+    say(engine, f"athena {text}")
+    assert opened == [str(home / "Videos/CyberRealm.mp4")] and engine.said[-1] == "J'ouvre CyberRealm.mp4"
+    assert memory.last() == home / "Videos/CyberRealm.mp4"

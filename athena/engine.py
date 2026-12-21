@@ -22,7 +22,8 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
-HEARD = [(re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud")]   # noms coupés en deux
+HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
+         (re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud")]   # noms coupés en deux
 
 
 def normalize(text: str) -> str:

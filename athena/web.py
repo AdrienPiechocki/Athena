@@ -8,6 +8,7 @@ import socket
 import sys
 import time
 import zipfile
+from difflib import SequenceMatcher
 from importlib import resources
 from pathlib import Path
 
@@ -72,14 +73,24 @@ def activate(url: str, title: str) -> bool:
     return bool(reply and reply.get("ok"))
 
 
+def video(pause: bool = False, to: int | None = None, by: int | None = None) -> str:
+    """Lecture ou pause de la vidéo affichée. Mêmes réponses que `play`, et "none" : aucune vidéo à l'écran."""
+    return _playback({"action": "video", "pause": pause, "to": to, "by": by})
+
+
 def play() -> str:
     """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
     "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""
-    reply = request({"action": "play"})[1] or {}
+    state = _playback({"action": "play"})
+    return "" if state == "none" else state
+
+
+def _playback(message: dict) -> str:
+    reply = request(message)[1] or {}
     if reply.get("ok"):
         return "ok"
     if reply.get("error") != "blocked":
-        return ""
+        return "none" if reply.get("error") == "none" else ""
     return "press" if reply.get("focused") else "blocked"
 
 
@@ -89,23 +100,84 @@ def navigate(url: str) -> bool:
     return bool(reply and reply.get("ok"))
 
 
+_reported: set[str] = set()
+
+
+def items() -> list[dict]:
+    """[{i, kind, label}] : ce que l'onglet affiché propose ; [] sans l'extension."""
+    path, reply = request({"action": "items"})
+    error = str(reply.get("detail", "")) if reply else ""
+    if error and error not in _reported:   # une fois, avec la vraie raison
+        _reported.add(error)
+        print(f"  ! page non lue : {error[:120]}")
+    return [{**x, "host": path} for x in reply.get("items", [])] if reply else []
+
+
+def likeness(words: list[str], label: str) -> float:
+    """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2 : collés (« cyber realm » = CyberRealm) ;
+    0,82 à 1 : ça sonne presque pareil (« next claude ») ; 0 : non."""
+    have = tokenize(label)[1]
+    if not words or not have:
+        return 0
+    if all(any(w == h or (len(w) >= 4 and h.startswith(w)) for h in have) for w in words):
+        return 3
+    said = "".join(words)
+    joined = {"".join(have[a:a + n]) for n in range(1, len(words) + 2) for a in range(len(have) - n + 1)}
+    if said in joined:
+        return 2
+    best = max((SequenceMatcher(None, said, j).ratio() for j in joined), default=0)
+    return best if len(said) >= 5 and best >= 0.82 else 0
+
+
+def best_item(words: list[str], found: list[dict], kind: str = "", least: float = 0.8) -> dict | None:
+    """L'élément de la page qui ressemble le plus ; à égalité, le texte le plus court (« Répondre » avant « … à tous »)."""
+    pool = [x for x in found if x["kind"] == kind] if kind and any(x["kind"] == kind for x in found) else found
+    scored = [(likeness(words, x["label"]), -len(x["label"]), -x["i"], x) for x in pool]
+    top = max(scored, key=lambda s: s[:3], default=None)
+    return top[3] if top and top[0] >= least else None
+
+
+def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = False) -> str:
+    """Clique sur un élément de `items()`. `safe` : un dossier ou une ligne de liste ; sinon un libellé qui envoie,
+    supprime ou paie demande confirmation."""
+    msgs = MSG[lang]
+    fileops.STATUS["failed"] = True
+
+    def click() -> str:
+        picked = _call(item["host"], {"action": "pick", "i": item["i"]})
+        answer = _call(item["host"], {"action": "click"}) if picked and picked.get("ok") else picked
+        if not answer or not answer.get("ok"):
+            fileops.STATUS["failed"] = True
+            return msgs["gone" if answer and answer.get("error") == "gone" else "page"]
+        fileops.STATUS["failed"] = False
+        return msgs["clicked"]
+
+    print(f"  sur la page : {item['label'][:80]}")
+    if not safe and item["kind"] == "" and cfg is not None and RISKY & set(tokenize(item["label"])[1]):
+        question = msgs["ask"].format(label=item["label"][:50])
+        fileops._ask("confirm", lang, float(cfg["confirm_seconds"]), run=click)
+        fileops.STATUS["failed"] = False
+        return question
+    return click()
+
+
 def click_file(words: list[str], timeout: float = 8.0) -> str:
     """Clique sur le fichier ou dossier nommé, en laissant à la page le temps de se charger. "ok", "none" ou ""."""
     end = time.monotonic() + timeout
     answered, tries = False, 0
     while True:
         time.sleep(0.6)
-        path, reply = request({"action": "find", "kind": "file", "n": 1, "words": words})
-        answered = answered or bool(reply)
-        if reply and reply.get("ok"):
-            print(f"  page « {reply.get('title', '')[:40]} » : {reply.get('label', '')}")
-            clicked = _call(path, {"action": "click"})
-            if clicked and clicked.get("ok"):
+        shown = items()
+        answered = answered or bool(shown)
+        hit = best_item(words, [x for x in shown if x["kind"] == "file"] or shown, least=0.8)
+        if hit:
+            click_item(hit, "fr", safe=True)
+            if not fileops.STATUS["failed"]:
                 return "ok"
         if time.monotonic() >= end:
             return "none" if answered else ""
         tries += 1
-        if reply and tries > 3:   # la liste n'affiche que les lignes visibles : on descend
+        if shown and tries > 3:   # la liste n'affiche que les lignes visibles : on descend
             request({"action": "scroll", "to": "down"})
 
 
@@ -160,6 +232,10 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict) -> str:
     if dry:
         print("  [dry-run] page clic", target)
         return done(msgs["clicked"])
+    if target["words"] and target["kind"] != "button":   # un nom : rapproché de ce que la page affiche
+        hit = best_item(target["words"], items(), target["kind"])
+        if hit:
+            return click_item(hit, lang, cfg)
     path, reply = request({"action": "find", **target})
     if not reply:
         return msgs["no_ext"]

@@ -50,7 +50,7 @@ var athenaPage = (function () {
       const groups = {};
       for (const c of parent.children) (groups[c.tagName] = groups[c.tagName] || []).push(c);
       for (const group of Object.values(groups)) {
-        const rows = group.filter((e) => visible(e) && e.innerText.trim().length > 3 &&
+        const rows = group.filter((e) => visible(e) && (e.innerText || "").trim().length > 3 &&
           (e.matches(CLICKABLE) || e.querySelector(CLICKABLE) || getComputedStyle(e).cursor === "pointer"));
         if (rows.length < 2) continue;
         const area = rows.reduce((s, e) => s + e.getBoundingClientRect().width * e.getBoundingClientRect().height, 0);
@@ -60,7 +60,7 @@ var athenaPage = (function () {
     return ordered(best);
   }
 
-  const label = (e) => (e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.alt || "")
+  const label = (e) => String(e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.alt || "")
     .replace(/\s+/g, " ").trim();
 
   // les lignes de texte d'un élément, sans celles des boutons qu'il contient (« Ajouter aux Favoris »)
@@ -126,6 +126,32 @@ var athenaPage = (function () {
     return {ok: true, labels: [...new Set([...rows.slice(0, 40), ...buttons.slice(0, 15)].map(first))]};
   }
 
+  // La vidéo affichée (la plus grande) : on agit sur elle, ses boutons se masquent d'eux-mêmes.
+  async function video(req) {
+    // à l'écran pour de bon : une vidéo masquée (lecteur refermé, aperçu) ne compte pas
+    const onScreen = (v) => {
+      const r = v.getBoundingClientRect();
+      return visible(v) && v.checkVisibility({opacityProperty: true, visibilityProperty: true}) &&
+        r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    };
+    const all = [...document.querySelectorAll("video")].filter(onScreen)
+      .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+    const v = all.find((x) => !x.paused) || all[0];
+    if (!v) return {error: "none"};
+    if (req.pause) { all.forEach((x) => x.pause()); return {ok: true}; }
+    if (req.to != null || req.by != null) {   // se déplacer, sans changer lecture / pause
+      const at = req.to != null ? req.to : v.currentTime + req.by;
+      v.currentTime = Math.max(0, Math.min(at, Number.isFinite(v.duration) ? v.duration : at));
+      return {ok: true, at: Math.round(v.currentTime)};
+    }
+    if (v.paused) await v.play().catch(() => {});
+    await new Promise((done) => setTimeout(done, 500));   // Firefox peut la remettre en pause aussitôt
+    if (!v.paused) return {ok: true};
+    if (!v.hasAttribute("tabindex")) v.tabIndex = -1;
+    v.focus();   // Firefox refuse le son sans geste : Athena appuiera sur Espace
+    return {error: "blocked", focused: document.activeElement === v};
+  }
+
   // Pages à lecteur audio (radio, podcasts) : « mets la musique » vise leur bouton, pas le lecteur d'un autre onglet.
   async function play() {
     const audios = [...document.querySelectorAll("audio")];
@@ -140,6 +166,22 @@ var athenaPage = (function () {
     if (playing()) return {ok: true};
     if (button) button.focus();   // Firefox refuse le son sans geste : Athena appuiera sur Entrée
     return {error: "blocked", focused: !!button && document.activeElement === button};
+  }
+
+  // Ce que la page montre et sur quoi on peut cliquer : Athena y rapproche ce qu'elle entend.
+  function items() {
+    const kinds = ["file", "mail", "result", "video"];
+    const list = ordered([...kinds.flatMap(known), ...document.querySelectorAll(CLICKABLE), ...repeated()]).slice(0, 400);
+    window.athenaItems = list;
+    return {ok: true, items: list.map((e, i) => ({
+      i, kind: kinds.find((k) => KNOWN[k].some((s) => e.matches(s))) || "",
+      label: lines(e).join(" ").slice(0, 120),
+    })).filter((x) => x.label)};
+  }
+
+  function pick(req) {
+    window.athenaTarget = (window.athenaItems || [])[req.i];
+    return window.athenaTarget ? {ok: true} : {error: "gone"};
   }
 
   function scroll(req) {
@@ -157,5 +199,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, scroll, labels, play}[req.action])(req);
+  return (req) => ({find, click, scroll, labels, play, video, items, pick}[req.action])(req);
 })();

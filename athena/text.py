@@ -11,7 +11,7 @@ STOP = frozenset(
     moi me ma mon mes je tu peux pouvez veux voudrais ce cette ces pourcent
     the an to of please my i can you could would for in at and it now percent percentage
     j que qu demande demander aimerais aimerai souhaite besoin pourrais pourriez voudrait merci alors bon ok
-    want need like ask thanks hey also too aussi encore maintenant
+    want need like ask thanks hey also too aussi encore maintenant dedans
     entier entiere entierement complet complete completement totalement whole entirely fully completely""".split()
 )
 
@@ -133,3 +133,30 @@ def best_number_run(norm: list[str], used: list[bool]) -> tuple[list[int], int] 
             best = (idx, val)
         i = j + 1
     return best
+
+
+_UNITS = {"heure": 3600, "heures": 3600, "hour": 3600, "hours": 3600, "minute": 60, "minutes": 60,
+          "seconde": 1, "secondes": 1, "second": 1, "seconds": 1}
+
+
+def parse_duration(tokens: list[str]) -> int | None:
+    """« cinq minutes trente », « une heure et demie » -> secondes ; None sans unité ou avec un autre mot."""
+    total, unit, run = 0, 0, []
+    for t in [t for t in tokens if t not in ("a", "de", "the", "to", "by")]:
+        if t in _UNITS:
+            n = parse_number(run) if run else 1   # « une minute » : « une » est un mot vide, déjà retiré
+            if n is None:
+                return None
+            unit, run = _UNITS[t], []
+            total += n * unit
+        elif t in ("demie", "demi", "half") and unit > 1:
+            total, run = total + unit // 2, []
+        elif is_number_token(t) or t in ("et", "and"):
+            run.append(t)
+        else:
+            return None
+    if run and unit:   # « cinq minutes trente » : le reste est dans l'unité du dessous
+        n = parse_number(run)
+        if n is not None:
+            total += n * (unit // 60 or 1)
+    return total if unit else None
