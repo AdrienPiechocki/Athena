@@ -89,9 +89,7 @@ def test_confirmation(monkeypatch):
 @pytest.mark.parametrize("lang,text,cmd", [
     ("fr", "ouvre un nouvel onglet dans firefox", "browser.newtab"),
     ("fr", "ouvre un nouvel onglet", "window.newtab"),
-    ("fr", "affiche ma conversation discord avec kaybee", "discord.conversation"),
     ("fr", "affiche firefox", "window.focus"),
-    ("en", "show my discord conversation with john", "discord.conversation"),
     ("en", "open a new tab in firefox", "browser.newtab"),
     ("en", "switch to discord", "window.focus"),
     ("fr", "ouvre firefox", "app.open"),
@@ -109,30 +107,12 @@ def test_mapped_contact():
     assert resolve_mapped("marie", m) == "marie"
 
 
-def test_discord_steps_and_focus_failure(monkeypatch, capsys):
-    from athena import windows
-    from athena.executor import execute
-    calls = []
-    monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
-    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p if p in ("wlrctl", "wtype") else None)
-    cfg = {**DEFAULTS, "contacts": {"kaybee": "xk_gamer42"}}
-    m = R["fr"].search("affiche ma conversation discord avec kaybee")[0]
-    execute(m, cfg, dry_run=True)
-    assert calls[0][:3] == ["wlrctl", "toplevel", "focus"]
-    assert ["wtype", "--", "xk_gamer42"] in calls and calls[-1][-1] == "Return"
-    # focus qui échoue : on ne tape RIEN
-    calls.clear()
-    monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 1)
-    out = execute(m, cfg, dry_run=True)
-    assert out == "Je ne trouve pas la fenêtre" and all(c[0] == "wlrctl" for c in calls)
-
-
 def test_window_aliases_and_fuzzy():
     from athena import windows
-    t = windows.expand_targets("discorde", DEFAULTS)
-    assert "vesktop" in t and "discord" in t
+    t = windows.expand_targets("dauphin", DEFAULTS)
+    assert "dolphin" in t
     assert windows.expand_targets("firefox", DEFAULTS) == ["firefox"]
-    assert top("fr", "va sur discorde")[0] == "window.focus"
+    assert top("fr", "va sur dauphin")[0] == "window.focus"
 
 
 def test_cyberrealm_input_ipc_and_fallback(monkeypatch):
@@ -429,7 +409,7 @@ def test_gather_reads_live_state(monkeypatch):
 def test_resolve_target_window_or_tab():
     from athena.context import resolve_target
     e = _env()
-    assert resolve_target("discorde", e, DEFAULTS)[1]["wid"] == 4          # alias + flou -> fenêtre
+    assert resolve_target("vesktop", e, DEFAULTS)[1]["wid"] == 4          # alias + flou -> fenêtre
     assert resolve_target("konsole", e, DEFAULTS)[1]["wid"] == 5
     kind, obj = resolve_target("youtube", e, DEFAULTS)
     assert kind == "tab" and obj["pos"] == 1                                # pas une fenêtre : un onglet
@@ -639,7 +619,7 @@ def test_compound_two_independent_commands():
 @pytest.mark.parametrize("text", [
     "cherche chats et chiens",                                  # « et » dans une recherche
     "cherche le fichier rapport et facture",
-    "affiche ma conversation discord avec tom et jerry",        # « et » dans un pseudo
+    # « et » dans un pseudo
     "mets le volume à vingt et un",                             # « et » dans un nombre
     "monte le volume",                                          # une seule commande
 ])
@@ -978,20 +958,6 @@ def test_goto_in_firefox_restricts_to_tabs(monkeypatch):
     assert context.resolve_target("dashboard", env, dict(DEFAULTS))[0] == "tab"            # sans suffixe : inchangé
 
 
-@pytest.mark.parametrize("lang,text", [
-    ("fr", "montre-moi la conversation avec jules"),            # transcription réelle de Vosk
-    ("fr", "affiche la conversation avec jules"),
-    ("fr", "ouvre ma conversation avec jules"),
-    ("fr", "ouvre ma discussion avec jules"),
-    ("fr", "affiche ma conversation discord avec jules"),
-    ("en", "show me my chat with jules"),
-    ("en", "open the conversation with jules"),
-])
-def test_discord_conversation_without_saying_discord(lang, text):
-    res = top(lang, text)
-    assert res and res[0] == "discord.conversation" and res[1] == {"contact": "jules"}, res
-
-
 # ---- Écrire à un contact (brouillon, jamais envoyé automatiquement) ----
 CONTACTS = {"jules": "xk_gamer42", "lucas": "kaybee_z", "jean paul": "jp_gaming"}
 
@@ -1013,30 +979,6 @@ def _write(monkeypatch, text, contacts=CONTACTS):
     return execute(R["fr"].search(text)[0], cfg, env=_env()), calls
 
 
-def test_write_types_the_message_but_never_sends(monkeypatch):
-    out, calls = _write(monkeypatch, "écris à jules bonjour comment ça va")
-    assert out == "Message prêt pour xk_gamer42. Dites envoie pour l'envoyer"
-    typed = [c[1] for c in calls if isinstance(c, tuple) and c[0] == "type"]
-    assert typed == ["xk_gamer42", "bonjour comment ça va"]
-    keys = [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"]
-    assert keys == ["ctrl+k", "Return"]                  # Entrée seulement pour ouvrir la conversation, pas après le message
-
-
-def test_write_unknown_contact_or_empty_message_types_nothing(monkeypatch):
-    out, calls = _write(monkeypatch, "écris à paul salut")
-    assert out.startswith("Je ne connais pas ce contact") and not any(c[0] == "type" for c in calls if isinstance(c, tuple))
-    out, calls = _write(monkeypatch, "écris à lucas")
-    assert out == "Quel message ?" and not any(c[0] == "type" for c in calls if isinstance(c, tuple))
-
-
-def test_write_test_message_and_send(monkeypatch):
-    out, calls = _write(monkeypatch, "écris un message de test à jules")
-    assert [c[1] for c in calls if isinstance(c, tuple) and c[0] == "type"] == ["xk_gamer42", "test"]
-    assert out.startswith("Message de test prêt pour xk_gamer42")
-    out, calls = _write(monkeypatch, "envoie le message")
-    assert out == "Message envoyé" and [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"] == ["Return"]
-
-
 def test_message_with_and_is_not_split():
     plan = _engine().plan_compound({"fr": "écris à lucas du pain et du fromage", "en": ""})
     assert plan is None                                    # un seul message : « et » en fait partie
@@ -1047,43 +989,6 @@ def test_written_message_restores_apostrophes():
     assert split_contact("jules j arrive dans l heure qu il vienne", CONTACTS)[1] == "j'arrive dans l'heure qu'il vienne"
     assert split_contact("jules à demain", CONTACTS)[1] == "à demain"               # pas de fausse élision
     assert split_contact("jules c est bon", CONTACTS)[1] == "c'est bon"
-
-
-def test_write_test_refuses_unknown_or_garbled_contact(monkeypatch):
-    out, calls = _write(monkeypatch, "écris un message de test à envoie un de jules")      # transcription réelle
-    assert out.startswith("Je ne connais pas ce contact")
-    assert calls == []                                                                         # pas même la recherche Discord
-    out, calls = _write(monkeypatch, "écris un message de test à paul")
-    assert out.startswith("Je ne connais pas ce contact") and calls == []
-    out, calls = _write(monkeypatch, "écris un message de test à jules")
-    assert out.startswith("Message de test prêt") and ("type", "test") in calls
-
-
-def test_conversation_still_accepts_unlisted_names(monkeypatch):
-    from athena.executor import execute
-    calls = _spy(monkeypatch)
-    execute(R["fr"].search("affiche ma conversation discord avec paul")[0], {**DEFAULTS, "contacts": CONTACTS}, env=_env())
-    assert ("type", "paul") in calls                      # ouvrir une conversation reste permissif : rien n'est écrit
-
-
-@pytest.mark.parametrize("lang,text,cmd", [
-    ("fr", "envoie un message de test à jules", "discord.write_test"),          # transcription réelle de Vosk
-    ("fr", "envoie un test à jules", "discord.write_test"),
-    ("fr", "envoie un message à jules bonjour", "discord.write"),
-    ("fr", "envoie à jules salut", "discord.write"),
-    ("fr", "envoie le message", "discord.send"),                                  # sans destinataire : envoi du brouillon
-    ("en", "send a test message to jules", "discord.write_test"),
-    ("en", "send the message", "discord.send"),
-])
-def test_envoie_prepares_draft_with_recipient(lang, text, cmd):
-    res = top(lang, text)
-    assert res and res[0] == cmd, res
-
-
-def test_envoie_with_recipient_never_presses_enter_after_message(monkeypatch):
-    out, calls = _write(monkeypatch, "envoie un message de test à jules")
-    assert out.startswith("Message de test prêt") and ("type", "test") in calls
-    assert [c[1] for c in calls if isinstance(c, tuple) and c[0] == "keys"] == ["ctrl+k", "Return"]
 
 
 # ---- Autres navigateurs ----
@@ -1400,7 +1305,6 @@ def test_background_lists_only_apps_without_window(monkeypatch):
     ("va sur itch", "J'ouvre itch", [("s.itch", "3")]),
     ("ferme itch", "Fenêtre fermée", [("s.itch", "4")]),
     ("quitte itch", "Je quitte itch", [("s.itch", "4")]),
-    ("quitte discord", "Je quitte vesktop", [("s.vesk", "4")]),
 ])
 def test_background_commands(monkeypatch, phrase, said, click):
     from athena.executor import execute
@@ -1438,7 +1342,7 @@ def test_stream_volume_phrases(phrase, cid, slots):
 
 
 @pytest.mark.parametrize("source,indexes", [
-    ("vidéo", [2]), ("stream en cours", [2]), ("firefox", [2]), ("twitch", [2]), ("discord", [3]), ("spotify", []),
+    ("vidéo", [2]), ("stream en cours", [2]), ("firefox", [2]), ("twitch", [2]), ("spotify", []),
 ])
 def test_stream_selection(source, indexes):
     from athena import audio

@@ -104,7 +104,7 @@ La détection est automatique ; forcez-la avec `desktop:` dans `config.yaml` si 
 « Testé sur sorties simulées » = le code lit des sorties d'outils conformes à leur documentation, sans avoir été
 essayé sur ce bureau. Si un bureau ne marche pas, `athena doctor` dit quel outil ne répond pas.
 
-**Saisie de touches** (nouvel onglet, Discord…) : `wtype` (wlroots : Sway, Hyprland…) ; sinon `ydotool`
+**Saisie de touches** (nouvel onglet, raccourcis…) : `wtype` (wlroots : Sway, Hyprland…) ; sinon `ydotool`
 (KDE/GNOME Wayland : KWin refuse `wtype` ; demande le démon `ydotoold`, vérifié sous KDE) ; `xdotool` sous X11. Athena essaie chaque outil dans l'ordre.
 `ydotool` tape en QWERTY : sur un clavier AZERTY, mettez `type_via_clipboard: true` (utilise `wl-copy` + `Ctrl+V`,
 au prix d'écraser le presse-papiers).
@@ -118,7 +118,7 @@ les commandes de fenêtres répondent par un message clair au lieu d'échouer en
 mode focus) et onglets des navigateurs. `athena context` affiche ce qu'elle voit ; la ligne `contexte :` apparaît aussi
 dans la console à chaque commande. Elle s'en sert pour :
 
-- **Deviner ce que vous désignez** : « va sur discord » (fenêtre), « va sur youtube » (onglet), « va sur twitch ».
+- **Deviner ce que vous désignez** : « va sur dolphin » (fenêtre), « va sur youtube » (onglet), « va sur twitch ».
   Une application s'identifie par son nom ou un alias ; sinon par les mots du titre d'une fenêtre ou d'un onglet.
 - **Ne pas relancer ce qui est déjà ouvert** : « ouvre firefox » passe sur la fenêtre existante
   (`open_focuses_existing: false` pour toujours lancer une nouvelle instance).
@@ -145,7 +145,6 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 | un navigateur | « descends », « remonte », « recharge », « ferme » | la page, l'onglet |
 | une messagerie web | « ouvre le premier » | le premier mail (sauf juste après une recherche de fichiers) |
 | Dolphin, Nautilus… | « crée un dossier X », « liste les fichiers », « copie … ici », « retour » | le dossier affiché |
-| Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
 | toute fenêtre | « tape … » ou « écris … » (sans « à »), « plein écran », « ferme » | la fenêtre active |
 | un navigateur | « cherche … sur la page » (ou « sur ce site ») | écrit dans le champ de recherche de la page |
 | une vidéo | « ferme la vidéo » | le lecteur, la visionneuse de la page, ou l'onglet YouTube / Twitch |
@@ -185,13 +184,6 @@ when:
 
 La sélection n'est lue que si vous la demandez.
 
-## Pièces jointes
-
-- « joins le fichier rapport », « ajoute la photo de vacances en pièce jointe » (dans une conversation)
-- « envoie le fichier rapport à Thibaut »
-
-Le fichier est collé dans la conversation Discord. Rien n'est envoyé : « envoie » ensuite.
-
 ## Sélectionner du texte
 
 - « sélectionne le mot liberté », « sélectionne le mot » (sous le curseur)
@@ -205,7 +197,7 @@ paragraphe sous le curseur. Ensuite : « copie », « lis la sélection »…
 
 Athena relève à chaque demande ce que vous faites (ligne `activité=` du journal) :
 
-- **Rédaction** (curseur dans un texte de la page, ou éditeur ou Discord devant) : « à la ligne », « nouveau paragraphe »,
+- **Rédaction** (curseur dans un texte de la page, ou éditeur devant) : « à la ligne », « nouveau paragraphe »,
   « efface le dernier mot », « annule ça ».
 - **Visionnage** (grande vidéo affichée, ou lecteur vidéo devant) : « pause », « reprends », « avance », « recule »
   (10 s). Les confirmations sont écrites mais pas dites, pour ne pas couvrir la vidéo.
@@ -218,7 +210,7 @@ préciser) reste le volume général.
 
 ## Volume d'une vidéo ou d'une application
 
-« mets le volume de la vidéo à 50 », « baisse le volume du stream », « coupe le son de Discord »,
+« mets le volume de la vidéo à 50 », « baisse le volume du stream », « coupe le son de Firefox »,
 « mets le volume de Twitch à 30 ». Seul ce flux change ; « mets le volume à 50 » règle toujours le volume général.
 
 - « la vidéo », « le stream », « le live » : ce qui joue dans un navigateur, sinon tout ce qui joue,
@@ -226,7 +218,7 @@ préciser) reste le volume général.
 
 ## Applications en arrière-plan
 
-« qu'est-ce qui tourne en arrière-plan ? », « ouvre itch » (la fenêtre réapparaît), « quitte Discord ».
+« qu'est-ce qui tourne en arrière-plan ? », « ouvre itch » (la fenêtre réapparaît), « quitte itch ».
 
 - Ce sont les applications qui ont une icône dans la barre système ; un processus sans icône n'est pas vu.
 - Athena clique l'entrée « Open / Ouvrir » ou « Quit / Quitter » de leur menu : aucun processus n'est tué.
@@ -356,8 +348,7 @@ les pages web (un bureau pris en charge par une extension peut faire un vrai cli
 
 ## Fenêtres ouvertes
 
-Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,
-« va sur discord », « onglet suivant ».
+Exemples : « Athena, ouvre un nouvel onglet dans firefox », « va sur dolphin », « onglet suivant ».
 
 Une commande peut enchaîner des `steps` : `focus` (donner le focus), `keys`, `type`, `wait`.
 Outils détectés automatiquement :
@@ -368,15 +359,6 @@ Outils détectés automatiquement :
 | Touches / texte | `wtype` (de préférence) ou `ydotool` | `xdotool` |
 
 **Sécurité** : si le focus échoue, Athena s'arrête et ne tape rien (pas de texte envoyé à la mauvaise fenêtre).
-
-**Pseudos** : la reconnaissance vocale ne sait pas écrire « xk_gamer42 ». Déclarez une prononciation
-dans `config.yaml` ; Athena rapproche ce qu'elle entend (approximativement) et tape le vrai pseudo :
-
-```yaml
-contacts:
-  kaybee: xk_gamer42      # ce que Vosk entend -> ce qui est tapé dans Discord
-```
-Les prénoms courants (« Marie ») fonctionnent sans déclaration.
 
 Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app}"]`
 (`{app}` = app_id de la fenêtre) permet de brancher le vôtre.
@@ -428,11 +410,11 @@ athena ui        # ouvre l'interface dans le navigateur (--no-browser pour n'aff
 - **Mes commandes** : des phrases à dire, des parties variables (`{plat}` : texte libre, nombre, application ou choix
   dans une liste), puis des étapes — lancer un programme, ouvrir une adresse, passer sur une fenêtre, raccourci,
   taper du texte, attendre, fermer — une réponse à voix haute et, au besoin, une confirmation.
-- **Contacts** : les pseudos Discord (et les tables ajoutées par une extension), sans éditer de fichier. Une table enregistrée là
+- **Contacts** : les tables ajoutées par une extension (pseudos, adresses…), sans éditer de fichier. Une table enregistrée là
   (`~/.config/athena/contacts.yaml`) remplace celle de `config.yaml`.
 - **Vocabulaire** : les mots mal entendus (comme `athena alias`), les noms propres et leur prononciation (comme
   `athena word`) et les surnoms d'applications (`app_aliases`).
-- **Modules** : activer ou désactiver un thème entier (Discord, fichiers, son…)
+- **Modules** : activer ou désactiver un thème entier (fichiers, son, vidéo…)
   ou une commande, et ajouter vos formulations à une commande livrée.
 - **Essayer une phrase** : quelle commande elle déclencherait, sans rien exécuter.
 

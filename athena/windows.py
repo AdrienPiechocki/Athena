@@ -283,18 +283,20 @@ def resolve_mapped(spoken: str, mapping: dict[str, str], strict: bool = False) -
     return None if strict else spoken
 
 
-_ON_DISCORD = re.compile(r"\s+(?:sur|on) discorde?$", re.I)   # où l'écrire, pas ce qu'il faut écrire
+PLACES: list = []   # fins de phrase qui disent OÙ écrire, pas quoi (« … sur telle messagerie ») : voir extensions
 
 
 def without_place(spoken: str) -> str:
-    """« thibaut sur discord » -> « thibaut »."""
-    return _ON_DISCORD.sub("", spoken)
+    """« thibaut sur telle messagerie » -> « thibaut »."""
+    for place in PLACES:
+        spoken = place.sub("", spoken)
+    return spoken
 
 
 def split_contact(spoken: str, contacts: dict[str, str]) -> tuple[str, str]:
     """« jules bonjour ça va » -> (pseudo, « bonjour ça va »). Le contact doit être CONNU (config.yaml) :
     on n'écrit jamais à quelqu'un dont on a deviné le nom. Retourne ('', spoken) sinon."""
-    spoken = _ON_DISCORD.sub("", spoken)
+    spoken = without_place(spoken)
     words = spoken.split()
     norm = lambda s: re.sub(r"\W+", "", strip_accents(s.lower()))
     best, best_n, best_s = "", 0, 0.0

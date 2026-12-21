@@ -14,7 +14,7 @@ from .text import tokenize
 APPS = {
     "terminal": {"konsole", "kitty", "alacritty", "foot", "wezterm", "ghostty", "terminal", "xterm", "ptyxis", "kgx"},
     "files": {"dolphin", "nautilus", "thunar", "nemo", "pcmanfm"},
-    "chat": {"discord", "vesktop", "legcord"},
+    "chat": set(),   # messageries : ajoutées par les extensions
 }
 SITES = {   # dernier morceau du titre de la page
     "youtube": ("youtube", "video"), "wikipedia": ("wikipedia",), "wikipédia": ("wikipedia",),
@@ -24,7 +24,7 @@ SITES = {   # dernier morceau du titre de la page
 NAMES = {   # « va sur X » : ce qu'on aura devant soi ensuite (le titre de la fenêtre suit avec retard)
     "youtube": ("youtube", "video", "browser"), "wikipedia": ("wikipedia", "browser"), "twitch": ("video", "browser"),
     "netflix": ("video", "browser"), "mail": ("mail", "browser"), "mails": ("mail", "browser"),
-    "gmail": ("mail", "browser"), "discord": ("chat",), "terminal": ("terminal",),
+    "gmail": ("mail", "browser"), "terminal": ("terminal",),
     "console": ("terminal",), "konsole": ("terminal",), "dolphin": ("files",), "fichiers": ("files",),
     "files": ("files",), "firefox": ("browser",), "navigateur": ("browser",), "browser": ("browser",),
 }

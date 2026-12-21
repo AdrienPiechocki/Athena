@@ -15,8 +15,7 @@ from .text import STOP, tokenize
 
 
 EDITORS = {"kate", "kwrite", "gedit", "texteditor", "gnome-text-editor", "writer", "libreoffice-writer", "code", "codium",
-           "vscodium", "zed", "obsidian", "ghostwriter", "marktext",
-           "discord", "vesktop", "legcord"}
+           "vscodium", "zed", "obsidian", "ghostwriter", "marktext"}
 PLAYERS = {"mpv", "vlc", "haruna", "dragonplayer", "totem", "celluloid", "showtime", "clapper"}
 
 

@@ -130,6 +130,7 @@ function mine() {
 const drafts = {};
 
 function tables(where) {
+  if (!state.tables.some(t => t.tab === where)) return [el("p", { className: "dim", textContent: "Aucun type de contacts : une extension peut en ajouter." })];
   return state.tables.filter(t => t.tab === where).map(({ id, title, left, right, help, rows: saved }) => {
     const rows = drafts[id] ||= saved.map(row => [...row]);
     const cell = (row, i, label) => el("div", { className: "grow" },

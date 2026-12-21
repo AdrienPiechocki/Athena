@@ -45,13 +45,6 @@ def test_nothing_selected(text):
     assert run(text) == "Rien n'est sélectionné"
 
 
-@pytest.mark.parametrize("text,cmd", [
-    ("écris à thibaut la sélection", "discord.write"),
-])
-def test_sending_the_selection(text, cmd):
-    assert ids("youtube", text) == [cmd]
-
-
 @pytest.mark.parametrize("said,same", [
     ("envoie le message à thibault", True),
     ("envoie ça à zorglub", True),
@@ -87,11 +80,6 @@ def test_copying_a_file_is_not_a_send():
     e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}), CMDS, dry_run=True)
     for said in ("copie ça dans documents", "copie la sélection et ouvre discord", "copie le rapport et en thibault"):
         assert e._forward(said) == said
-
-
-@pytest.mark.parametrize("said", ["retire le message", "enlève le message"])
-def test_remove_the_draft(said):
-    assert ids("discord", said) == ["discord.clear"]
 
 
 def test_telling_that_you_copied_stays_a_message():

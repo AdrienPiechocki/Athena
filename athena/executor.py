@@ -12,7 +12,7 @@ from pathlib import Path
 from difflib import SequenceMatcher
 from urllib.parse import quote_plus, urlparse
 
-from . import appui, attach, audio, bookmarks, browser, context, desktop, fileops, files, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
+from . import appui, audio, bookmarks, browser, context, desktop, fileops, files, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -171,18 +171,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site_search":
         return _site_search(match, cfg, dry_run, env, msgs)
 
-    if cmd.builtin == "attach":
-        return _attach(str(match.slots["what"]), match.phrase, cfg, lang, dry_run, env, msgs)
-
-    if cmd.builtin == "clear_draft":
-        try:   # seulement ce qui est dans la zone de saisie : un message envoyé n'est pas touché
-            windows.focus(windows.expand_targets("discord", cfg), cfg, dry_run)
-            windows.keys("ctrl+a", cfg, dry_run)
-            windows.keys("Delete", cfg, dry_run)
-        except windows.WindowError as e:
-            print(f"  ! {e.detail}")
-            return _err_msg(e, msgs)
-        return cmd.say[lang]
+    if cmd.builtin == "attach":   # aucune extension n'a pris le fichier : nulle part où le déposer
+        fileops.STATUS["failed"] = True
+        return msgs["no_dropzone"]
 
     if cmd.builtin == "search_clear":
         return _clear_search(lang, cfg, dry_run, msgs)
@@ -1116,12 +1107,13 @@ def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kin
 
 # les commandes où « la sélection » désigne un TEXTE (jamais un fichier à déplacer ou à supprimer)
 TAKES_TEXT = ["web_search", "site_search", "content_search", "type_text"]
+TAKES_TEXT_IDS = ["web.search"]   # la même chose, par début d'identifiant
 
 
 def _with_selection(match: Match, env: context.Context | None) -> dict | None:
     """Les valeurs, « la sélection » remplacée par le texte sélectionné ; None s'il n'y en a pas."""
     cmd, slots = match.command, dict(match.slots)
-    if cmd.builtin not in TAKES_TEXT and not cmd.id.startswith(("web.search", "discord.write")):
+    if cmd.builtin not in TAKES_TEXT and not cmd.id.startswith(tuple(TAKES_TEXT_IDS)):
         return slots
     for name, value in slots.items():
         if not isinstance(value, str):
@@ -1199,68 +1191,6 @@ def _select_text(match: Match, cfg: dict, dry: bool, env: context.Context | None
         print(f"  ! {e.detail}")
         return _err_msg(e, msgs)
     return ""
-
-
-_TO_MAIL = re.compile(r"\s*\b(?:au|dans (?:le|mon)|to the) (?:e-?mail|mail|courriel|brouillon)$", re.I)
-_TO_CHAT = re.compile(r"\s*\b(?:(?:au|dans le|to the) message|(?:à|dans) la conversation|(?:sur|dans|on) discord)$", re.I)
-_AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an attachment$", re.I)
-
-
-def _attach(spoken: str, phrase: str, cfg: dict, lang: str, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """Joint un fichier à la conversation Discord (les mails : voir extensions) ; l'envoi reste à demander."""
-    kinds = situation.kinds(env) if env else ()
-    spoken = _AS_ATTACHMENT.sub("", spoken.strip())
-    # « joins {what} au mail » : le lieu fait partie de la phrase reconnue, plus de la valeur
-    to_mail = bool(_TO_MAIL.search(spoken) or _TO_MAIL.search(phrase))
-    to_chat = bool(_TO_CHAT.search(spoken) or _TO_CHAT.search(phrase))
-    spoken = _AS_ATTACHMENT.sub("", _TO_CHAT.sub("", _TO_MAIL.sub("", spoken)))
-    contact = ""
-    person = re.search(r"\s+(?:à|a|pour|to) ([\w' -]+)$", spoken)
-    if person:
-        known, rest = windows.split_contact(person[1], cfg.get("contacts") or {})
-        if known and not rest:
-            contact, spoken, to_chat = known, spoken[:person.start()], True
-    if not to_mail and not to_chat:
-        to_mail, to_chat = "mail" in kinds, "chat" in kinds
-    if not to_mail and not to_chat:
-        fileops.STATUS["failed"] = True
-        return msgs["no_dropzone"]
-
-    def deliver(path: Path) -> str:
-        said = msgs["attached"].format(name=path.name)
-        if to_mail:
-            if "mail" not in kinds and not _show_mail(cfg, dry, env):
-                fileops.STATUS["failed"] = True
-                return msgs["no_compose"]
-            if dry:
-                print(f"  [dry-run] pièce jointe au brouillon : {path}")
-                return said
-            if path.stat().st_size > attach.MAX_SIZE:
-                fileops.STATUS["failed"] = True
-                return msgs["too_big"]
-            done = attach.to_mail(path)
-            fileops.STATUS["failed"] = done != "ok"
-            return said if done == "ok" else msgs["no_compose" if done == "none" else "no_ext"]
-        try:
-            windows.focus(["discord", "vesktop", "legcord"], cfg, dry)
-            if contact:
-                for step in (("key", "ctrl+k"), ("type", contact), ("key", "Return")):
-                    time.sleep(0 if dry else 0.8)
-                    (windows.keys if step[0] == "key" else windows.type_text)(step[1], cfg, dry)
-            time.sleep(0 if dry else 0.8)
-            if dry:
-                print(f"  [dry-run] copie du fichier : {path}")
-            elif not attach.to_clipboard(path):
-                fileops.STATUS["failed"] = True
-                return msgs["missing"].format(prog="wl-copy")
-            windows.keys("ctrl+v", cfg, dry)
-        except windows.WindowError as e:
-            print(f"  ! {e.detail}")
-            fileops.STATUS["failed"] = True
-            return _err_msg(e, msgs)
-        return said
-
-    return fileops.with_file(spoken, cfg, lang, dry, lambda found: _show_results(found, lang, dry), deliver)
 
 
 def _site_search(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:

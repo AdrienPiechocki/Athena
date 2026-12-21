@@ -18,6 +18,13 @@ def _own_config(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 
 
+@pytest.fixture
+def book(monkeypatch):
+    """Un type de contacts, comme en ajouterait une extension."""
+    monkeypatch.setitem(config.BOOKS, "contacts", {"title": "Contacts", "left": "Nom dit", "right": "Pseudo", "help": ""})
+    monkeypatch.setitem(config.DEFAULTS, "contacts", {})
+
+
 def ids():
     return {c.id for c in commands.load_commands()}
 
@@ -41,12 +48,12 @@ def test_every_module_loads():
 
 
 def test_disable_module_and_command():
-    usercommands.toggle("module", "discord", False)
+    usercommands.toggle("module", "editing", False)
     usercommands.toggle("command", "volume.up", False)
-    assert not {i for i in ids() if i.startswith("discord.")} and "volume.up" not in ids()
+    assert not {i for i in ids() if i.startswith("writing.")} and "volume.up" not in ids()
     Engine(dict(DEFAULTS), commands.load_commands(), dry_run=True).best_match({"fr": "écris à marie salut"})
-    usercommands.toggle("module", "discord", True)
-    assert "discord.write" in ids()
+    usercommands.toggle("module", "editing", True)
+    assert any(i.startswith("writing.") for i in ids())
 
 
 def extension(tmp_path, monkeypatch, name, code, module=""):
@@ -170,17 +177,17 @@ def test_interface_requires_token_and_local_host():
         server.server_close()
 
 
-@pytest.mark.parametrize("book,rows", [
+@pytest.mark.parametrize("book_name,rows", [
     ("contacts", [["a", ""]]), ("contacts", [["a", "x"], ["A", "y"]]), ("contacts", [["a", "x\ny"]]),
     ("emails", [["a", "pas une adresse"]]), ("autre", []),
 ])
-def test_invalid_people_are_refused(book, rows):
+def test_invalid_people_are_refused(book_name, rows, book):
     with pytest.raises(usercommands.Invalid):
-        usercommands.save_people(book, rows)
+        usercommands.save_people(book_name, rows)
     assert load_config()["contacts"] == {}
 
 
-def test_contacts_replace_config_without_rewriting_it():
+def test_contacts_replace_config_without_rewriting_it(book):
     config = commands.settings_path().with_name("config.yaml")
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("# mes notes\ncontacts: {tibo: ancien}\n")

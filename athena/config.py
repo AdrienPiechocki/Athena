@@ -20,9 +20,8 @@ DEFAULTS: dict = {
     "models": {},                       # {"fr": "/chemin/modele", "en": "..."}
     "word_aliases": {},                  # mot mal entendu -> mot voulu, ex: {mais: mets} (voir `athena alias`)
     "app_aliases": {},                  # mot dit -> nom d'application, ex: {musique: spotify}
-    # nom dit -> app_id possibles de la fenêtre (comparaison floue : "discorde" ~ "discord")
+    # nom dit -> app_id possibles de la fenêtre (comparaison floue : "dauphine" ~ "dauphin")
     "window_aliases": {
-        "discord": ["discord", "vesktop", "legcord"],
         "navigateur": list(ALL_IDS), "browser": list(ALL_IDS),
         "terminal": ["konsole", "kitty", "alacritty", "foot"], "console": ["konsole"],
         "fichiers": ["dolphin", "nautilus", "thunar"], "files": ["dolphin", "nautilus", "thunar"],
@@ -43,7 +42,6 @@ DEFAULTS: dict = {
         "wikipedia": "https://fr.wikipedia.org/w/index.php?search={q}",
         "maps": "https://www.openstreetmap.org/search?query={q}",
     },
-    "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
     "desktop": "auto",                  # auto | sway | hyprland | kde | gnome | x11
     "tab_switch_timeout": 1.5,          # secondes d'attente que le titre du navigateur suive après un changement d'onglet
     "keyboard_layout": "",              # fr, us, de… (vide = détection automatique de la session)
@@ -88,8 +86,6 @@ def write_aliases(aliases: dict[str, str], path: Path | None = None) -> Path:
 
 # les tables « nom dit → valeur » de l'interface, onglet Contacts sauf `tab` (une extension peut en ajouter)
 BOOKS: dict[str, dict] = {
-    "contacts": {"title": "Contacts Discord", "left": "Nom dit", "right": "Pseudo tapé dans Discord",
-                 "help": "Le nom tel qu'Athena l'entend (ligne « entendu : » du journal), puis le pseudo exact."},
     "app_aliases": {"tab": "vocab", "title": "Surnoms d'applications", "left": "Nom dit", "right": "Application",
                     "help": "Quand « ouvre … » ne trouve pas l'application : ce qu'Athena entend, puis son nom."},
 }

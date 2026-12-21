@@ -56,8 +56,6 @@ def test_kinds():
     ("konsole", "ferme", "context.close_active"),
     ("youtube", "ferme firefox", "window.close"),
     ("konsole", "ouvre le premier", "files.open_nth"),
-    ("discord", "écris salut tout le monde", "window.type"),
-    ("discord", "écris à kaybee salut", "discord.write"),
     ("dolphin", "retour", "files.go_back"),
     ("konsole", "mets en plein écran", "window.fullscreen_here"),
     ("youtube", "mets firefox en plein écran", "window.fullscreen"),
@@ -277,15 +275,6 @@ def test_minimize_phrases(text, cmd):
     assert ids("konsole", text) == [cmd]
 
 
-@pytest.mark.parametrize("hidden,acted", [(False, [("hide", 1)]), (True, [])])
-def test_minimize_never_shows_a_hidden_window(desk, hidden, acted):
-    here = env("discord")
-    here.windows[0].update(app_id="dev.vencord.Vesktop", hidden=hidden)
-    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
-    execute(e.best_match({"fr": "minimise discorde"}), e.cfg, True, here)
-    assert desk == acted
-
-
 def twitch(page):
     here = env("youtube")
     here.active["title"] = "Suivis - Twitch — Mozilla Firefox"
@@ -343,8 +332,7 @@ def test_clear_search_clicks_the_button_of_the_page(monkeypatch):
 
 
 @pytest.mark.parametrize("said,expected", [
-    ("joyeux anniversaire à thibaut sur discord", ("kh", "joyeux anniversaire")),   # phrase réellement entendue
-    ("thibaut bonne soirée sur discord", ("kh", "bonne soirée")),
+    # phrase réellement entendue
     ("martin dis bonjour à thibaut", ("red", "dis bonjour à thibaut")),
     ("bonne année à tous à martin", ("red", "bonne année à tous")),
     ("joyeux anniversaire à zorglub", ("", "joyeux anniversaire à zorglub")),
@@ -354,40 +342,12 @@ def test_contact_named_after_the_message(said, expected):
     assert split_contact(said, {"thibaut": "kh", "martin": "red"}) == expected
 
 
-@pytest.mark.parametrize("said", [
-    "envoie un message de test à thibaut sur discord",   # phrase réellement entendue
-    "écris un message de test à thibaut", "ouvre la conversation avec thibaut sur discord",
-    "affiche ma conversation discord avec thibaut",
-])
-def test_a_contact_followed_by_the_place(said, monkeypatch, capsys):
-    from athena import windows
-    typed = []
-    monkeypatch.setattr(windows, "type_text", lambda text, *a: typed.append(text))
-    monkeypatch.setattr(windows, "keys", lambda *a: None)
-    monkeypatch.setattr(windows, "focus", lambda *a: None)
-    e = Engine(dict(DEFAULTS, contacts={"thibaut": "kh"}), CMDS, dry_run=True)
-    execute(e.best_match({"fr": said}), e.cfg, True, env("discord"))
-    assert typed[0] == "kh"
-
-
 @pytest.mark.parametrize("text,cmd", [
-    ("supprime le message", "discord.clear"), ("efface le brouillon", "discord.clear"),
-    ("supprime le fichier message", "fs.trash"), ("envoie le message", "discord.send"),
+    ("supprime le fichier message", "fs.trash"), 
 ])
 def test_delete_the_message_is_not_a_file(text, cmd):
     for scene in ("discord", "konsole"):
         assert ids(scene, text) == [cmd]
-
-
-@pytest.mark.parametrize("text,cmd", [
-    ("écrit coucou ceci est un test", "window.type"),   # phrase réellement entendue
-    ("écris bonjour à tous", "window.type"), ("écris thibaut salut", "discord.write"),
-    ("écris à zorglub salut", "discord.write"), ("écrit à thibaut salut", "discord.write"),
-])
-def test_write_without_a_recipient_is_typing(text, cmd):
-    e = Engine(dict(DEFAULTS, contacts={"thibaut": "kh"}), CMDS, dry_run=True)
-    for scene in ("youtube", "mail", "konsole"):
-        assert e.best_match({"fr": text}, situation.kinds(env(scene))).command.id == cmd
 
 
 def doing(scene, *activity):

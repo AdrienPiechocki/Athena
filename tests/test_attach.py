@@ -25,17 +25,3 @@ def say(text, scene, monkeypatch, capsys):
     monkeypatch.setattr(context, "gather", lambda *a: env(scene))
     Engine(dict(DEFAULTS, **CFG), CMDS, dry_run=True).run_command({"fr": text})
     return capsys.readouterr().out
-
-
-@pytest.mark.parametrize("text,scene", [
-    ("envoie le fichier rapport à thibaut", "youtube"), ("joins le fichier rapport", "discord"),
-])
-def test_into_the_conversation(home, text, scene, monkeypatch, capsys):
-    monkeypatch.setattr(fakedesk, "fake_available", lambda: True)   # un bureau qui trouve la fenêtre de Discord
-    monkeypatch.setattr(fakedesk, "fake_windows", lambda: [{"wid": 1, "app_id": "discord", "title": "Discord"}])
-    out = say(text, scene, monkeypatch, capsys)
-    assert "copie du fichier" in out and "ctrl+v" in out and "'Return'" not in out.split("copie du fichier")[1]
-
-
-def test_nowhere_to_put_it(home, monkeypatch, capsys):
-    assert "Ouvrez d'abord" in say("joins le fichier rapport", "konsole", monkeypatch, capsys)

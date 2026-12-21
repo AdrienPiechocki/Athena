@@ -1,5 +1,5 @@
 title: {fr: "Fichiers", en: "Files"}
-description: {fr: "Chercher, ouvrir, copier et joindre des fichiers.", en: "Find, open, copy and attach files."}
+description: {fr: "Chercher, ouvrir et copier des fichiers.", en: "Find, open and copy files."}
 commands:
 
 - id: files.search
@@ -149,12 +149,3 @@ commands:
   steps: [{keys: "alt+Left"}]
   when:
     files: {fr: ["retour", "reviens en arrière"], en: ["go back", "back"]}
-
-# --- Pièces jointes (jamais envoyées d'office) ---
-- id: attach.file
-  builtin: attach
-  slots: {what: {type: rest, joined: true}}
-  phrases:
-    fr: ["joins {what}", "joins {what} au mail", "ajoute {what} au mail", "ajoute {what} en pièce jointe",
-         "mets {what} en pièce jointe", "attache {what} au mail", "joins {what} au message"]
-    en: ["attach {what}", "attach {what} to the email"]

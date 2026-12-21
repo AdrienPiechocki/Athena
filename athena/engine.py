@@ -25,11 +25,11 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
-DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write",
-            "select_text"}
+DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "select_text"}
+REFINE: list = []     # f(moteur, commande comprise, texte) -> commande
 ACCEPT: list = []     # accroches des extensions : f(id de commande, texte) -> False pour écarter
 REWRITES: list = []   # f(texte, cfg) -> demande reformulée
-SELECTION_BOOKS = [("contacts", "écris à {} la sélection")]   # à qui « envoie la sélection à X »
+SELECTION_BOOKS: list = []   # (table de contacts, phrase) : à qui « envoie la sélection à X »
 # noms de boutons courants : entendus tels quels, on ne les échange pas contre un nom de la page
 UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "precedente", "fermer", "retour", "valider",
             "annuler", "supprimer", "enregistrer", "telecharger", "partager", "accueil", "menu", "parametres", "connexion",
@@ -37,13 +37,13 @@ UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "preceden
 WRITE = re.compile(r"^(?:écri[stv]\w*|write)\b", re.I)
 COPIED = re.compile(r"\bcopie\b", re.I)
 FORWARD = re.compile(r"(?P<send>)\benvoie(?:-| )?(?P<what>le message|un message|la s[ée]lection|le texte|ça|cela|le|la)? (?:à|a) "
-                     r"(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
+                     r"(?P<name>[\w' -]+?)$", re.I)
 _FILE = r"(?:fichier|document|photo|image|vid[ée]o|pdf)\b.*?"
 SEND_FILE = re.compile(r"^envoie (?:le |la |l['’ ] ?|mon |ma )(?P<thing>" + _FILE + r")(?P<by_mail> par (?:mail|courriel))? "
-                       r"(?:à|a) (?P<name>[\w' -]+?)(?: sur discord)?(?P<by_mail2> par (?:mail|courriel))?$", re.I)
+                       r"(?:à|a) (?P<name>[\w' -]+?)(?P<by_mail2> par (?:mail|courriel))?$", re.I)
 # « envoie-la à » entendu « envolée », « en voilà à » : après une copie de la sélection, ce ne peut être qu'un envoi
 GARBLED_SEND = re.compile(r"^copie (?:la s[ée]lection|ça|cela|le texte) (?:et|puis) "
-                          r"(?P<send>en\w*(?: voil[àa])?(?: (?:à|a))? )(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
+                          r"(?P<send>en\w*(?: voil[àa])?(?: (?:à|a))? )(?P<name>[\w' -]+?)$", re.I)
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
 ADDRESSED = re.compile(r"\b(?:écri[st]|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
@@ -144,17 +144,9 @@ class Engine:
                 continue
             if not general or (m.score, m.matched) >= (general.score, general.matched):
                 return replace(m, kinds=kinds)
-        return self._dictation(general, text)
-
-    def _dictation(self, match: Match | None, text: str) -> Match | None:
-        """« écris coucou » : ni « à », ni contact connu — ce n'est pas un message pour « coucou », mais une saisie."""
-        if not match or match.command.id != "discord.write" or not WRITE.search(text) or ADDRESSED.search(text) \
-                or "window.type" not in self.registry:
-            return match
-        value = str(match.slots.get("text", ""))
-        if windows.split_contact(value, self.cfg.get("contacts") or {})[0]:
-            return match
-        return replace(match, command=self.registry["window.type"], slots={"text": value})
+        for refine in REFINE:
+            general = refine(self, general, text)
+        return general
 
     def best_match(self, texts: dict[str, str], kinds: tuple[str, ...] = ()) -> Match | None:
         found = [m for lang, text in texts.items() if (m := self.interpret(lang, text, kinds))]
@@ -529,7 +521,7 @@ class Engine:
         found = FORWARD.search(text) or GARBLED_SEND.search(text)
         if not found:
             return text
-        head, what, name = text[:found.start("send")], found.groupdict().get("what"), found["name"].strip()
+        head, what, name = text[:found.start("send")], found.groupdict().get("what"), windows.without_place(found["name"].strip())
         if found.re is FORWARD and what in (None, "le message", "un message") and not COPIED.search(head):
             return text   # « envoie le message » sans rien avoir copié : un autre sens
         for book, order in SELECTION_BOOKS:
@@ -540,15 +532,11 @@ class Engine:
         return text
 
     def _attachments(self, text: str) -> str:
-        """« envoie le fichier X à Thibaut » : joindre à sa conversation."""
+        """« envoie le fichier X à Thibaut » : une extension dit comment le joindre."""
         for rewrite in REWRITES:
             if (new := rewrite(text, self.cfg)) != text:
                 return new
-        found = SEND_FILE.match(text)
-        if not found or found["by_mail"] or found["by_mail2"]:   # « par mail » : jamais sur Discord à la place
-            return text
-        known, rest = windows.split_contact(found["name"].strip(), self.cfg.get("contacts") or {})
-        return f"joins le {found['thing']} à {found['name'].strip()}" if known and not rest else text
+        return text
 
     def _complete(self, text: str, match: Match) -> Match:
         if match.command.id != "window.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:
