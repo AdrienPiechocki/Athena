@@ -2,9 +2,15 @@
 
 usage : appui_helper.py list  TITRE APP            -> [{"i": 0, "label": "Succès"}, …]
         appui_helper.py click TITRE APP INDICE NOM -> "ok" ou "gone"
+        appui_helper.py press TITRE APP INDICE NOM TOUCHE… -> "ok" ou "gone"  (ligne de liste : au clavier)
+
+Une ligne de liste (une collection) n'a pas d'action, et GTK refuse de lui donner le focus : on y va avec Tab puis les
+flèches, et Entrée n'est envoyée que sur la bonne ligne.
 """
 import json
+import subprocess
 import sys
+import time
 
 import gi
 
@@ -38,17 +44,17 @@ def window(title, app):
 
 
 def clickable(root):
-    """[(nœud, libellé, numéro de l'action)] pour ce qui est à l'écran."""
+    """[(nœud, libellé, numéro de l'action ou None pour une ligne de liste)] pour ce qui est à l'écran."""
     found = []
     for node in walk(root):
         if any(node == seen for seen, _, _ in found):   # GTK cite parfois cinq fois le même bouton
             continue
-        action = node.get_action_iface()
-        if not action or not node.get_state_set().contains(Atspi.StateType.SHOWING):
+        if not node.get_state_set().contains(Atspi.StateType.SHOWING):
             continue
-        names = [action.get_action_name(k) for k in range(action.get_n_actions())]
+        action = node.get_action_iface()
+        names = [action.get_action_name(k) for k in range(action.get_n_actions())] if action else []
         k = next((names.index(n) for n in CLICKS if n in names), None)
-        if k is None:
+        if k is None and node.get_role_name() != "list item":
             continue
         label = node.get_name() or node.get_description() or next((c.get_name() for c in walk(node) if c.get_name()), "")
         if label:
@@ -56,18 +62,49 @@ def clickable(root):
     return found
 
 
+def focused(root):
+    for node in walk(root):
+        node.clear_cache_single()   # sans boucle d'événements, les états restent ceux de la première lecture
+        if node.get_role_name() != "frame" and node.get_state_set().contains(Atspi.StateType.FOCUSED):
+            return node
+    return None
+
+
+def press(root, row, keys, steps=60):
+    """Amène le focus du clavier sur `row`, puis Entrée. False si on n'y arrive pas (Entrée n'est pas envoyée)."""
+    rows = row.get_parent()
+    for _ in range(steps):
+        node = focused(root)
+        while node and node.get_parent() != rows:   # le focus peut être sur un bouton à l'intérieur d'une ligne
+            node = node.get_parent()
+        if node == row:
+            subprocess.run([*keys, "Return"], timeout=5)
+            return True
+        key = "Tab" if not node else "Down" if node.get_index_in_parent() < row.get_index_in_parent() else "Up"
+        if subprocess.run([*keys, key], timeout=5).returncode:
+            return False
+        time.sleep(0.08)
+    return False
+
+
 def main(argv):
     command, title, app = argv[:3]
     root = window(title, app)
     found = clickable(root) if root else []
     if command == "list":
-        print(json.dumps([{"i": i, "label": label} for i, (_, label, _) in enumerate(found)]))
+        print(json.dumps([{"i": i, "label": label, "row": k is None} for i, (_, label, k) in enumerate(found)]))
         return
     i, wanted = int(argv[3]), argv[4]
     if i >= len(found) or found[i][1] != wanted:
         print("gone")
         return
     node, _, k = found[i]
+    if command == "press":
+        print("ok" if press(root, node, argv[5:]) else "gone")
+        return
+    if k is None:
+        print("gone")
+        return
     print("ok" if node.get_action_iface().do_action(k) else "gone")
 
 

@@ -17,7 +17,7 @@ BUTTONS = [{"i": 0, "label": "Bibliothèque"}, {"i": 1, "label": "Succès"}, {"i
 def run(text, app, buttons, monkeypatch):
     calls = []
 
-    def helper(command, title, name, *rest):
+    def helper(command, title, name, *rest, **kw):
         calls.append((command, *rest))
         return json.dumps(buttons) if command == "list" else "ok"
 
@@ -75,3 +75,21 @@ def test_second_listen_uses_the_app_buttons(monkeypatch):      # entendu en vrai
 
     heard = engine.refine({"fr": "athéna clique sur le bouton open source"}, Ear())
     assert heard == {"fr": "athena clique sur le bouton Ouvrir Steam"} or "steam" in heard["fr"].lower()
+
+
+@pytest.mark.parametrize("text,label", [("appuie sur le bouton démo", "Démos"),       # phrases réellement entendues
+                                        ("appuie sur le bouton pokémon", "Pokemon")])
+def test_collection_row_goes_through_the_keyboard(monkeypatch, text, label):
+    monkeypatch.setattr(appui, "_keys", lambda: ["key"])
+    rows = [{"i": 0, "label": "Démos", "row": True}, {"i": 1, "label": "Pokemon", "row": True}]
+    calls = []
+
+    def helper(command, title, name, *rest, **kw):
+        calls.append((command, *rest))
+        return json.dumps(rows) if command == "list" else "ok"
+
+    monkeypatch.setattr(appui, "_helper", helper)
+    window = {"wid": "1", "app_id": "io.github.x.Ludodex", "title": "Ludodex"}
+    env = Context(windows=[window], active=window, commands=REGISTRY)
+    executor.execute(Retriever(list(REGISTRY.values()), "fr").search(text)[0], DEFAULTS, False, env)
+    assert calls[-1] == ("press", str(int(label == "Pokemon")), label, "key")

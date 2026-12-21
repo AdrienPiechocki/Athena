@@ -53,4 +53,4 @@ def _no_accessibility(monkeypatch):
     """Ni registre d'accessibilité ni lecture des vraies applications pendant les tests."""
     from athena import appui
     monkeypatch.setattr(appui, "start_registry", lambda: False)
-    monkeypatch.setattr(appui, "_helper", lambda *a: "")
+    monkeypatch.setattr(appui, "_helper", lambda *a, **k: "")

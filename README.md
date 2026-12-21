@@ -261,7 +261,8 @@ rejoue avec la correction, sans redire le reste. Les formules « je voulais dire
 ## Dans les applications
 
 Devant une application de bureau, « clique sur Succès » ou « va dans l'onglet Succès » agit sur ses boutons, par
-l'accessibilité du système (AT-SPI ; `python-gobject` et `at-spi2-core`). Les applications GTK s'y prêtent. Athena
+l'accessibilité du système (AT-SPI ; `python-gobject` et `at-spi2-core`). Les applications GTK s'y prêtent. Une ligne de liste (une collection de Ludodex) est activée au clavier : Athena
+y amène le focus, puis Entrée. Athena
 démarre le registre d'accessibilité avec `athena run` : une application ouverte avant doit être fermée puis rouverte.
 
 ## Fenêtres ouvertes

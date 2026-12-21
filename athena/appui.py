@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import fileops, web
+from . import fileops, web, windows
 from .text import STOP, tokenize
 
 HELPER = Path(__file__).with_name("appui_helper.py")
@@ -50,10 +50,17 @@ def start_registry() -> bool:
         return False
 
 
-def _helper(*args: str) -> str:
+def _keys() -> list[str]:
+    """La commande qui envoie une touche nommée à la fenêtre qui a le clavier."""
+    if windows.cyberrealm_available():
+        return ["cyberrealm-exec", "key"]
+    return ["wtype", "-k"] if os.environ.get("WAYLAND_DISPLAY") else ["xdotool", "key"]
+
+
+def _helper(*args: str, timeout: float = 10) -> str:
     python = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else shutil.which("python3")
     try:
-        return subprocess.run([python, "-I", str(HELPER), *args], capture_output=True, text=True, timeout=10).stdout.strip()
+        return subprocess.run([python, "-I", str(HELPER), *args], capture_output=True, text=True, timeout=timeout).stdout.strip()
     except (OSError, subprocess.SubprocessError, TypeError):
         return ""
 
@@ -94,7 +101,11 @@ def click(window: dict, app: str, spoken: str, lang: str, cfg: dict, dry: bool, 
         return MSG[lang]["none" if found else "closed"].format(what=spoken, app=name)
 
     def press() -> str:
-        ok = _helper("click", str(window.get("title", "")), app, str(hit["i"]), hit["label"]) == "ok"
+        target = (str(window.get("title", "")), app, str(hit["i"]), hit["label"])
+        if hit.get("row"):   # ligne de liste (collection) : au clavier
+            ok = _helper("press", *target, *_keys(), timeout=30) == "ok"
+        else:
+            ok = _helper("click", *target) == "ok"
         fileops.STATUS["failed"] = not ok
         return MSG[lang]["done"] if ok else MSG[lang]["none"].format(what=spoken, app=name)
 
