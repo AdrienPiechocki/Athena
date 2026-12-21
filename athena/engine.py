@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import replace
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import appui, bookmarks, browser, context, correction, fileops, memory, vocabulary, web
+from . import appui, bookmarks, browser, context, correction, fileops, memory, situation, vocabulary, web
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
-from .text import STOP, is_number_token, strip_accents, tokenize
+from .text import STOP, is_number_token, similar, strip_accents, tokenize
 
 TXT = {
     "fr": {"listening": "Oui ?", "unknown": "Je n'ai pas compris", "sure": "Êtes-vous sûr ?", "cancel": "Annulé"},
@@ -19,6 +20,11 @@ TXT = {
 CONJ = {"et", "and", "puis", "ensuite", "then"}  # séparent deux commandes dans une même phrase
 # « va sur proton ouvre le mail… » : le « et » est court, il se perd. Un verbe suivi d'un article ouvre une 2e demande.
 HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", "close", "click", "go", "show", "launch"}
+SEARCH = {"cherche", "recherche", "search"}
+GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
+SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
+SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
+ADDRESSED = re.compile(r"\b(?:écris|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
@@ -52,6 +58,13 @@ class Engine:
         self.previous_at = 0.0
         self.queued: list[Match] = []          # suite d'une phrase composée, en attente d'une réponse
         self.pending: tuple[Match, float, context.Context] | None = None
+        self.searched_at = float("-inf")       # « ouvre le premier » après une recherche : ses résultats
+        self.situated: dict[tuple[str, str], Retriever] = {}   # (langue, nature de fenêtre) -> phrases propres
+        for lang in cfg["languages"]:
+            for kind in dict.fromkeys(k for c in commands for k in c.when):
+                own = [replace(c, phrases=c.when[kind]) for c in commands if kind in c.when]
+                if r := Retriever(own, lang):
+                    self.situated[lang, kind] = r
 
     # -- sortie ---------------------------------------------------------
     def say(self, text: str, lang: str) -> None:
@@ -76,15 +89,35 @@ class Engine:
         return False, text
 
     # -- recherche ------------------------------------------------------
-    def best_match(self, texts: dict[str, str]) -> Match | None:
-        best: Match | None = None
-        for lang, text in texts.items():
-            r = self.retrievers.get(lang)
-            if r and text:
-                found = r.search(text)
-                if found and (best is None or (found[0].score, found[0].matched, found[0].typed) > (best.score, best.matched, best.typed)):
-                    best = found[0]
-        return best if best and best.score >= self.cfg["threshold"] else None
+    def interpret(self, lang: str, text: str, kinds: tuple[str, ...] = ()) -> Match | None:
+        """La fenêtre devant vous d'abord, le catalogue général ensuite.
+
+        Une phrase propre à la situation l'emporte à égalité ; une demande générale qui explique PLUS de mots
+        (« cherche … sur wikipédia » devant YouTube) reste prioritaire.
+        """
+        r = self.retrievers.get(lang)
+        if not r or not text:
+            return None
+        ok = self.cfg["threshold"]
+        found = r.search(text)
+        general = replace(found[0], kinds=kinds) if found and found[0].score >= ok else None
+        for kind in kinds:
+            if kind == "mail" and time.monotonic() - self.searched_at < self.cfg["followup_seconds"]:
+                continue
+            own = self.situated.get((lang, kind))
+            found = own.search(text) if own else []
+            if not found or found[0].score < ok:
+                continue
+            m = found[0]
+            if m.command.id == "window.type" and ADDRESSED.search(text):
+                continue
+            if not general or (m.score, m.matched) >= (general.score, general.matched):
+                return replace(m, kinds=kinds)
+        return general
+
+    def best_match(self, texts: dict[str, str], kinds: tuple[str, ...] = ()) -> Match | None:
+        found = [m for lang, text in texts.items() if (m := self.interpret(lang, text, kinds))]
+        return max(found, key=lambda m: (m.score, m.matched, m.typed), default=None)
 
     # -- phrases composées : « ferme l'onglet actif et l'explorateur de fichiers » --
     @staticmethod
@@ -115,7 +148,9 @@ class Engine:
         """Coupe là où un nouvel ordre commence sans « et »."""
         raw, norm = tokenize(clause)
         cuts = [0] + [i for i in range(2, len(norm) - 1)
-                      if norm[i] in HEADS and norm[i + 1] in AFTER_HEAD and norm[i - 1] not in NOT_BEFORE]
+                      if norm[i - 1] not in NOT_BEFORE
+                      and (norm[i] in HEADS and norm[i + 1] in AFTER_HEAD
+                           or norm[i] in SEARCH and norm[0] in GOING)]   # « va sur youtube cherche … »
         parts = [" ".join(raw[a:b]) for a, b in zip(cuts, cuts[1:] + [len(raw)])]
         # « ouvre proton le mail de x » : le verbe du mail a été sous-entendu ou avalé
         for i in range(2, len(norm) - 1):
@@ -131,7 +166,15 @@ class Engine:
         raw = tokenize(SLOT_RE.sub(" ", phrase))[0]
         return raw[0] if raw else ""
 
-    def _clause_match(self, retriever: Retriever, clause: str, head: str) -> Match | None:
+    def _announced(self, lang: str, text: str, kinds: tuple[str, ...]) -> bool:
+        """« … PUIS descends » : ce qui suit est à lui seul une demande, pas la fin d'une recherche."""
+        later = [p.strip() for p in SEQUENCE.split(text)[1:]]
+        return bool(later) and all(
+            (m := self.interpret(lang, self.split_clauses(p)[0] if self.split_clauses(p) else "", kinds))
+            and m.score >= 0.9 for p in later)
+
+    def _clause_match(self, retriever: Retriever, clause: str, head: str,
+                      kinds: tuple[str, ...] = ()) -> Match | None:
         """Meilleure lecture d'une partie de phrase, seule ou avec le verbe de la partie précédente."""
         cands = []
         first = tokenize(clause)[1][:1]
@@ -139,12 +182,11 @@ class Engine:
         if first and first[0] in verbs:   # « et allume la musique » a son verbe : « va allume… » n'a aucun sens
             head = ""
         for text in ([clause, f"{head} {clause}"] if head else [clause]):
-            found = retriever.search(text)
-            if found and found[0].score >= self.cfg["threshold"]:
-                cands.append(found[0])
+            if found := self.interpret(retriever.lang, text, kinds):
+                cands.append(found)
         return max(cands, key=lambda m: (m.score, m.matched)) if cands else None
 
-    def plan_compound(self, texts: dict[str, str]) -> list[Match] | None:
+    def plan_compound(self, texts: dict[str, str], kinds: tuple[str, ...] = ()) -> list[Match] | None:
         """Liste de commandes si la phrase en contient plusieurs, sinon None (comportement habituel).
 
         On ne découpe pas quand « et » peut faire partie d'une valeur (recherche, pseudo : `joined`),
@@ -157,26 +199,33 @@ class Engine:
             if not clauses:
                 continue
             whole = r.search(text)
+            announced, opening = self._announced(lang, text, kinds), tokenize(text)[1][:1]
+            announced = announced or any(tokenize(c)[1][:1] in (["tape"], ["saisis"]) for c in clauses[1:])
+            # « OUVRE youtube puis cherche … » : la recherche n'est qu'une partie de la phrase
+            other_start = bool(whole and opening) and opening[0] in HEADS \
+                and similar(opening[0], self.head_verb(whole[0].phrase)) < 0.9
             # dans une recherche ou un message dicté, un verbe fait partie du texte
             free_text = bool(whole) and whole[0].score >= self.cfg["threshold"] and any(
-                sp.get("joined") and sp.get("type") == "text" for sp in whole[0].command.slots.values())
+                sp.get("joined") and sp.get("type") == "text" for sp in whole[0].command.slots.values()) \
+                and not announced and not other_start
             if not free_text:
                 clauses = [part for c in clauses for part in self.split_verbs(c)]
             if len(clauses) < 2:
                 continue
-            if whole and whole[0].score >= self.cfg["threshold"] and any(
+            if not announced and not other_start and whole and whole[0].score >= self.cfg["threshold"] and any(
                     sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
                     for name, sp in whole[0].command.slots.items()) \
                     and memory.REF not in tokenize(clauses[-1])[1] \
                     and not self._opens_two_things(whole[0], clauses):
                 continue   # le « et » est DANS la valeur (« Tom et Jerry »)
-            plan, head = [], ""
+            plan, head, seen = [], "", kinds
             for c in clauses:
-                m = self._clause_match(r, c, head)
+                m = self._clause_match(r, c, head, seen)
                 if not m:
                     plan = []
                     break
                 plan.append(m)
+                seen = situation.after(m) or seen   # la suite se comprend là où celle-ci nous mène
                 head = self.head_verb(m.phrase) or head
             if len(plan) >= 2 and not any(m.command.confirm for m in plan):
                 score = min(m.score for m in plan)
@@ -229,7 +278,8 @@ class Engine:
         rest = {l: (r if woke else t) for l, t in texts.items() for woke, r in [self.split_wake(t)] if woke or armed}
         if not any(rest.values()):   # pas pour Athena
             return texts
-        free = self.best_match(rest)
+        kinds = situation.kinds(context.gather(self.cfg, self.registry))
+        free = self.best_match(rest, kinds)
         if free and not free.slots:  # commande sans valeur (« monte le volume ») : déjà comprise
             return texts
         names = self.known_names()
@@ -250,7 +300,7 @@ class Engine:
             heard, confidence = ear.decode(lang, phrases)
             fixed = vocabulary.restore(heard, said)
             if fixed and "[unk]" not in heard and confidence >= vocabulary.MIN_CONFIDENCE \
-                    and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}) \
+                    and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}, kinds) \
                     and not self._lost_words(lang, texts[lang], fixed) and self._plausible(texts[lang], heard, said):
                 print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f}, première écoute : « {texts[lang]} »)")
                 return {lang: fixed}
@@ -350,16 +400,18 @@ class Engine:
                 break
         self.queued = []
         fileops.STATUS["failed"] = False
-        plan = self.plan_compound(texts)
+        env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
+        kinds = situation.kinds(env)
+        plan = self.plan_compound(texts, kinds)
         if plan:
-            return self._run_plan(plan)
-        match = self.best_match(texts)
+            return self._run_plan(plan, env)
+        match = self.best_match(texts, kinds)
         if not match:
             lang = next(iter(texts), "fr")
             self.say(TXT.get(lang, TXT["fr"])["unknown"], lang)
             return "unknown"
         match = self._complete(texts.get(match.lang, ""), match)
-        env = context.gather(self.cfg, self.registry)  # contexte relevé à chaque demande
+        env.kinds = match.kinds
         print(f"  {env.summary()}")
         print(f"  -> {match.command.id} {match.slots} (score {match.score}, « {match.phrase} »)")
         self._note(texts.get(match.lang, ""), match)
@@ -381,6 +433,8 @@ class Engine:
         value = next((v for v in match.slots.values() if isinstance(v, str)), "")
         self.previous = correction.Request(text, self.head_verb(match.phrase), value)
         self.previous_at = time.monotonic()
+        if match.command.id in SEARCHES:
+            self.searched_at = self.previous_at
 
     @staticmethod
     def _opened_browser(m: Match) -> str | None:
@@ -389,12 +443,13 @@ class Engine:
             return ""
         return browser.named(str(m.slots.get("app", ""))) if m.command.builtin == "app_open" else None
 
-    def _run_plan(self, plan: list[Match]) -> str:
+    def _run_plan(self, plan: list[Match], fresh: context.Context | None = None) -> str:
         """Exécute les commandes dans l'ordre, en relevant le contexte avant chacune (la précédente l'a pu changer)."""
         print(f"  {len(plan)} commandes : " + " puis ".join(m.command.id for m in plan))
         said, just_opened = [], ""
         for i, m in enumerate(plan):
-            env = context.gather(self.cfg, self.registry)
+            env = fresh if fresh and i == 0 else context.gather(self.cfg, self.registry)
+            env.kinds = m.kinds
             env.just_opened = just_opened          # « ouvre brave et youtube » : youtube dans Brave
             env.page_next = i + 1 < len(plan) and str(plan[i + 1].command.builtin).startswith("page_")
             print(f"  {env.summary()}")
@@ -408,6 +463,8 @@ class Engine:
                 break
             opened = self._opened_browser(m)
             just_opened = opened or just_opened
+            if i + 1 < len(plan) and not self.dry_run and (situation.after(m) or m.command.builtin == "page_click"):
+                time.sleep(float(self.cfg.get("step_settle", 1.5)))   # la page ou la fenêtre suivante se charge
             if opened is not None and i + 1 < len(plan) and not self.dry_run:
                 context.wait_browser(self.cfg, opened)   # sa fenêtre doit exister avant la suite
         self.followup_until = time.monotonic() + self.cfg["followup_seconds"]

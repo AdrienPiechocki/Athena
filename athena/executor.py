@@ -10,7 +10,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from urllib.parse import quote_plus, urlparse
 
-from . import appui, audio, bookmarks, browser, context, fileops, files, memory, tray, vocabulary, web, windows
+from . import appui, audio, bookmarks, browser, context, fileops, files, memory, situation, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -119,6 +119,25 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
+    if cmd.builtin == "fullscreen_here":
+        return _fullscreen_here(cfg, dry_run, env, lang, msgs)
+
+    if cmd.builtin == "type_text":
+        if not env or not env.active:
+            return msgs["no_active"]
+        if env.kinds and env.kinds[0] not in situation.kinds(env):   # « ouvre le terminal puis tape … » : pas encore là
+            return msgs["no_focus"]
+        try:   # jamais suivi d'Entrée : on relit avant de valider
+            windows.window_action_wid("focus", env.active["wid"], dry_run, cfg)
+            windows.type_text(str(match.slots["text"]), cfg, dry_run)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            return _err_msg(e, msgs)
+        return ""
+
+    if cmd.builtin == "close_others":
+        return _close_others(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
+
     if cmd.builtin == "right_click":
         return _right_click(str(match.slots.get("what", "")), lang, cfg, dry_run, env)
 
@@ -185,7 +204,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return said
 
     if str(cmd.builtin).startswith(("fs_", "sys_")):
-        return fileops.run(cmd.builtin, str(match.slots.get("what", "")), cfg, lang, dry_run,
+        return fileops.run(cmd.builtin, _here(cmd.builtin, str(match.slots.get("what", "")), env), cfg, lang, dry_run,
                            show=lambda found: _show_results(found, lang, dry_run),
                            notify=lambda title, lines: _notify(title, lines, dry_run))
 
@@ -707,6 +726,78 @@ def _url_argv(url: str, wanted: str | None) -> list[str]:
     """Ouvre `url` dans le navigateur nommé, sinon dans le navigateur par défaut."""
     exe = next((x for x in browser.get(wanted).bins if shutil.which(x)), None) if wanted else None
     return [exe or "xdg-open", url]
+
+
+def _shown_folder(env: context.Context | None) -> str:
+    """Le dossier affiché par le gestionnaire de fichiers, s'il est l'un des dossiers principaux (le titre ne
+    donne que son nom : un autre dossier serait deviné)."""
+    if not env or not env.active or "files" not in situation.kinds(env):
+        return ""
+    name = re.split(r"\s[-—–]\s", str(env.active.get("title", "")))[0].strip()
+    return next((p.name for p in fileops.xdg_dirs().values() if p.name.lower() == name.lower()), "")
+
+
+def _here(builtin: str, what: str, env: context.Context | None) -> str:
+    """Devant un dossier, « crée un dossier X », « copie … ici » et « liste les fichiers » le visent."""
+    folder = _shown_folder(env)
+    if not folder:
+        return what
+    if builtin == "fs_list" and not what:
+        return folder
+    if builtin in ("fs_copy", "fs_move"):
+        return re.sub(r"\s+(?:ici|here)$", f" dans {folder}", what)
+    if builtin in ("fs_mkdir", "fs_touch") and not re.search(r"\s(?:dans|in)\s", what):
+        return f"{what} {'dans'} {folder}"
+    return what
+
+
+def _fullscreen_here(cfg: dict, dry: bool, env: context.Context | None, lang: str, msgs: dict) -> str:
+    """La vidéo si on en regarde une (touche F), sinon la fenêtre active."""
+    if not env or not env.active:
+        return msgs["no_active"]
+    kinds = env.kinds or situation.kinds(env)
+    video = "video" in kinds or env.active_app in _PLAYERS
+    # après « va sur youtube », la fenêtre à viser est celle du navigateur, pas l'ancienne
+    target = env.active
+    if "browser" in kinds and browser.named(env.active_app) is None and (found := env.target_browser()):
+        target = found[1]
+    try:
+        windows.window_action_wid("focus", target["wid"], dry, cfg)
+        if video:
+            windows.keys("f", cfg, dry)
+        elif not windows.cyberrealm_available():   # CyberRealm : le focus EST le plein écran
+            windows.keys("F11", cfg, dry)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return _err_msg(e, msgs)
+    return "Plein écran" if lang == "fr" else "Full screen"
+
+
+def _close_others(keep: str, cfg: dict, dry: bool, env: context.Context | None, lang: str, msgs: dict) -> str:
+    """Ferme les fenêtres visibles sauf celles nommées (sans nom : sauf la fenêtre active)."""
+    if not env or not env.windows:
+        return msgs["no_context"]
+    spared: set = set()
+    if keep:
+        for part in _SPLIT_TARGETS.split(keep):
+            found = windows.match_windows(env.windows, windows.expand_targets(part, cfg))
+            if not found:   # un nom mal entendu ne doit pas faire tout fermer
+                return msgs["not_open"].format(app=part)
+            spared |= {w["wid"] for w in found}
+    elif env.active:
+        spared = {env.active["wid"]}
+    else:
+        return msgs["no_active"]
+    closed = 0
+    try:
+        for w in env.visible:
+            if w["wid"] not in spared:
+                windows.window_action_wid("close", w["wid"], dry, cfg)
+                closed += 1
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return _err_msg(e, msgs)
+    return f"{closed} fenêtres fermées" if lang == "fr" else f"{closed} windows closed"
 
 
 def _goto_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:

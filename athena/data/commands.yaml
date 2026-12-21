@@ -249,6 +249,8 @@
     en: ["open a new tab", "new tab"]
 
 - id: window.closetab
+  when:
+    browser: {fr: ["ferme"], en: ["close"]}
   steps: [{keys: "ctrl+w"}]
   by_app: {konsole: [{keys: "ctrl+shift+w"}]}   # raccourcis par défaut de Konsole
   phrases:
@@ -270,6 +272,8 @@
     en: ["previous tab", "go to the previous tab"]
 
 - id: window.reload
+  when:
+    browser: {fr: ["recharge", "actualise"], en: ["reload", "refresh"]}
   steps: [{keys: "F5"}]
   phrases:
     fr: ["recharge la page", "actualise la page"]
@@ -474,6 +478,8 @@
     en: ["search {query} in the browser", "search for {query} in the browser", "do a search for {query}"]
 
 - id: web.search.youtube
+  when:
+    youtube: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
   builtin: web_search
   engine: youtube
   slots: {query: {type: text, joined: true}}
@@ -483,6 +489,8 @@
     en: ["search youtube for {query}", "search {query} on youtube", "look up {query} on youtube"]
 
 - id: web.search.wikipedia
+  when:
+    wikipedia: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
   builtin: web_search
   engine: wikipedia
   slots: {query: {type: text, joined: true}}
@@ -492,6 +500,8 @@
     en: ["search wikipedia for {query}", "search {query} on wikipedia"]
 
 - id: web.search.maps
+  when:
+    maps: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
   builtin: web_search
   engine: maps
   slots: {query: {type: text, joined: true}}
@@ -547,6 +557,8 @@
 # --- Contexte : la fenêtre active et ce qui est ouvert (relevé à chaque demande) ---
 
 - id: context.close_active
+  when:
+    window: {fr: ["ferme"], en: ["close"]}
   steps: [{close: "@active"}]
   say: {fr: "Fenêtre fermée", en: "Window closed"}
   phrases:
@@ -783,6 +795,8 @@
     en: ["open the email {what}", "open the mail {what}"]
 
 - id: page.mail_nth           # « ouvre le premier mail »
+  when:
+    mail: {fr: ["ouvre {what}", "affiche {what}", "lis {what}"], en: ["open {what}", "read {what}"]}
   builtin: page_mail
   slots: {what: {type: rest, ordinal: true, joined: true}}
   phrases:
@@ -790,24 +804,32 @@
     en: ["open {what} mail", "open {what} email"]
 
 - id: page.down
+  when:
+    browser: {fr: ["descends", "plus bas"], en: ["down", "lower"]}
   builtin: page_down
   phrases:
     fr: ["descends la page", "fais défiler la page", "descends dans la page"]
     en: ["scroll down", "scroll down the page"]
 
 - id: page.up
+  when:
+    browser: {fr: ["remonte", "plus haut"], en: ["up", "higher"]}
   builtin: page_up
   phrases:
     fr: ["remonte la page", "remonte dans la page"]
     en: ["scroll up", "scroll up the page"]
 
 - id: page.top
+  when:
+    browser: {fr: ["tout en haut"], en: ["to the top"]}
   builtin: page_top
   phrases:
     fr: ["tout en haut de la page", "haut de la page"]
     en: ["scroll to the top", "top of the page"]
 
 - id: page.bottom
+  when:
+    browser: {fr: ["tout en bas"], en: ["to the bottom"]}
   builtin: page_bottom
   phrases:
     fr: ["tout en bas de la page", "bas de la page"]
@@ -841,6 +863,8 @@
     en: ["open the folder {what} on nextcloud", "open the {what} folder on nextcloud"]
 
 - id: media.video_play        # la vidéo affichée dans le navigateur
+  when:
+    video: {fr: ["lecture", "joue", "reprends"], en: ["play", "resume"]}
   builtin: video_play
   phrases:
     fr: ["joue la vidéo", "lance la vidéo", "lis la vidéo", "démarre la vidéo", "mets la vidéo", "reprends la vidéo",
@@ -850,6 +874,8 @@
     en: ["play the video", "start the video", "resume the video", "press play", "click play"]
 
 - id: media.video_pause
+  when:
+    video: {fr: ["pause", "mets pause", "mets en pause", "arrête"], en: ["pause", "stop"]}
   builtin: video_pause
   phrases:
     fr: ["mets la vidéo en pause", "pause la vidéo", "arrête la vidéo", "stoppe la vidéo"]
@@ -904,3 +930,51 @@
   phrases:
     fr: ["fais un clic droit", "clic droit", "ouvre le menu contextuel"]
     en: ["right click", "open the context menu"]
+
+# --- Selon la situation (voir situation.py : `when` = phrases valables devant un type de fenêtre) ---
+
+- id: window.fullscreen_here     # la vidéo devant vous, sinon la fenêtre active
+  builtin: fullscreen_here
+  phrases:
+    fr: ["plein écran", "mets en plein écran", "mets ça en plein écran", "passe en plein écran",
+         "mets la vidéo en plein écran", "mets la fenêtre en plein écran"]
+    en: ["full screen", "go full screen", "make it full screen", "put the video in full screen"]
+
+- id: window.type                # tape dans la fenêtre active, sans valider
+  builtin: type_text
+  slots: {text: {type: text, joined: true}}
+  phrases:
+    fr: ["tape {text}", "saisis {text}"]
+    en: ["type {text}"]
+  when:
+    chat: {fr: ["écris {text}"], en: ["write {text}"]}
+
+- id: video.next
+  steps: [{keys: "shift+n"}]
+  when:
+    youtube: {fr: ["suivant", "vidéo suivante", "passe à la suivante"], en: ["next", "next video"]}
+
+- id: files.list_here
+  builtin: fs_list
+  when:
+    files: {fr: ["liste les fichiers", "qu'est-ce qu'il y a ici"], en: ["list the files", "what is here"]}
+
+- id: files.go_back
+  steps: [{keys: "alt+Left"}]
+  when:
+    files: {fr: ["retour", "reviens en arrière"], en: ["go back", "back"]}
+
+- id: window.close_all_but
+  confirm: true
+  builtin: close_others
+  slots: {app: {type: window, max_words: 6}}
+  phrases:
+    fr: ["ferme toutes les fenêtres sauf {app}", "ferme tout sauf {app}"]
+    en: ["close all windows except {app}", "close everything except {app}"]
+
+- id: window.close_others
+  confirm: true
+  builtin: close_others
+  phrases:
+    fr: ["ferme toutes les autres fenêtres", "ferme les autres fenêtres", "ferme tout le reste"]
+    en: ["close all other windows", "close the other windows"]

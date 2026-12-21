@@ -27,6 +27,7 @@ class Command:
     confirm: bool = False
     wait: bool = False
     engine: str = "default"
+    when: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # nature de fenêtre -> phrases (situation.py)
 
 
 def _parse(entry: dict) -> Command:
@@ -43,10 +44,11 @@ def _parse(entry: dict) -> Command:
         confirm=bool(entry.get("confirm", False)),
         wait=bool(entry.get("wait", False)),
         engine=entry.get("engine", "default"),
+        when=entry.get("when") or {},
     )
     if not (cmd.exec or cmd.builtin or cmd.steps):
         raise ValueError(f"commande {cmd.id!r} : 'exec', 'steps' ou 'builtin' requis")
-    for phrases in cmd.phrases.values():
+    for phrases in [*cmd.phrases.values(), *(p for w in cmd.when.values() for p in w.values())]:
         for p in phrases:
             for name in SLOT_RE.findall(p):
                 cmd.slots.setdefault(name, {"type": "browser" if name == "browser" else "text"})

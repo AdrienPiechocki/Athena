@@ -129,6 +129,45 @@ dans la console à chaque commande. Elle s'en sert pour :
 
 Le contexte vient du bureau détecté (voir ci-dessus) ; s'il n'y en a pas, il est vide.
 
+## La fenêtre devant vous décide
+
+Le contexte est relevé **avant** de choisir la commande. Devant certaines fenêtres, des phrases courtes prennent un
+sens ; une demande plus précise garde toujours le dessus (« cherche … sur wikipédia » devant YouTube).
+
+| Devant | Vous dites | Effet |
+|---|---|---|
+| YouTube | « cherche … », « suivant » | recherche sur YouTube, vidéo suivante |
+| Wikipédia, carte | « cherche … » | recherche sur ce site |
+| YouTube, Twitch, Netflix | « mets en pause », « lecture », « plein écran » | la vidéo, pas le lecteur du système |
+| un navigateur | « descends », « remonte », « recharge », « ferme » | la page, l'onglet |
+| une messagerie web | « ouvre le premier » | le premier mail (sauf juste après une recherche de fichiers) |
+| Dolphin, Nautilus… | « crée un dossier X », « liste les fichiers », « copie … ici », « retour » | le dossier affiché |
+| Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
+| toute fenêtre | « tape … », « plein écran », « ferme » | la fenêtre active |
+
+« copie … ici » et « crée un dossier » ne visent le dossier affiché que si c'est un dossier principal
+(Documents, Téléchargements…) : le titre de la fenêtre ne donne pas le chemin.
+
+« ferme toutes les autres fenêtres » et « ferme tout sauf firefox » demandent confirmation ; si un nom à garder ne
+correspond à aucune fenêtre, rien n'est fermé.
+
+### Demandes enchaînées
+
+Chaque partie est comprise là où la précédente vous mène :
+
+- « va sur youtube cherche des chats et clique sur la première vidéo »
+- « clique sur la première vidéo et mets-la en plein écran »
+- « va dans mes mails et ouvre le premier »
+- « ouvre le premier mail puis descends »
+- « nouvel onglet et tape ls »
+
+Une phrase à vous s'ajoute à une commande avec `when:` dans `commands.d/` :
+
+```yaml
+when:
+  youtube: {fr: ["passe la pub"]}   # youtube, wikipedia, maps, mail, video, chat, terminal, files, browser, window
+```
+
 ## Volume d'une vidéo ou d'une application
 
 « mets le volume de la vidéo à 50 », « baisse le volume du stream », « coupe le son de Discord »,

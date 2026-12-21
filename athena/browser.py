@@ -143,6 +143,13 @@ def is_blank_title(title: str) -> bool:
     return t in _BARE or bool(_BLANK.fullmatch(_APP_NAME.sub("", t)))
 
 
+def page_title(title: str) -> str:
+    """« (2) Vidéo - YouTube — Mozilla Firefox » -> « Vidéo - YouTube »."""
+    from .windows import without_counter
+    clean = without_counter(str(title).replace("\u200b", "")).strip()
+    return re.sub(_APP_NAME.pattern, "", clean, flags=re.I)
+
+
 # -- raccourcis ----------------------------------------------------------------
 def tab_modifier(key: str) -> str:
     """Modificateur de « aller à l'onglet n »."""

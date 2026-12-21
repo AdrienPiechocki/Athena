@@ -35,6 +35,7 @@ class Context:
     page_next: bool = False                            # la commande suivante de la phrase agit dans une page
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     tray: list[dict] = field(default_factory=list)     # icônes de la barre système
+    kinds: tuple = ()                                 # nature attendue de la fenêtre (phrase enchaînée)
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 
     @property

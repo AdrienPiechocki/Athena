@@ -1,0 +1,130 @@
+"""La fenêtre devant vous départage les demandes, y compris au fil d'une phrase enchaînée."""
+import pytest
+
+from athena import context, situation
+from athena.commands import load_commands
+from athena.config import DEFAULTS
+from athena.engine import Engine
+from athena.executor import execute
+
+CMDS = load_commands()
+APPS = {"youtube": "firefox", "wiki": "firefox", "mail": "firefox", "konsole": "org.kde.konsole",
+        "dolphin": "org.kde.dolphin", "discord": "discord", "mpv": "mpv"}
+TITLES = {"youtube": "(3) YouTube — Mozilla Firefox", "wiki": "Chat — Wikipédia — Mozilla Firefox",
+          "mail": "Boîte de réception | Proton Mail — Mozilla Firefox", "dolphin": "Téléchargements — Dolphin"}
+
+
+def env(scene):
+    w = {"wid": 1, "app_id": APPS[scene], "title": TITLES.get(scene, scene)}
+    other = {"wid": 2, "app_id": "obs", "title": "OBS"}
+    return context.Context(windows=[w, other], active=w, backend="cyberrealm")
+
+
+def understood(scene, text, lang="fr"):
+    """[(commande, valeurs)] de ce qu'Athena ferait devant cette fenêtre."""
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    kinds = situation.kinds(env(scene))
+    plan = e.plan_compound({lang: text}, kinds) or [e.best_match({lang: text}, kinds)]
+    return [(m.command.id, m.slots) if m else None for m in plan]
+
+
+def ids(scene, text, lang="fr"):
+    return [x and x[0] for x in understood(scene, text, lang)]
+
+
+def test_kinds():
+    assert situation.kinds(env("youtube")) == ("youtube", "video", "browser", "window")
+    assert situation.kinds(env("wiki")) == ("wikipedia", "browser", "window")
+    assert situation.kinds(env("konsole")) == ("terminal", "window")
+    assert situation.kinds(context.Context()) == ()
+
+
+@pytest.mark.parametrize("scene,text,cmd", [
+    ("youtube", "mets en pause", "media.video_pause"), ("mpv", "mets en pause", "media.pause"),
+    ("youtube", "cherche des crêpes", "web.search.youtube"), ("wiki", "cherche les lions", "web.search.wikipedia"),
+    ("konsole", "cherche les lions", "web.search"), ("youtube", "cherche les lions sur wikipédia", "web.search.wikipedia"),
+    ("youtube", "cherche le fichier rapport", "files.search"),
+    ("youtube", "suivant", "video.next"), ("youtube", "descends", "page.down"), ("konsole", "descends", None),
+    ("youtube", "recharge", "window.reload"), ("youtube", "ferme", "window.closetab"),
+    ("konsole", "ferme", "context.close_active"), ("youtube", "ferme firefox", "cyberrealm.close"),
+    ("mail", "ouvre le premier", "page.mail_nth"), ("konsole", "ouvre le premier", "files.open_nth"),
+    ("discord", "écris salut tout le monde", "window.type"), ("discord", "écris à kaybee salut", "discord.write"),
+    ("dolphin", "retour", "files.go_back"), ("konsole", "mets en plein écran", "window.fullscreen_here"),
+    ("youtube", "mets firefox en plein écran", "window.fullscreen"),
+])
+def test_window_in_front_decides(scene, text, cmd):
+    assert ids(scene, text) == [cmd]
+
+
+def test_english():
+    assert ids("youtube", "search for cats", "en") == ["web.search.youtube"]
+
+
+@pytest.mark.parametrize("scene,text,cmds", [
+    ("konsole", "ouvre youtube puis cherche des chats", ["app.open", "web.search.youtube"]),
+    ("konsole", "va sur youtube cherche des chats et clique sur la première vidéo",
+     ["window.focus", "web.search.youtube", "page.click"]),
+    ("youtube", "clique sur la première vidéo et mets-la en plein écran", ["page.click", "window.fullscreen_here"]),
+    ("mail", "ouvre le premier mail puis descends", ["page.mail_nth", "page.down"]),
+    ("dolphin", "va dans mes mails et ouvre le premier", ["window.focus", "page.mail_nth"]),
+    ("konsole", "nouvel onglet et tape ls", ["window.newtab", "window.type"]),
+    ("youtube", "cherche des chats puis clique sur la première vidéo", ["web.search.youtube", "page.click"]),
+])
+def test_chains(scene, text, cmds):
+    assert ids(scene, text) == cmds
+
+
+def test_and_inside_a_search_is_kept():
+    assert understood("youtube", "cherche tom et jerry") == [("web.search.youtube", {"query": "tom et jerry"})]
+
+
+def run(scene, text, capsys):
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    m = e.best_match({"fr": text}, situation.kinds(env(scene)))
+    said = execute(m, e.cfg, True, env(scene))
+    return said, capsys.readouterr().out
+
+
+@pytest.fixture
+def desk(monkeypatch):
+    from athena import desktop, windows
+    acted = []
+
+    class Fake:
+        name, caps = "cyberrealm", ("focus", "close")
+        def windows(self): return env("youtube").windows
+        def act(self, action, wid, dry=False): acted.append((action, wid))
+        def find(self, targets): return windows.match_window(self.windows(), targets)
+    monkeypatch.setattr(desktop, "get", lambda cfg: Fake())
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(windows, "keys", lambda combo, cfg, dry=False: acted.append(("keys", combo)))
+    return acted
+
+
+def test_full_screen_of_a_video_is_the_f_key(desk, capsys):
+    run("youtube", "mets en plein écran", capsys)
+    assert desk == [("focus", 1), ("keys", "f")]
+
+
+def test_close_all_but_never_closes_everything_on_a_misheard_name(desk, capsys):
+    said, _ = run("youtube", "ferme tout sauf zorglub", capsys)
+    assert not desk and "zorglub" in said
+    run("youtube", "ferme tout sauf firefox", capsys)
+    assert desk == [("close", 2)]
+    assert Engine(dict(DEFAULTS), CMDS).registry["window.close_all_but"].confirm
+
+
+def test_new_folder_goes_in_the_folder_shown(monkeypatch, tmp_path, capsys):
+    from athena import fileops
+    monkeypatch.setattr(fileops, "xdg_dirs", lambda: {"DOWNLOAD": tmp_path / "Téléchargements"})
+    (tmp_path / "Téléchargements").mkdir()
+    _, out = run("dolphin", "crée un dossier vacances", capsys)
+    assert str(tmp_path / "Téléchargements" / "vacances") in out
+
+
+def test_nothing_is_typed_in_the_wrong_window(desk, capsys):
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    m = e.best_match({"fr": "tape ls"})
+    late = env("dolphin")
+    late.kinds = ("terminal", "window")      # le terminal demandé juste avant n'est pas encore devant
+    assert execute(m, e.cfg, True, late) and not desk

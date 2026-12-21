@@ -32,6 +32,7 @@ class Match:
     phrase: str
     matched: int = field(default=0, compare=False)
     typed: int = field(default=0, compare=False)  # slots numériques remplis
+    kinds: tuple[str, ...] = field(default=(), compare=False)  # la situation où elle a été comprise
 
 
 class BM25:
