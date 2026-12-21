@@ -98,7 +98,9 @@ def refer(text: str) -> str:
             continue
         if norm[i] in VERBS and i + 1 < len(norm) and norm[i + 1] in PRONOUNS \
                 and (following is None or following in AFTER) \
-                and (norm[i] != "mets" or "corbeille" in norm):
+                and (norm[i] != "mets" or "corbeille" in norm) \
+                and not (norm[i] in ("copie", "copy") and norm[i + 1] in ("ca", "cela", "this", "that")
+                         and following not in ("dans", "vers", "sur", "to", "into")):   # « copie ça » : la sélection
             out[i + 1] = REF
             changed, i = True, i + 2
             continue

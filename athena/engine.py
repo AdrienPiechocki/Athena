@@ -32,6 +32,9 @@ UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "preceden
 WRITE = re.compile(r"^(?:écri[stv]\w*|write)\b", re.I)
 # « envoie un MAIL à … message … » : le mot « message » ne doit pas en faire un message Discord
 NEW_MAIL = re.compile(r"^\S+ (?:un|a|an) (?:nouveau |new )?(?:mail|courriel|e-?mail)\b", re.I)
+COPIED = re.compile(r"\bcopie\b", re.I)
+FORWARD = re.compile(r"\benvoie(?:-| )?(?P<what>le message|un message|la s[ée]lection|le texte|ça|cela|le|la)? (?:à|a) "
+                     r"(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
 AS_SUBJECT = re.compile(r"\b(?:en|comme) objet\b|\bsubject\b", re.I)   # sinon « … objet x » est un nouveau mail
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
 ADDRESSED = re.compile(r"\b(?:écri[st]|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
@@ -457,7 +460,7 @@ class Engine:
         return None
 
     def run_command(self, texts: dict[str, str]) -> str:
-        texts = {l: memory.refer(normalize(t)) for l, t in texts.items()}
+        texts = {l: memory.refer(self._forward(normalize(t))) for l, t in texts.items()}
         for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée
             fixed = correction.correct(text, self.previous)
             if fixed:
@@ -509,6 +512,21 @@ class Engine:
         """Pendant une vidéo, on ne parle pas par-dessus pour confirmer ce qui se voit ou s'entend déjà."""
         return ("watching" in env.activity and not fileops.STATUS["failed"] and not fileops.pending()
                 and match.command.id.startswith(("media.", "video.", "audio.", "window.", "page.", "stream.")))
+
+    def _forward(self, text: str) -> str:
+        """« envoie ça à Thibaut », « copie … et envoie le message à Thibaut » : préparer la sélection pour lui."""
+        found = FORWARD.search(text)
+        if not found:
+            return text
+        head, what, name = text[:found.start()], found["what"], found["name"].strip()
+        if what in (None, "le message", "un message") and not COPIED.search(head):
+            return text   # « envoie le message » sans rien avoir copié : un autre sens
+        for book, order in (("contacts", "écris à {} la sélection"), ("emails", "envoie un mail à {} message la sélection")):
+            known, rest = windows.split_contact(name, self.cfg.get(book) or {})
+            if known and not rest:
+                # « puis » : ce qui suit est une demande à part, pas la suite du texte
+                return re.sub(r"\bet\s*$", "puis ", head) + order.format(name)
+        return text
 
     def _complete(self, text: str, match: Match) -> Match:
         if match.command.id != "cyberrealm.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:

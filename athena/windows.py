@@ -271,6 +271,11 @@ def _paste(text: str, cfg: dict, dry: bool) -> bool:
     return True
 
 
+# la ponctuation « typographique » d'un texte copié, remplacée par celle du clavier
+_PLAIN = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "…": "...", "–": "-", "—": "-",
+                        "\u00a0": " ", "\u202f": " ", "œ": "oe", "Œ": "Oe"})
+
+
 def type_text(text: str, cfg: dict, dry: bool = False) -> None:
     """Tape du texte.
 
@@ -281,8 +286,21 @@ def type_text(text: str, cfg: dict, dry: bool = False) -> None:
     """
     if "\n" in text and shutil.which("wl-copy") and _paste(text, cfg, dry):
         return   # collé : tapé touche par touche, chaque retour à la ligne serait un « Entrée »
-    if cyberrealm_available() and _cyberrealm_input("type", text, dry):
-        return
+    if cyberrealm_available():
+        try:
+            if _cyberrealm_input("type", text, dry):
+                return
+        except WindowError as e:   # un caractère absent du clavier : rien n'a été tapé
+            plain = text.translate(_PLAIN)
+            if plain != text:
+                try:
+                    if _cyberrealm_input("type", plain, dry):
+                        return
+                except WindowError:
+                    pass
+            if shutil.which("wl-copy") and _paste(text, cfg, dry):
+                return
+            raise e
     lay = layout.current(cfg)
     has_clip = bool(shutil.which("wl-copy"))
     if cfg.get("type_via_clipboard") and has_clip and _paste(text, cfg, dry):

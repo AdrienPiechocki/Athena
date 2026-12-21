@@ -49,3 +49,45 @@ def test_nothing_selected(text):
 ])
 def test_sending_the_selection(text, cmd):
     assert ids("youtube", text) == [cmd]
+
+
+@pytest.mark.parametrize("said", [
+    "copie la sélection et envoie le message à thibault",   # phrase réellement entendue
+    "copie ça et envoie-le à thibault", "envoie la sélection à thibault", "envoie ça à thibault sur discord",
+])
+def test_send_the_selection_to_someone(said, monkeypatch, capsys):
+    monkeypatch.setattr(selection, "get", lambda: "l’horloge")
+    e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}), CMDS, dry_run=True)
+    e.run_command({"fr": said})
+    out = capsys.readouterr().out
+    assert "'kh'" in out and "'l’horloge'" in out and "'Return'" not in out.split("l’horloge")[1]
+
+
+@pytest.mark.parametrize("said,same", [
+    ("envoie le message à thibault", True), ("envoie ça à zorglub", True), ("envoie ça à maman", False),
+])
+def test_only_known_people_and_clear_requests(said, same):
+    e = Engine(dict(DEFAULTS, contacts={"thibault": "kh"}, emails={"maman": "m@example.org"}), CMDS, dry_run=True)
+    assert (e._forward(said) == said) is same
+
+
+def test_typographic_apostrophe_is_typed_anyway(monkeypatch):
+    from athena import windows
+    typed = []
+
+    def inject(kind, text, dry):
+        if "’" in text:
+            raise windows.WindowError("no_input", "caractère non tapable")
+        typed.append(text)
+        return True
+
+    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(windows, "_cyberrealm_input", inject)
+    windows.type_text("l’heure « juste »", dict(DEFAULTS))
+    assert typed == ["l'heure \" juste \""]
+
+
+@pytest.mark.parametrize("said,refers", [("copie ça", False), ("copie ça dans documents", True), ("copie-le", True)])
+def test_copy_this_is_the_selection_not_a_file(said, refers):
+    from athena import memory
+    assert (memory.refer(said) != said) is refers
