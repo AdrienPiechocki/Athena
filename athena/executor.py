@@ -291,6 +291,12 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             said = _on_page(spoken, cfg, env, lang, "file") if not dry_run else None
             if said is not None:
                 return said
+        elif env and env.active and "files" in situation.kinds(env):   # d'abord dans le dossier affiché
+            title = re.split(r"\s[-—–]\s", str(env.active.get("title", "")))[0].strip()
+            base = fileops.shown_dir(title, cfg["search_roots"])
+            if base and fileops.open_below(spoken, base, dry_run):
+                fileops.STATUS["failed"] = False
+                return ""
 
     if cmd.builtin == "file_open_named" and not dry_run:   # « ouvre le fichier X » : affiché devant vous ?
         said = _on_page(str(match.slots.get("query", "")), cfg, env, lang, "file")

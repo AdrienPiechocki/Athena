@@ -26,6 +26,12 @@ SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
 DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "select_text"}
+# « va dans le dossier musique ET playlists » : playlists est DANS musique, pas une seconde demande.
+# Un verbe ou un article après le « et » annonce autre chose (« … et ferme firefox », « … et le dossier images »).
+_NEW_DEMAND = (r"(?:va|ouvre|ferme|lance|affiche|montre|copie|colle|cree|crée|supprime|renomme|deplace|déplace|mets|met|passe"
+               r"|clique|cherche|liste|joue|lis|joins|envoie|le|la|les|l|un|une|mon|ma|mes)\b")
+_INTO = re.compile(r" (?:et|puis|ensuite) (?:(?:va |ouvre )?dans (?=le (?:sous[- ])?dossier ))?(?!" + _NEW_DEMAND + ")")
+_SUBFOLDER = re.compile(r"((?:va dans|ouvre) le dossier )(.+)$")
 REFINE: list = []     # f(moteur, commande comprise, texte) -> commande
 ACCEPT: list = []     # accroches des extensions : f(id de commande, texte) -> False pour écarter
 REWRITES: list = []   # f(texte, cfg) -> demande reformulée
@@ -550,7 +556,7 @@ class Engine:
 
     def _attachments(self, text: str) -> str:
         """« envoie le fichier X à Thibaut » : une extension dit comment le joindre."""
-        text = attach.pronoun(text)
+        text = _SUBFOLDER.sub(lambda m: m[1] + _INTO.sub(" dedans ", m[2]), attach.pronoun(text))
         for rewrite in REWRITES:
             if (new := rewrite(text, self.cfg)) != text:
                 return new

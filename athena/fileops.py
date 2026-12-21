@@ -175,21 +175,21 @@ def _strip_lead(words: list[str], extra: set[str] = frozenset()) -> list[str]:
 def _steps(words: list[str]) -> list[list[str]]:
     steps: list[list[str]] = [[]]
     for word in words:
-        if strip_accents(word.lower()) in ("puis", "ensuite", "then"):
+        if strip_accents(word.lower()) in ("puis", "ensuite", "then", "dedans"):
             steps.append([])
         else:
             steps[-1].append(word)
     return [s for s in steps if s]
 
 
-def _inside(words: list[str], parent: Path) -> Path | None:
-    """Le sous-dossier de `parent` qu'on a nommé : d'abord ses enfants directs, sinon plus bas."""
+def _inside(words: list[str], parent: Path, deep: bool = True) -> Path | None:
+    """Le sous-dossier de `parent` qu'on a nommé : d'abord ses enfants directs, sinon (`deep`) plus bas."""
     while words and strip_accents(words[0].lower()) in ("va", "ouvre", "dans", "open", "into"):
         words = words[1:]
     words = _strip_lead(words, FOLDER_WORDS)
     if not words:
         return None
-    want = _norm(words)
+    want = files._name_tokens(" ".join(words))
     try:
         children = sorted(p for p in parent.iterdir() if p.is_dir() and not p.name.startswith("."))
     except OSError:
@@ -200,9 +200,42 @@ def _inside(words: list[str], parent: Path) -> Path | None:
         for child in children:
             if same(files._name_tokens(child.name)):
                 return child
+    if not deep:
+        return None
     found = [p for p in files.search(" ".join(words), [str(parent)], limit=50)
              if p.is_dir() and files._name_tokens(p.name) == want]
     return min(found, key=lambda p: len(p.parts)) if found else None
+
+
+LAST_DIR: list[Path] = []   # le dernier dossier qu'Athena a ouvert
+
+
+def shown_dir(title: str, roots: list[str]) -> Path | None:
+    """Le dossier que montre l'explorateur, d'après son titre (son nom seulement) : le dernier ouvert par Athena,
+    un dossier principal, ou le seul qui s'appelle ainsi."""
+    want = files._name_tokens(title)
+    if not want:
+        return None
+    if " ".join(want) in HOME_WORDS or want == files._name_tokens(Path.home().name):
+        return Path.home()
+    for path in [*LAST_DIR, *xdg_dirs().values()]:
+        if files._name_tokens(path.name) == want and path.is_dir():
+            return path
+    same = [p for p in files.search(title, roots, limit=50) if p.is_dir() and files._name_tokens(p.name) == want]
+    return same[0] if len(same) == 1 else None
+
+
+def open_below(spoken: str, base: Path, dry: bool) -> bool:
+    """« va dans le dossier playlists » devant un dossier : celui qu'il contient, avant tout autre."""
+    steps = _steps(_words(spoken))
+    found = steps and _inside(steps[0], base, deep=False)
+    for step in steps[1:]:
+        found = found and _inside(step, found)
+    if not found:
+        return False
+    LAST_DIR[:] = [found]
+    _run(["xdg-open", str(found)], dry)
+    return True
 
 
 def find_dir(words: list[str], roots: list[str]) -> Path | None:
@@ -215,7 +248,8 @@ def find_dir(words: list[str], roots: list[str]) -> Path | None:
         found = find_dir(steps[0], roots)
         for step in steps[1:]:
             found = found and _inside(step, found)
-        return found
+        # « Tom et Jerry » : le « et » était dans le nom
+        return found or ("dedans" in words and find_dir(["et" if w == "dedans" else w for w in words], roots)) or None
     name = " ".join(_norm(words))
     if name in HOME_WORDS:
         return Path.home()
@@ -611,6 +645,8 @@ class _Op:
         return self.pick(find_entries(what, source, self.roots), act)
 
     def open(self, path: Path) -> str:
+        if path.is_dir():
+            LAST_DIR[:] = [path]
         _run(["xdg-open", str(path)], self.dry)
         return ""
 

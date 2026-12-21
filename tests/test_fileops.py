@@ -258,3 +258,29 @@ def test_go_through_folders_one_after_the_other(tmp_path):   # « va dans le dos
     assert find("musique puis jeux vidéo") == tmp_path / "Musique/Jeux vidéo"   # pas celui de la racine
     assert find("Musique puis dans le dossier jeux vidéo ensuite zelda") == tmp_path / "Musique/Jeux vidéo/Zelda"
     assert find("musique puis amis") is None   # jamais un dossier d'ailleurs
+
+
+@pytest.mark.parametrize("said,expected", [   # la première : réellement entendue
+    ("ouvre l'explorateur de fichiers puis va dans le dossier musique et playlists",
+     "ouvre l'explorateur de fichiers puis va dans le dossier musique dedans playlists"),
+    ("va dans le dossier musique puis jeux vidéo", "va dans le dossier musique dedans jeux vidéo"),
+    ("ouvre le dossier musique et ferme firefox", "ouvre le dossier musique et ferme firefox"),
+    ("ouvre le dossier musique et le dossier images", "ouvre le dossier musique et le dossier images"),
+])
+def test_and_goes_into_the_folder(engine, said, expected):
+    assert engine._attachments(said) == expected
+
+
+def test_the_shown_folder_comes_first(tmp_path, monkeypatch):
+    for path in ("Musique/Playlists", "Ailleurs/Playlist"):
+        (tmp_path / path).mkdir(parents=True)
+    opened = []
+    monkeypatch.setattr(fileops, "_run", lambda args, dry: opened.append(args[-1]))
+    monkeypatch.setattr(fileops, "LAST_DIR", [])
+    base = fileops.shown_dir("Musique", [str(tmp_path)])
+    if base != tmp_path / "Musique":   # ~/Musique existe sur la machine : c'est le dernier ouvert qui fait foi
+        fileops.LAST_DIR[:] = [tmp_path / "Musique"]
+        base = fileops.shown_dir("Musique", [str(tmp_path)])
+    assert base == tmp_path / "Musique"
+    assert fileops.open_below("playlist", base, False) and opened == [str(tmp_path / "Musique/Playlists")]
+    assert not fileops.open_below("documents", base, False)   # pas ici : la recherche habituelle s'en charge
