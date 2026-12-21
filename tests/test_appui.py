@@ -1,5 +1,7 @@
 """Cliquer dans une application de bureau (phrases réellement entendues devant Ludodex)."""
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -93,3 +95,20 @@ def test_collection_row_goes_through_the_keyboard(monkeypatch, text, label):
     env = Context(windows=[window], active=window, commands=REGISTRY)
     executor.execute(Retriever(list(REGISTRY.values()), "fr").search(text)[0], DEFAULTS, False, env)
     assert calls[-1] == ("press", str(int(label == "Pokemon")), label, "key")
+
+
+def test_key_command_output_does_not_mix_with_the_answer():
+    """Le « ok » de la commande des touches se mêlait à la réponse : « je ne trouve pas » après un parcours réussi."""
+    if not Path("/usr/bin/python3").exists():
+        pytest.skip("pas de Python système")
+    code = ("import sys,types; g=types.ModuleType('gi'); g.require_version=lambda *a: None; r=types.ModuleType('gi.repository'); "
+            "r.Atspi=None; sys.modules.update({'gi': g, 'gi.repository': r}); sys.path.insert(0, sys.argv[1]); "
+            "import appui_helper as h; print(h.send(['echo','bavard'],'Return'), h.send(['false'],'Tab'))")
+    out = subprocess.run(["/usr/bin/python3", "-c", code, str(appui.HELPER.parent)], capture_output=True, text=True)
+    assert out.stdout == "True False\n"
+
+
+@pytest.mark.parametrize("text", ["fait clic droit sur le bouton steam", "clic droit sur steam"])  # entendu en vrai
+def test_right_click_is_never_a_left_click(monkeypatch, text):
+    said, clicks = run(text, "Ludodex", [{"i": 0, "label": "Steam"}], monkeypatch)
+    assert "clic droit" in said and not clicks

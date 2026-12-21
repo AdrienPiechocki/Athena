@@ -70,6 +70,11 @@ def focused(root):
     return None
 
 
+def send(keys, key):
+    """False si la touche n'est pas partie. La sortie de la commande est gardée pour elle : la nôtre est la réponse."""
+    return subprocess.run([*keys, key], capture_output=True, timeout=5).returncode == 0
+
+
 def press(root, row, keys, steps=60):
     """Amène le focus du clavier sur `row`, puis Entrée. False si on n'y arrive pas (Entrée n'est pas envoyée)."""
     rows = row.get_parent()
@@ -78,10 +83,9 @@ def press(root, row, keys, steps=60):
         while node and node.get_parent() != rows:   # le focus peut être sur un bouton à l'intérieur d'une ligne
             node = node.get_parent()
         if node == row:
-            subprocess.run([*keys, "Return"], timeout=5)
-            return True
+            return send(keys, "Return")
         key = "Tab" if not node else "Down" if node.get_index_in_parent() < row.get_index_in_parent() else "Up"
-        if subprocess.run([*keys, key], timeout=5).returncode:
+        if not send(keys, key):
             return False
         time.sleep(0.08)
     return False

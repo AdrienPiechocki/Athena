@@ -119,6 +119,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
+    if cmd.builtin == "right_click":
+        return _fill(cmd.say[lang], ctx)
+
     if cmd.builtin == "page_goback":
         if env and env.active_app and browser.named(env.active_app) is not None:
             return web.run("page_back", "", lang, dry_run, cfg)

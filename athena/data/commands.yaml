@@ -890,3 +890,12 @@
     fr: ["ouvre le stream de {what} sur twitch", "lance le stream de {what} sur twitch", "va sur le stream de {what} sur twitch",
          "ouvre le live de {what} sur twitch", "ouvre la chaîne de {what} sur twitch", "va sur la chaîne de {what} sur twitch"]
     en: ["open {what} stream on twitch", "open the stream of {what} on twitch", "open the {what} channel on twitch"]
+
+- id: page.right_click        # pas de clic droit : le dire, plutôt que faire un clic gauche à la place
+  builtin: right_click
+  slots: {what: {type: rest, joined: true}}
+  say: {fr: "Je ne sais pas encore faire de clic droit", en: "I can't right-click yet"}
+  phrases:
+    fr: ["fais un clic droit sur {what}", "fais clic droit sur {what}", "clic droit sur {what}",
+         "fait un clic droit sur {what}", "fait clic droit sur {what}"]
+    en: ["right click on {what}", "right click {what}"]
