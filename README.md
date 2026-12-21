@@ -138,6 +138,7 @@ dans la console à chaque commande. Elle s'en sert pour :
 
 - **Deviner ce que vous désignez** : « va sur dolphin » (fenêtre), « va sur youtube » (onglet), « va sur twitch ».
   Une application s'identifie par son nom ou un alias ; sinon par les mots du titre d'une fenêtre ou d'un onglet.
+  « va sur l'onglet flash info » sans onglet de navigateur à ce nom : celui qui est dessiné dans la page.
 - **Ne pas relancer ce qui est déjà ouvert** : « ouvre firefox » passe sur la fenêtre existante
   (`open_focuses_existing: false` pour toujours lancer une nouvelle instance).
 - **Viser la fenêtre active** : « ferme cette fenêtre », « ferme ça », « épingle / cache cette fenêtre ».

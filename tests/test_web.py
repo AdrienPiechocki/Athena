@@ -394,3 +394,19 @@ def test_seeking_in_a_sound(text):   # la première : réellement entendue
     from athena.engine import normalize
     found = R["fr"].search(normalize(text).replace("athéna ", ""))[0]
     assert (found.command.id, found.slots) == ("media.video_to", {"what": "trois secondes"})
+
+
+@pytest.mark.parametrize("text,clicked", [("va sur l'onglet flash info", ["📰 Flash info"]),
+                                          ("va sur l'onglet météo marine", []), ("ferme l'onglet flash info", [])])
+def test_tab_drawn_in_the_page(monkeypatch, text, clicked):   # phrase réellement entendue
+    from athena import context, executor, windows
+    done = []
+    monkeypatch.setattr(web, "items", lambda: [{"i": 0, "kind": "", "label": "📰 Flash info"}])
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: done.append(item["label"]) or "Voilà")
+    monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
+    env = context.Context(windows=[{"wid": 1, "app_id": "konsole", "title": "x"}, {"wid": 2, "app_id": "firefox", "title": "Radio DEV"}],
+                          tabs=[{"title": "Radio DEV", "url": "https://radio.dev", "browser": "firefox", "pos": 1, "window": 0}],
+                          backend="fakedesk")
+    env.active = env.windows[0]
+    out = executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env)
+    assert done == clicked and out == ("Voilà" if clicked else "Je ne trouve pas cet onglet")

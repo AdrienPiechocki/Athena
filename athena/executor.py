@@ -360,6 +360,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         if spec.get("resolve") == "browser_tab" and name in ctx:
             problem = _resolve_tab(name, ctx, env, tab)
             if problem:
+                if cmd.id == "browser.tab.goto" and problem[0] == "no_tab":   # un onglet dessiné DANS la page
+                    said = _page_tab(str(ctx[name]), ctx.get("browser_key") or "", cfg, dry_run, env, lang)
+                    if said is not None:
+                        return said
                 return msgs[problem[0]].format(app=problem[1])
         if spec.get("split_contact") and name in ctx:   # « jules bonjour ça va » -> contact + message
             contact, message = windows.split_contact(str(ctx[name]), cfg.get(spec["split_contact"]) or {})
@@ -691,6 +695,27 @@ def _resolve_tab(name: str, ctx: dict, env: context.Context | None, known: dict 
         return "no_tab", ""
     ctx.update({name: spoken, "browser_key": blind[0], "tab_cycle": 1})
     return None
+
+
+def _page_tab(spoken: str, wanted: str, cfg: dict, dry: bool, env: context.Context | None, lang: str) -> str | None:
+    """Aucun onglet du navigateur ne porte ce nom : l'onglet, le bouton ou le lien de la page affichée ; None sinon."""
+    spoken, named = browser.split_suffix(spoken)
+    found = env.target_browser(named or wanted) if env and env.windows else None
+    if not found or browser.get(found[0]).engine != "gecko":   # la page lue est celle de l'extension Firefox
+        return None
+    words = [w for w in tokenize(spoken)[1] if w not in STOP]
+    # comme pour `_on_page` : pas de ressemblance approximative, rien ne dit que la demande visait la page
+    hit = web.best_item(words, [x for x in web.items() if x["kind"] == ""], least=0.85 if len(words) >= 2 else 2)
+    if not hit:
+        return None
+    if dry:
+        print("  [dry-run] onglet de la page :", hit["label"][:80])
+        return web.MSG[lang]["clicked"]
+    try:
+        windows.window_action_wid("focus", found[1]["wid"], dry, cfg)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+    return web.click_item(hit, lang, cfg)
 
 
 def _focus_browser(ctx: dict, env: context.Context | None, cfg: dict, dry: bool) -> list[str]:
