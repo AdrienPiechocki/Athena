@@ -1,8 +1,8 @@
 """Catalogue de commandes : des modules livrés (data/modules/) et vos commandes (~/.config/athena/commands.d/).
 
-- un module ou une commande se désactive dans ~/.config/athena/modules.yaml (géré par `athena ui`) ;
+- un module ou une commande se désactive dans ~/.config/athena/modules.yaml (géré par `athena config`) ;
 - un fichier de commands.d/ est une liste de commandes ; un `id` identique remplace une commande livrée ;
-- commands.d/ui.yaml est écrit par `athena ui` et lu en dernier.
+- commands.d/ui.yaml est écrit par `athena config` et lu en dernier.
 """
 from __future__ import annotations
 
@@ -116,7 +116,7 @@ def write_yaml(path: Path, head: str, data) -> None:
 
 
 def write_settings(settings: dict) -> None:
-    write_yaml(settings_path(), "Modules et commandes désactivés, phrases ajoutées, confirmations (géré par `athena ui`)", settings)
+    write_yaml(settings_path(), "Modules et commandes désactivés, phrases ajoutées, confirmations (géré par `athena config`)", settings)
 
 
 # -- chargement -------------------------------------------------------

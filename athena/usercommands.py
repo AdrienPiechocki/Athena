@@ -41,7 +41,7 @@ def read() -> list[dict]:
 
 
 def _write(entries: list[dict]) -> None:
-    write_yaml(user_path(), "Vos commandes (géré par `athena ui`)", entries)
+    write_yaml(user_path(), "Vos commandes (géré par `athena config`)", entries)
 
 
 def _phrases(raw) -> dict[str, list[str]]:
@@ -309,5 +309,5 @@ def save_people(book: str, rows: list) -> None:
         if not value.isprintable():   # un retour à la ligne tapé dans Discord enverrait le message
             raise Invalid(f"« {name} » : la valeur tient sur une seule ligne")
         table[name] = value
-    write_yaml(people_path(), "Contacts et adresses (géré par `athena ui`) : remplacent ceux de config.yaml",
+    write_yaml(people_path(), "Contacts et adresses (géré par `athena config`) : remplacent ceux de config.yaml",
                {**read_people(), book: table})

@@ -6,7 +6,7 @@
         contacts:
           clients: {title: Clients, left: Nom dit, right: Référence, help: "..."}
 
-Un type de contacts apparaît dans l'onglet Contacts de `athena ui` ; une commande s'en sert avec une variable
+Un type de contacts apparaît dans l'onglet Contacts de `athena config` ; une commande s'en sert avec une variable
 `{type: text, map: clients, known_only: true}`, ou en choisissant « Contact » dans l'interface.
 
 Accroches : executor.BEFORE (prendre en charge une commande), executor.MSG / TAKES_TEXT / VIEWERS, desktop.BACKENDS

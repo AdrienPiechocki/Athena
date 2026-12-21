@@ -1,4 +1,4 @@
-"""Interface web locale (`athena ui`) : créer des commandes, activer les modules.
+"""Interface web locale (`athena config`) : créer des commandes, activer les modules.
 
 Elle permet de définir des programmes à lancer : elle n'écoute que sur 127.0.0.1, exige un jeton tiré au
 lancement (dans l'adresse affichée) et refuse tout autre nom d'hôte, pour qu'une page web ne puisse pas s'y glisser.
@@ -106,11 +106,11 @@ def make_server(cfg: dict, port: int, token: str) -> ThreadingHTTPServer:
                 return self._send(200, page, "text/html")
             if self.path == "/api/state" and self._allowed():
                 return self._json(200, state(cfg))
-            self._json(403, {"error": "accès refusé : ouvrez l'adresse affichée par `athena ui`"})
+            self._json(403, {"error": "accès refusé : ouvrez l'adresse affichée par `athena config`"})
 
         def do_POST(self):
             if not self._allowed():
-                return self._json(403, {"error": "accès refusé : ouvrez l'adresse affichée par `athena ui`"})
+                return self._json(403, {"error": "accès refusé : ouvrez l'adresse affichée par `athena config`"})
             try:
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 <= size <= MAX_BODY:

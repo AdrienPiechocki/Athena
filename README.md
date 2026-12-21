@@ -405,7 +405,7 @@ fenêtre ni aucun onglet ne correspond (tous les mots dits doivent y figurer).
 ## Vos commandes et les modules
 
 ```sh
-athena ui        # ouvre l'interface dans le navigateur (--no-browser pour n'afficher que l'adresse)
+athena config        # ouvre l'interface dans le navigateur (--no-browser pour n'afficher que l'adresse)
 ```
 
 - **Mes commandes** : des phrases à dire, des parties variables (`{plat}` : texte libre, nombre, application ou choix
@@ -468,7 +468,7 @@ d'Athena consulte (`web.COMPANIONS` ; `athena browser install` en prépare l'arc
 
 Avec du Python, une extension peut prendre en charge des commandes, ajouter un bureau (fenêtres, saisie, clics), des phrases,
 des messages et des tables de contacts ; la liste des accroches est en tête de `athena/extensions.py`. Elle apparaît
-comme un module dans `athena ui`. C'est du code exécuté avec vos droits, chargé au démarrage.
+comme un module dans `athena config`. C'est du code exécuté avec vos droits, chargé au démarrage.
 
 ## Configuration (`~/.config/athena/config.yaml`)
 

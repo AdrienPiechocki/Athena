@@ -96,7 +96,7 @@ def people_path() -> Path:
 
 
 def read_people(path: Path | None = None) -> dict[str, dict[str, str]]:
-    """Les tables enregistrées par `athena ui` ; chacune REMPLACE celle de config.yaml."""
+    """Les tables enregistrées par `athena config` ; chacune REMPLACE celle de config.yaml."""
     path = path or people_path()
     try:
         data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}

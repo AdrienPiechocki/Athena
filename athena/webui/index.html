@@ -68,7 +68,7 @@ function say(text, bad = false) {
 async function api(path, body) {
   const options = { headers: { "X-Athena-Token": token } };
   if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
-  const reply = await fetch(path, options).catch(() => { throw new Error("`athena ui` ne répond plus"); });
+  const reply = await fetch(path, options).catch(() => { throw new Error("`athena config` ne répond plus"); });
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error);
   return data;

@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("commands", help="lister les commandes")
     p.add_argument("--lang", choices=["fr", "en"])
     p.set_defaults(fn=cmd_commands)
-    p = sub.add_parser("ui", help="interface : créer des commandes, activer les modules")
+    p = sub.add_parser("config", help="interface : créer des commandes, activer les modules")
     p.add_argument("--port", type=int, default=8737)
     p.add_argument("--no-browser", action="store_true", help="affiche l'adresse sans ouvrir le navigateur")
     p.set_defaults(fn=cmd_ui)
