@@ -1,0 +1,33 @@
+"""« le fichier sélectionné » : celui de l'explorateur, puis « envoie-le à X »."""
+import pytest
+
+from athena import attach, context, memory, windows
+from athena.commands import load_commands
+from athena.config import DEFAULTS
+from athena.engine import Engine
+
+
+@pytest.fixture
+def scene(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    file = tmp_path / "rapport final.pdf"
+    file.write_text("x")
+    dolphin = {"wid": 1, "app_id": "org.kde.dolphin", "title": "Documents"}
+    monkeypatch.setattr(context, "gather", lambda *a: context.Context(windows=[dolphin], active=dolphin))
+    monkeypatch.setattr(attach, "clipboard_files", lambda: [file])
+    monkeypatch.setattr(attach, "_held", float("-inf"))
+    monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
+    return file
+
+
+def test_copy_selected(scene, capsys):
+    Engine(dict(DEFAULTS), load_commands(), dry_run=True).run_command({"fr": "copie le fichier sélectionné"})
+    out = capsys.readouterr().out
+    assert "[dry-run]" in out and "J'ai copié rapport final.pdf" in out and "Vers quel dossier" not in out
+    assert memory.last() == scene
+    assert attach.pronoun("je veux que tu l envoies à antonin sur discord") == "joins cela à antonin sur discord"
+
+
+def test_pronoun_needs_a_copied_file(scene):
+    assert attach.pronoun("envoie le à antonin") == "envoie le à antonin"
+    assert attach.pronoun("envoie le message à antonin") == "envoie le message à antonin"

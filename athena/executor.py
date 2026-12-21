@@ -12,7 +12,7 @@ from pathlib import Path
 from difflib import SequenceMatcher
 from urllib.parse import quote_plus, urlparse
 
-from . import appui, audio, bookmarks, browser, context, desktop, fileops, files, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
+from . import appui, attach, audio, bookmarks, browser, context, desktop, fileops, files, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -33,7 +33,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}", "no_choice": "Je ne connais pas le choix {value}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_selection": "Rien n'est sélectionné", "one_file": "Sélectionnez un seul fichier", "copied_file": "J'ai copié {name}", "files": "{count} fichiers", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -49,7 +49,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}", "no_choice": "I don't know the choice {value}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_selection": "Nothing is selected", "one_file": "Select a single file", "copied_file": "I copied {name}", "files": "{count} files", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -134,6 +134,27 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         fileops.STATUS["failed"] = True
         return msgs["no_selection"]
     match = replace(match, slots=slots)
+    what = str(match.slots.get("what", ""))
+    if (cmd.builtin == "attach" or str(cmd.builtin).startswith("fs_")) and attach.SELECTED.search(what):
+        try:
+            picked = attach.selected(cfg, dry_run, env)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            fileops.STATUS["failed"] = True
+            return _err_msg(e, msgs)
+        rest = attach.SELECTED.sub("cela", what, count=1)
+        copy_only = cmd.builtin == "fs_copy" and rest == "cela"   # « copie le fichier sélectionné » : sans destination
+        if not picked or len(picked) > 1 and not copy_only:
+            fileops.STATUS["failed"] = True
+            return msgs["one_file" if picked else "no_selection"]
+        memory.remember(picked[-1])
+        attach.hold()
+        if copy_only:
+            fileops.clear()
+            fileops.STATUS["failed"] = False
+            name = picked[0].name if len(picked) == 1 else msgs["files"].format(count=len(picked))
+            return msgs["copied_file"].format(name=name)
+        match = replace(match, slots={**match.slots, "what": rest})
     ctx = {**_context(lang), **match.slots}
 
     for hook in BEFORE:   # une extension prend la commande en charge, ou laisse faire (None)

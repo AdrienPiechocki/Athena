@@ -8,7 +8,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import appui, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web, windows
+from . import appui, attach, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web, windows
 from .commands import SLOT_RE, Command
 from .config import BOOKS
 from .executor import execute
@@ -549,6 +549,7 @@ class Engine:
 
     def _attachments(self, text: str) -> str:
         """« envoie le fichier X à Thibaut » : une extension dit comment le joindre."""
+        text = attach.pronoun(text)
         for rewrite in REWRITES:
             if (new := rewrite(text, self.cfg)) != text:
                 return new

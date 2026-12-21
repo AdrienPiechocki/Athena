@@ -5,13 +5,70 @@ import mimetypes
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
-from . import windows
+from . import context, situation, windows
 
 _TO_MAIL = re.compile(r"\s*\b(?:au|dans (?:le|mon)|to the) (?:e-?mail|mail|courriel|brouillon)$", re.I)
 _TO_CHAT = re.compile(r"\s*\b(?:(?:au|dans le|to the) message|(?:à|dans) la conversation)$", re.I)
 _AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an attachment$", re.I)
+
+
+# « le fichier sélectionné » : celui de l'explorateur de fichiers, pas un fichier qui s'appellerait « sélectionné »
+SELECTED = re.compile(r"\b(?:(?:le|la|les|mon|ma|mes|ce) )?(?:fichiers?|documents?|photos?|images?|vid[ée]os?|pdf) "
+                      r"s[ée]lectionn[ée]e?s?\b|\b(?:(?:the|my) )?selected (?:files?|documents?|pictures?)\b", re.I)
+_SEND_IT = (r"(?:(?:je (?:veux|voudrais) que )?tu (?:peux )?)?"
+            r"(?:l['’ ] ?envo(?:ie|ies|yer)|envoies?[- ](?:le|la|les)) (?:à|a) (?P<name>[\w' -]+?)$")
+_IT = re.compile("^" + _SEND_IT, re.I)
+_COPY_THEN_IT = re.compile(r"^(?P<head>.*?(?:" + SELECTED.pattern + r").*?) (?:et|puis) " + _SEND_IT, re.I)
+_held = float("-inf")   # quand un fichier sélectionné a été copié : « envoie-le à X » le désigne alors
+HOLD = 120.0
+
+
+def hold() -> None:
+    global _held
+    _held = time.monotonic()
+
+
+def pronoun(text: str) -> str:
+    """« envoie-le à X » après avoir copié un fichier : le joindre. Sinon le texte tel quel."""
+    if found := _COPY_THEN_IT.search(text):
+        return f"{found['head']} puis joins cela à {found['name']}"
+    found = _IT.search(text) if time.monotonic() - _held < HOLD else None
+    return f"joins cela à {found['name']}" if found else text
+
+
+def clipboard_files() -> list[Path]:
+    """Les fichiers du presse-papiers ; [] s'il n'en contient pas."""
+    if not shutil.which("wl-paste"):
+        return []
+    try:
+        out = subprocess.run(["wl-paste", "--type", "text/uri-list"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [Path(unquote(urlsplit(x.strip()).path)) for x in out.splitlines() if x.startswith("file://")]
+
+
+def selected(cfg: dict, dry: bool, env) -> list[Path]:
+    """Copie (Ctrl+C) ce qui est sélectionné dans l'explorateur de fichiers et le renvoie."""
+    apps = situation.APPS["files"]
+    wins = ([env.active] if env.active else []) + env.windows if env else []
+    win = next((w for w in wins if context.app_key(w) in apps), None)
+    if not win:
+        return []
+    windows.window_action_wid("focus", win["wid"], dry, cfg)
+    if not dry:
+        # vidé d'abord : sans sélection, on ne doit pas reprendre un fichier copié auparavant
+        subprocess.run(["wl-copy", "--clear"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        time.sleep(0.3)
+    windows.keys("ctrl+c", cfg, dry)
+    for _ in range(10):
+        if found := clipboard_files():
+            return found
+        time.sleep(0 if dry else 0.1)
+    return []
 
 
 def destination(spoken: str, phrase: str) -> tuple[str, bool, bool]:
