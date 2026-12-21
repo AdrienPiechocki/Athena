@@ -86,7 +86,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "app_open":   # « ouvre youtube » : pas une application, mais un onglet ou un marque-page ?
         spoken = str(ctx.get("app", ""))
-        if browser.split_suffix(spoken)[1] is not None or not resolve_app(spoken, cfg.get("app_aliases")):
+        if browser.split_suffix(spoken)[1] is not None or not resolve_app(spoken, cfg.get("app_aliases"), min_score=0.9):   # une ressemblance passe après
             said = _open_page(match, spoken, cfg, dry_run, env, msgs)
             if said:
                 return said

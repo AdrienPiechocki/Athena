@@ -475,7 +475,7 @@ def test_open_focuses_existing_app_instead_of_relaunching(monkeypatch):
     spawned = []
     monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
-    monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None: {"firefox": "firefox", "gimp": "gimp"}.get(spoken))
+    monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None, **k: {"firefox": "firefox", "gimp": "gimp"}.get(spoken))
     out = execute(R["fr"].search("ouvre firefox")[0], dict(DEFAULTS), env=_env())
     assert out == "Je passe sur Firefox" and calls == [["cyberrealm-exec", "focus", "2"]] and not spawned
     execute(R["fr"].search("ouvre gimp")[0], dict(DEFAULTS), env=_env())            # pas ouverte : lancée
@@ -1303,7 +1303,7 @@ def test_open_falls_back_to_tab_then_bookmark(monkeypatch):
     monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setattr("athena.executor.resolve_app",   # comme le vrai : un nom d'appli parmi les mots suffit
-                        lambda spoken, aliases=None: "firefox" if "firefox" in spoken else None)
+                        lambda spoken, aliases=None, **k: "firefox" if "firefox" in spoken else None)
     monkeypatch.setattr(bookmarks, "load", lambda key="": MARKS)
     say = lambda t, **k: execute(R["fr"].search(t)[0], dict(DEFAULTS), **k)
 
@@ -1320,3 +1320,23 @@ def test_open_falls_back_to_tab_then_bookmark(monkeypatch):
     monkeypatch.setattr("athena.windows.cyberrealm_find",
                         lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
     assert say("ouvre youtube", env=_env()) == "Voilà"          # onglet déjà ouvert : on y va
+
+
+def test_twitch_is_not_itch(monkeypatch):
+    from athena import apps, bookmarks
+    from athena.executor import execute
+    entries = {"io.itch.itch": ["itch", "itch"], "discord": ["Discord"], "org.kde.konsole": ["Konsole"]}
+    assert apps.resolve_app("twitch", entries=entries) is None
+    assert apps.resolve_app("itch", entries=entries) == "io.itch.itch"
+    assert apps.resolve_app("discort", entries=entries) == "discord"       # la tolérance d'oreille reste
+    assert apps.resolve_app("discort", entries=entries, min_score=0.9) is None
+
+    _spy(monkeypatch)
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr(apps, "desktop_entries", lambda: entries)
+    monkeypatch.setattr(bookmarks, "load", lambda key="": [{"title": "Discort, le jeu", "url": "https://d.test/"},
+                                                           {"title": "Discort", "url": "https://e.test/"}])
+    execute(R["fr"].search("ouvre discort")[0], dict(DEFAULTS))            # la page exacte avant l'appli ressemblante
+    assert spawned == [["xdg-open", "https://e.test/"]]

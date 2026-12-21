@@ -46,7 +46,8 @@ def _norm(s: str) -> str:
     return strip_accents(s.lower()).strip()
 
 
-def resolve_app(spoken: str, aliases: dict[str, str] | None = None, entries=None) -> str | None:
+def resolve_app(spoken: str, aliases: dict[str, str] | None = None, entries=None, min_score: float = 0.7) -> str | None:
+    """min_score=0.9 : seulement un nom exact (ou un mot entier du nom), pas une simple ressemblance."""
     q = _norm(spoken)
     q = _norm((aliases or {}).get(q, q))
     best, best_s = None, 0.0
@@ -57,8 +58,10 @@ def resolve_app(spoken: str, aliases: dict[str, str] | None = None, entries=None
                 s = 1.0
             elif q in n.split() or n in q.split():
                 s = 0.9
+            elif n in q and len(q) - len(n) >= 2:
+                s = 0.0   # « twitch » n'est pas « itch »
             else:
                 s = SequenceMatcher(None, q, n).ratio()
             if s > best_s:
                 best, best_s = app_id, s
-    return best if best_s >= 0.7 else None
+    return best if best_s >= min_score else None
