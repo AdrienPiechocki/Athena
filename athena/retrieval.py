@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from . import browser
 from .commands import SLOT_RE, Command
-from .text import PREFIX_SIM, strip_accents, STOP, best_number_run, similar, tokenize
+from .text import PREFIX_SIM, strip_accents, STOP, best_number_run, is_number_token, similar, tokenize
 
 FUZZY = 0.84  # similarité minimale entre un mot dit et un mot attendu
 
@@ -178,6 +178,11 @@ class Retriever:
                 if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
                     return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
                 values[name] = " ".join(raw[i] for i in idx)
+                if spec.get("ordinal"):   # « ouvre LE DERNIER mail » ; « ouvre proton mail » est un nom
+                    words = [norm[i] for i in idx if norm[i] not in STOP and norm[i] != "e"]
+                    if not words or not all(is_number_token(w) or w in ("dernier", "derniere", "last", "numero", "number")
+                                            for w in words):
+                        return None
                 if spec.get("type") == "browser" and browser.named(values[name]) is None:
                     return None  # « nouvel onglet dans X » : X doit être un navigateur
                 if spec.get("type") == "audio" and not (

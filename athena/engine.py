@@ -5,7 +5,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import browser, context, fileops, memory
+from . import bookmarks, browser, context, fileops, memory, vocabulary, web
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -16,6 +16,11 @@ TXT = {
     "en": {"listening": "Yes?", "unknown": "Sorry, I didn't understand", "sure": "Are you sure?", "cancel": "Cancelled"},
 }
 CONJ = {"et", "and", "puis", "ensuite", "then"}  # séparent deux commandes dans une même phrase
+# « va sur proton ouvre le mail… » : le « et » est court, il se perd. Un verbe suivi d'un article ouvre une 2e demande.
+HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", "close", "click", "go", "show", "launch"}
+AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
+MAIL_WORDS = {"mail", "message", "courriel", "email"}
+NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
 
@@ -80,6 +85,21 @@ class Engine:
         return [" ".join(c) for c in clauses if c]
 
     @staticmethod
+    def split_verbs(clause: str) -> list[str]:
+        """Coupe là où un nouvel ordre commence sans « et »."""
+        raw, norm = tokenize(clause)
+        cuts = [0] + [i for i in range(2, len(norm) - 1)
+                      if norm[i] in HEADS and norm[i + 1] in AFTER_HEAD and norm[i - 1] not in NOT_BEFORE]
+        parts = [" ".join(raw[a:b]) for a, b in zip(cuts, cuts[1:] + [len(raw)])]
+        # « ouvre proton le mail de x » : le verbe du mail a été sous-entendu ou avalé
+        for i in range(2, len(norm) - 1):
+            if len(cuts) == 1 and norm[i] in ("le", "the") and norm[i + 1] in MAIL_WORDS \
+                    and norm[i - 1] not in HEADS | NOT_BEFORE | {"sur", "dans", "de", "a", "moi", "on", "in"}:
+                verb = "open" if norm[i] == "the" else "ouvre"
+                return [" ".join(raw[:i]), f"{verb} " + " ".join(raw[i:])]
+        return parts
+
+    @staticmethod
     def head_verb(phrase: str) -> str:
         """Premier mot de la phrase d'exemple (« ferme l'onglet {tab} » -> « ferme »), hérité par « … et l'explorateur »."""
         raw = tokenize(SLOT_RE.sub(" ", phrase))[0]
@@ -104,9 +124,16 @@ class Engine:
         for lang, text in texts.items():
             r = self.retrievers.get(lang)
             clauses = self.split_clauses(text) if r and text else []
-            if len(clauses) < 2:
+            if not clauses:
                 continue
             whole = r.search(text)
+            # dans une recherche ou un message dicté, un verbe fait partie du texte
+            free_text = bool(whole) and whole[0].score >= self.cfg["threshold"] and any(
+                sp.get("joined") and sp.get("type") == "text" for sp in whole[0].command.slots.values())
+            if not free_text:
+                clauses = [part for c in clauses for part in self.split_verbs(c)]
+            if len(clauses) < 2:
+                continue
             if whole and whole[0].score >= self.cfg["threshold"] and any(
                     sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
                     for name, sp in whole[0].command.slots.items()) \
@@ -125,6 +152,39 @@ class Engine:
                 if best is None or score > best[0]:
                     best = (score, plan)
         return best[1] if best else None
+
+    # -- noms propres : seconde écoute --------------------------------------
+    def known_names(self) -> dict[str, str]:
+        env = context.gather(self.cfg, self.registry)
+        seen = web.labels() + [t["title"] for t in env.tabs]
+        running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
+        marks = [n for m in bookmarks.load()[-20:] for n in vocabulary.names_in(m["title"])]
+        contacts = list(self.cfg.get("contacts") or {})
+        return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
+
+    def refine(self, texts: dict[str, str], ear) -> dict[str, str]:
+        """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus."""
+        if self.pending or fileops.pending():
+            return texts
+        armed = time.monotonic() < self.armed_until
+        rest = {l: (r if woke else t) for l, t in texts.items() for woke, r in [self.split_wake(t)] if woke or armed}
+        if not any(rest.values()):   # pas pour Athena
+            return texts
+        free = self.best_match(rest)
+        if free and not free.slots:  # commande sans valeur (« monte le volume ») : déjà comprise
+            return texts
+        names = self.known_names()
+        for lang in texts:   # la première langue qui convient : écoutée en anglais, du français donne du charabia sûr de lui
+            phrases, said = vocabulary.grammar(names, lang, self.wakes[0], lambda w: ear.known(lang, w))
+            if not phrases:
+                continue
+            heard, confidence = ear.decode(lang, phrases)
+            fixed = vocabulary.restore(heard, said)
+            if fixed and "[unk]" not in heard and confidence >= vocabulary.MIN_CONFIDENCE \
+                    and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}):
+                print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f})")
+                return {lang: fixed}
+        return texts
 
     # -- flux principal -------------------------------------------------
     def on_utterance(self, texts: dict[str, str]) -> str:
@@ -247,6 +307,7 @@ class Engine:
         for i, m in enumerate(plan):
             env = context.gather(self.cfg, self.registry)
             env.just_opened = just_opened          # « ouvre brave et youtube » : youtube dans Brave
+            env.page_next = i + 1 < len(plan) and str(plan[i + 1].command.builtin).startswith("page_")
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
             said.append(execute(m, self.cfg, self.dry_run, env))

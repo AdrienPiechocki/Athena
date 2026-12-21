@@ -41,6 +41,21 @@ athena commands --lang en
 pytest
 ```
 
+## Noms propres et d'entreprises
+
+La reconnaissance remplace souvent « ANFR » ou « Proton » par des mots sans rapport. Quand une commande porte sur un
+nom, Athena **réécoute la même phrase** en sachant quels noms sont possibles : ceux ajoutés à la main, vos contacts,
+les expéditeurs et boutons affichés, les onglets, les applications ouvertes, les derniers marque-pages (60 au plus).
+
+```bash
+athena word add ANFR                      # un sigle est épelé : « a n f r »
+athena word add Doctolib docteur libe     # sinon, écrivez la prononciation avec des mots courants
+athena word list
+```
+
+Un nom ajouté à la main est prioritaire. La console affiche `nom reconnu : …` quand la seconde écoute l'emporte.
+Elle peut se tromper de nom : les actions qui envoient ou suppriment demandent toujours confirmation.
+
 ## Alias de mots (corriger la reconnaissance)
 
 La reconnaissance confond parfois des mots qui se prononcent pareil (« mais le volume » pour « mets le volume »).
@@ -61,6 +76,7 @@ commande ; le texte libre (recherches, pseudos) garde les mots tels que dits.
 Une phrase peut enchaîner plusieurs commandes avec « et », « puis », « ensuite » (ou `and`, `then`) :
 « ferme l'onglet actif de firefox et l'explorateur de fichiers », « monte le volume puis verrouille l'écran ».
 
+- Le « et », court, se perd parfois : un verbe suivi d'un article (« … **ouvre le** mail ») ouvre aussi une nouvelle demande.
 - Une partie sans verbe **hérite de celui de la précédente** (« … et l'explorateur de fichiers » = « ferme l'explorateur… »).
 - Les commandes s'exécutent dans l'ordre, et le contexte est relevé avant chacune.
 - Athena ne découpe pas quand « et » fait partie d'une valeur : recherche (« cherche chats et chiens »), pseudo,
@@ -186,6 +202,25 @@ après un redémarrage.
 Pendant 60 s après une action (`followup_seconds`, 0 pour désactiver), une phrase qui commence par « maintenant » et
 contient un pronom est acceptée sans redire « Athena ». La mémoire est dans `~/.local/share/athena/memory.json` :
 supprimez ce fichier pour l'effacer.
+
+## Agir dans les pages web (Firefox)
+
+« clique sur le premier mail », « ouvre le mail de Paul », « clique sur la troisième vidéo », « clique sur le bouton
+répondre », « descends la page », « tout en haut de la page », « page précédente ».
+
+```bash
+athena browser install   # déclare l'hôte à Firefox et explique comment ajouter l'extension
+athena browser status
+```
+
+- L'action porte sur l'onglet affiché de la dernière fenêtre Firefox utilisée.
+- L'extension a accès à toutes les pages (mails compris), mais ne lit rien sans une demande d'Athena et n'envoie rien
+  sur le réseau : elle parle à Athena par le « native messaging » de Firefox et un socket réservé à votre utilisateur.
+- Un bouton ou un lien qui envoie, supprime, paie… (« Envoyer », « Supprimer ») demande confirmation.
+- Listes reconnues : Proton Mail, Gmail, Outlook, Roundcube, Nextcloud Mail, résultats de recherche, YouTube, Twitch ;
+  ailleurs, la principale série d'éléments semblables. Ces repères dépendent des sites et peuvent changer
+  (`athena/webext/page.js`). Testé sur des pages factices, **pas encore sur les vrais sites**.
+- Firefox uniquement. Les pages internes (`about:`, addons.mozilla.org) sont interdites aux extensions.
 
 ## Fenêtres ouvertes
 

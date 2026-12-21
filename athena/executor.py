@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from . import audio, bookmarks, browser, context, fileops, files, memory, tray, windows
+from . import audio, bookmarks, browser, context, fileops, files, memory, tray, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import strip_accents
@@ -88,6 +88,11 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
 
+    if str(cmd.builtin).startswith("page_"):
+        if env and env.backend and not env.browser_windows():
+            return msgs["no_browser"]
+        return web.run(cmd.builtin, str(match.slots.get("what", "")), lang, dry_run, cfg)
+
     if str(cmd.builtin).startswith(("fs_", "sys_")):
         return fileops.run(cmd.builtin, str(match.slots.get("what", "")), cfg, lang, dry_run,
                            show=lambda found: _show_results(found, lang, dry_run),
@@ -100,7 +105,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "app_open":   # « ouvre youtube » : pas une application, mais un onglet ou un marque-page ?
         spoken = str(ctx.get("app", ""))
-        if browser.split_suffix(spoken)[1] is not None or not resolve_app(spoken, cfg.get("app_aliases"), min_score=0.9):   # une ressemblance passe après
+        if (env and env.page_next) or browser.split_suffix(spoken)[1] is not None or not resolve_app(spoken, cfg.get("app_aliases"), min_score=0.9):   # une ressemblance passe après
             said = _open_page(match, spoken, cfg, dry_run, env, msgs)
             if said:
                 return said

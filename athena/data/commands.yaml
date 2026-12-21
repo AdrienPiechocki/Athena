@@ -756,3 +756,56 @@
   phrases:
     fr: ["ouvre son dossier", "ouvre le dossier de cela"]
     en: ["open its folder", "open the folder of cela"]
+
+# --- Agir dans la page affichée (extension Firefox, voir web.py) ---
+
+- id: page.click
+  builtin: page_click
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}"]
+    en: ["click on {what}", "click {what}"]
+
+- id: page.mail
+  builtin: page_mail
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre le mail {what}", "ouvre le message {what}"]
+    en: ["open the email {what}", "open the mail {what}"]
+
+- id: page.mail_nth           # « ouvre le premier mail »
+  builtin: page_mail
+  slots: {what: {type: rest, ordinal: true, joined: true}}
+  phrases:
+    fr: ["ouvre {what} mail", "ouvre {what} message", "affiche {what} mail"]
+    en: ["open {what} mail", "open {what} email"]
+
+- id: page.down
+  builtin: page_down
+  phrases:
+    fr: ["descends la page", "fais défiler la page", "descends dans la page"]
+    en: ["scroll down", "scroll down the page"]
+
+- id: page.up
+  builtin: page_up
+  phrases:
+    fr: ["remonte la page", "remonte dans la page"]
+    en: ["scroll up", "scroll up the page"]
+
+- id: page.top
+  builtin: page_top
+  phrases:
+    fr: ["tout en haut de la page", "haut de la page"]
+    en: ["scroll to the top", "top of the page"]
+
+- id: page.bottom
+  builtin: page_bottom
+  phrases:
+    fr: ["tout en bas de la page", "bas de la page"]
+    en: ["scroll to the bottom", "bottom of the page"]
+
+- id: page.back
+  builtin: page_back
+  phrases:
+    fr: ["page précédente", "reviens à la page précédente"]
+    en: ["previous page", "go back a page"]

@@ -1,0 +1,109 @@
+"""Noms propres : prononciation, candidats, seconde écoute (la reconnaissance est simulée)."""
+import pytest
+
+from athena import vocabulary
+from athena.commands import load_commands
+from athena.config import DEFAULTS
+from athena.engine import Engine
+
+KNOWN = {"a", "n", "f", "r", "proton", "next", "cloud"}.__contains__
+
+
+@pytest.mark.parametrize("name,ways", [
+    ("ANFR", ["a n f r", "n f r"]), ("Proton", ["proton"]), ("Nextcloud", ["next cloud"]), ("Xyzzyq", []),
+])
+def test_pronounce(name, ways):
+    assert vocabulary.pronounce(name, KNOWN) == ways
+
+
+def test_names_and_priority():
+    assert "France Travail" in vocabulary.names_in("France Travail — votre dossier")
+    out = vocabulary.collect({"ANFR": ""}, [], ["Proton " + " ".join(f"Nom{i}" for i in range(200))], ["Athena"])
+    assert next(iter(out)) == "ANFR" and len(out) == vocabulary.MAX_NAMES and "Athena" not in out
+
+
+def test_restore():
+    said = {"a n f r": "ANFR"}
+    assert vocabulary.restore("athena ouvre le mail de a n f r", said) == "athena ouvre le mail de anfr"
+    assert vocabulary.restore("athena monte le volume", said) is None
+
+
+class Ear:
+    def __init__(self, heard, confidence=0.97):
+        self.heard, self.confidence, self.calls = heard, confidence, 0
+
+    def known(self, lang, word):
+        return KNOWN(word)
+
+    def decode(self, lang, phrases):
+        self.calls += 1
+        return (self.heard, self.confidence) if lang == "fr" else ("[unk]", 1.0)
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    e = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    monkeypatch.setattr(e, "known_names", lambda: {"ANFR": ""})
+    return e
+
+
+FREE = {"fr": "athena ouvre le mail de argent", "en": ""}
+
+
+def test_second_listen_finds_the_name(engine):
+    ear = Ear("athena ouvre le mail de a n f r")
+    assert engine.refine(FREE, ear) == {"fr": "athena ouvre le mail de anfr"}
+
+
+@pytest.mark.parametrize("heard,confidence", [
+    ("athena ouvre le mail de a n f r", 0.6), ("athena ouvre [unk] a n f r", 0.99), ("ouvre le mail de a n f r", 0.99),
+])
+def test_doubtful_second_listen_is_ignored(engine, heard, confidence):
+    assert engine.refine(FREE, Ear(heard, confidence)) == FREE
+
+
+@pytest.mark.parametrize("text", ["athena monte le volume", "ouvre le mail de argent"])
+def test_no_second_listen_when_useless(engine, text):
+    ear = Ear("athena ouvre le mail de a n f r")
+    assert engine.refine({"fr": text}, ear) == {"fr": text} and not ear.calls
+
+
+def test_command_words_are_not_names():
+    _, said = vocabulary.grammar({"Mail": "", "Proton": ""}, "fr", "athena", {"mail", "proton"}.__contains__)
+    assert list(said) == ["proton"]
+
+
+@pytest.mark.parametrize("text,ids", [
+    ("va de proton ouvre le mail de anfr", ["window.focus", "page.mail"]),          # phrase réellement entendue
+    ("va sur proton clique sur le premier mail", ["window.focus", "page.click"]),
+    ("ouvre firefox ferme la fenêtre discord", ["app.open", "cyberrealm.close"]),
+])
+def test_two_orders_without_et(engine, text, ids):
+    plan = engine.plan_compound({"fr": text})
+    assert plan and [m.command.id for m in plan] == ids
+
+
+@pytest.mark.parametrize("text", [
+    "cherche comment on ouvre le capot", "écris à paul ouvre la porte", "ouvre le mail de paul",
+    "je veux que tu ouvres le terminal",
+])
+def test_one_order_stays_whole(engine, text):
+    assert engine.plan_compound({"fr": text}) is None
+
+
+def test_mail_order_is_split_from_open(engine):              # phrase réellement entendue
+    plan = engine.plan_compound({"fr": "ouvre proton le mail de n f r"})
+    assert plan and [m.command.id for m in plan] == ["app.open", "page.mail"]
+
+
+def test_proton_means_the_tab_before_a_mail(engine, monkeypatch, capsys):
+    from athena import context
+    tabs = [{"title": "Boite de réception | Proton Mail", "url": "https://mail.proton.me/u/0", "pos": 1,
+             "window": 0, "browser": "firefox"}]
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], tabs=tabs, backend="cyberrealm",
+                          commands=engine.registry)
+    monkeypatch.setattr("athena.context.gather", lambda *a: env)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: "proton.vpn.app.gtk")
+    engine.run_command({"fr": "ouvre proton le mail de n f r"})
+    out = capsys.readouterr().out
+    assert "gtk-launch" not in out and "vérification du titre" in out

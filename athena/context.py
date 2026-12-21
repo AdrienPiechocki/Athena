@@ -31,6 +31,7 @@ class Context:
     tabs: list[dict] = field(default_factory=list)
     extra_browsers: list = field(default_factory=list)  # app_id déclarés dans la config (`browsers`)
     just_opened: str = ""                             # navigateur lancé par la commande précédente de la phrase
+    page_next: bool = False                            # la commande suivante de la phrase agit dans une page
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     tray: list[dict] = field(default_factory=list)     # icônes de la barre système
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)

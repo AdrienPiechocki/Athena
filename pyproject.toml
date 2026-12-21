@@ -20,4 +20,4 @@ athena = "athena.cli:main"
 include = ["athena*"]
 
 [tool.setuptools.package-data]
-athena = ["data/*.yaml"]
+athena = ["data/*.yaml", "webext/*"]

@@ -27,6 +27,7 @@ def cmd_run(args, cfg, commands) -> int:
     device = int(args.device) if args.device and args.device.isdigit() else args.device
     listener = Listener(paths, device)
     engine = Engine(cfg, commands, args.dry_run, speaker=lambda t, l: (tts.speak(t, l), listener.flush()))
+    listener.refine = engine.refine
     print(f"Athena écoute ({', '.join(paths)}). Dites « Athena » puis votre commande. Ctrl+C pour quitter.")
     try:
         for texts in listener:
@@ -94,6 +95,9 @@ def cmd_doctor(args, cfg, commands) -> int:
         print("  ! aucun outil de saisie utilisable : installez ydotool et lancez son démon (ydotoold)")
     print("autres :", ", ".join(f"{t}={ok(shutil.which(t))}" for t in
           ("notify-send", "rg", "gio", "espeak-ng", "pactl", "playerctl", "brightnessctl", "nmcli")))
+    from . import web
+    reply = web.request({"action": "scroll", "to": "none"})[1]
+    print("extension Firefox :", "elle répond" if reply else "ne répond pas (athena browser install)")
     for lang in cfg["languages"]:
         print(f"modèle vocal {lang} : {'ok' if models.find_model(lang, cfg) else 'ABSENT (athena models download ' + lang + ')'}")
     return 0
@@ -115,6 +119,68 @@ def cmd_context(args, cfg, commands) -> int:
 def cmd_models(args, cfg, commands) -> int:
     for lang in args.langs:
         print("->", models.download(lang))
+    return 0
+
+
+def cmd_browser(args, cfg, commands) -> int:
+    """Installer ou vérifier le lien avec Firefox (clics et défilement dans les pages)."""
+    from . import web
+    if args.action == "status":
+        _, reply = web.request({"action": "scroll", "to": "none"})
+        print("extension Firefox : " + ("elle répond" if reply else "ne répond pas (athena browser install)"))
+        return 0 if reply else 1
+    archive, source = web.install()
+    print(f"""Hôte déclaré à Firefox. Il reste à ajouter l'extension, au choix :
+
+  Essai (à refaire à chaque démarrage de Firefox) :
+    about:debugging#/runtime/this-firefox → « Charger un module complémentaire temporaire… »
+    → {source / 'manifest.json'}
+
+  Définitif (signature gratuite par Mozilla, extension non publiée) :
+    https://addons.mozilla.org/developers/ → « Soumettre un module » → « Par vous-même »
+    → envoyez {archive}, puis ouvrez le fichier .xpi signé dans Firefox.
+
+Vérifiez ensuite avec : athena browser status""")
+    return 0
+
+
+def cmd_word(args, cfg, commands) -> int:
+    """Noms propres à reconnaître : `athena word add ANFR`, `athena word add Doctolib docteur libe`."""
+    from . import vocabulary
+    words = vocabulary.read()
+    name = args.name
+    if args.action == "list":
+        for k, v in sorted(words.items()):
+            print(f"  {k}" + (f"  (dit « {v} »)" if v else ""))
+        if not words:
+            print("  aucun nom. Exemple : athena word add ANFR")
+        return 0
+    if not name:
+        print("usage : athena word add|remove <nom> [prononciation]")
+        return 2
+    if args.action == "remove":
+        if words.pop(name, None) is None:
+            print(f"« {name} » n'est pas dans la liste")
+            return 1
+        vocabulary.write(words)
+        return 0
+    how = " ".join(args.said).lower()
+    words[name] = how
+    vocabulary.write(words)
+    print(f"ok : {name}   ({vocabulary.path()})")
+    try:
+        import vosk
+        vosk.SetLogLevel(-1)
+        for lang in cfg["languages"]:
+            if model := models.find_model(lang, cfg):
+                m = vosk.Model(str(model))
+                known = lambda w: m.vosk_model_find_word(w) >= 0
+                ways = [how] if how and all(map(known, how.split())) else [] if how else vocabulary.pronounce(name, known)
+                print(f"  [{lang}] " + (" / ".join(f"« {w} »" for w in ways) if ways else
+                      f"le modèle ne connaît pas ces mots : écrivez la prononciation avec des mots courants, "
+                      f"ex. athena word add {name} …"))
+    except ImportError:
+        pass
     return 0
 
 
@@ -179,6 +245,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("heard", nargs="?", help="le mot tel que transcrit (ex. : mais)")
     p.add_argument("meant", nargs="?", help="le mot voulu (ex. : mets)")
     p.set_defaults(fn=cmd_alias)
+    p = sub.add_parser("browser", help="extension Firefox : cliquer dans les pages (install / status)")
+    p.add_argument("action", choices=["install", "status"])
+    p.set_defaults(fn=cmd_browser)
+    p = sub.add_parser("word", help="noms propres à reconnaître (add / remove / list)")
+    p.add_argument("action", choices=["add", "remove", "list"])
+    p.add_argument("name", nargs="?")
+    p.add_argument("said", nargs="*", help="comment il se prononce, en mots courants (facultatif)")
+    p.set_defaults(fn=cmd_word)
     p = sub.add_parser("models", help="gérer les modèles vocaux")
     p.add_argument("action", choices=["download"])
     p.add_argument("langs", nargs="*", default=["fr", "en"], choices=["fr", "en"])
