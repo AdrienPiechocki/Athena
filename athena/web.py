@@ -92,7 +92,7 @@ def navigate(url: str) -> bool:
 def click_file(words: list[str], timeout: float = 8.0) -> str:
     """Clique sur le fichier ou dossier nommé, en laissant à la page le temps de se charger. "ok", "none" ou ""."""
     end = time.monotonic() + timeout
-    answered = False
+    answered, tries = False, 0
     while True:
         time.sleep(0.6)
         path, reply = request({"action": "find", "kind": "file", "n": 1, "words": words})
@@ -104,6 +104,9 @@ def click_file(words: list[str], timeout: float = 8.0) -> str:
                 return "ok"
         if time.monotonic() >= end:
             return "none" if answered else ""
+        tries += 1
+        if reply and tries > 3:   # la liste n'affiche que les lignes visibles : on descend
+            request({"action": "scroll", "to": "down"})
 
 
 def labels() -> list[str]:

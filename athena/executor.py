@@ -678,11 +678,13 @@ def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Con
 
 def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """Affiche la racine des fichiers Nextcloud, puis clique sur le dossier : sa casse exacte n'a pas à être devinée."""
-    words = [w for w in tokenize(spoken)[1] if w not in STOP and w not in ("dossier", "folder")]
+    # « youtube de vidéos » : Vidéos puis youtube
+    path = [ws for part in reversed(re.split(r"\s+(?:de|du|dans|in|of)\s+", spoken))
+            if (ws := [w for w in tokenize(part)[1] if w not in STOP and w not in ("dossier", "folder")])]
     tabs = env.tabs if env and env.windows else []
     pages = [p for p in [*tabs, *bookmarks.load("")] if "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()]
     base = next((re.split(r"(?:/index\.php)?/apps/", p["url"])[0] for p in pages if "/apps/" in p.get("url", "")), "")
-    if not base or not words:
+    if not base or not path:
         return msgs["no_target"].format(target="Nextcloud")
     root = f"{base.rstrip('/')}/apps/files/files?dir=/"
     tab = next((t for t in tabs if t.get("url", "").startswith(base)), None)
@@ -690,12 +692,19 @@ def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: cont
         sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
         execute(sub, cfg, dry, env, tab=tab)
     if dry:
-        print("  [dry-run] nextcloud", root, words)
+        print("  [dry-run] nextcloud", root, path)
         return ""
-    if not (tab and web.navigate(root)):   # pas d'onglet, ou pas d'extension
-        subprocess.Popen(["xdg-open", root], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    found = web.click_file(words)
+    # d'abord dans le dossier déjà affiché (« … youtube » après avoir ouvert Vidéos), sinon depuis la racine
+    here = bool(tab) and "/apps/files" in tab.get("url", "")
+    found = web.click_file(path[0], timeout=1.5) if here else ""
+    if found != "ok":
+        if not (tab and web.navigate(root)):   # pas d'onglet, ou pas d'extension
+            subprocess.Popen(["xdg-open", root], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        found = web.click_file(path[0])
+    for words in path[1:]:
+        if found == "ok":
+            found = web.click_file(words)
     return "" if found == "ok" else msgs["no_folder" if found == "none" else "no_ext"].format(target=spoken)
 
 

@@ -144,4 +144,15 @@ def test_nextcloud_folder(engine, monkeypatch, capsys):       # phrase réelleme
     monkeypatch.setattr(bookmarks, "load", lambda key="": [
         {"title": "Nextcloud", "url": "https://cloud.example.org/apps/dashboard/"}])
     engine.run_command({"fr": "ouvre le dossier vidéo de next claude"})
-    assert "https://cloud.example.org/apps/files/files?dir=/ ['video']" in capsys.readouterr().out
+    assert "https://cloud.example.org/apps/files/files?dir=/ [['video']]" in capsys.readouterr().out
+    engine.run_command({"fr": "ouvre le dossier youtube de vidéos de nextcloud"})
+    assert "[['videos'], ['youtube']]" in capsys.readouterr().out
+
+
+def test_french_is_not_reheard_in_english(engine):            # phrase réellement entendue
+    class English(Ear):
+        def decode(self, lang, phrases):
+            return ("athena go to show a n f r", 0.95) if lang == "en" else ("[unk]", 1.0)
+
+    free = {"fr": "athena va dans le dossier machin", "en": "athena them to see you tube"}
+    assert engine.refine(free, English("")) == free

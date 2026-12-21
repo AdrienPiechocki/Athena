@@ -196,6 +196,12 @@ class Engine:
             return texts
         names = self.known_names()
         for lang in texts:   # la première langue qui convient : écoutée en anglais, du français donne du charabia sûr de lui
+            # une langue secondaire n'est réécoutée que si sa 1re écoute avait déjà un verbe de commande :
+            # sinon une phrase française, « reconnue » en anglais, devient un ordre imaginaire
+            r = self.retrievers.get(lang)
+            verbs = {w for p in (r.phrases if r else []) for w in tokenize(p.template)[1][:1]}
+            if lang != self.cfg["languages"][0] and not verbs & set(tokenize(texts[lang])[1]):
+                continue
             phrases, said = vocabulary.grammar(names, lang, self.wakes[0], lambda w: ear.known(lang, w))
             if not phrases:
                 continue
