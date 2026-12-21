@@ -271,7 +271,8 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             ctx["contact"], ctx["message"] = contact, message
             continue
         if spec.get("map") and name in ctx:
-            known = windows.resolve_mapped(str(ctx[name]), cfg.get(spec["map"]) or {}, strict=bool(spec.get("known_only")))
+            known = windows.resolve_mapped(windows.without_place(str(ctx[name])), cfg.get(spec["map"]) or {},
+                                           strict=bool(spec.get("known_only")))
             if known is None:   # écrire : jamais à un nom deviné
                 return msgs["no_contact"]
             ctx[name] = known

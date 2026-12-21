@@ -319,6 +319,11 @@ def resolve_mapped(spoken: str, mapping: dict[str, str], strict: bool = False) -
 _ON_DISCORD = re.compile(r"\s+(?:sur|on) discorde?$", re.I)   # où l'écrire, pas ce qu'il faut écrire
 
 
+def without_place(spoken: str) -> str:
+    """« thibaut sur discord » -> « thibaut »."""
+    return _ON_DISCORD.sub("", spoken)
+
+
 def split_contact(spoken: str, contacts: dict[str, str]) -> tuple[str, str]:
     """« jules bonjour ça va » -> (pseudo, « bonjour ça va »). Le contact doit être CONNU (config.yaml) :
     on n'écrit jamais à quelqu'un dont on a deviné le nom. Retourne ('', spoken) sinon."""
