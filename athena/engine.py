@@ -408,7 +408,8 @@ class Engine:
                 continue
             heard, confidence = ear.decode(lang, phrases)
             woke = self.split_wake(heard)[0]
-            text = heard.removeprefix(f"{self.wakes[0]} ")   # tel quel : split_wake perdrait les apostrophes
+            # tel quel (split_wake perdrait les apostrophes) ; « Athena » se dit aussi à la fin
+            text = heard.removeprefix(f"{self.wakes[0]} ").removesuffix(f" {self.wakes[0]}")
             ok = "[unk]" not in heard and confidence >= rescue.MIN_CONFIDENCE and (armed or woke) \
                 and rescue.is_sentence(text, known, lang) \
                 and bool(self.best_match({lang: text}, kinds))

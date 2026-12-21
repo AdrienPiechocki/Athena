@@ -91,3 +91,8 @@ def test_numbers_read_back(lang):
     for n in range(101):
         assert parse_number(tokenize(rescue.number(n, lang))[1]) == n
     assert parse_duration(["minute", "vingt"]) == 80
+
+
+def test_wake_word_heard_at_the_end(engine):   # phrase réellement entendue : « audio suivant athena »
+    assert say(engine, {"fr": "odieux suivant athéna"}, Ear("audio suivant athena")) == "confirm"
+    assert engine.guess[1] == "audio suivant"
