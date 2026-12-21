@@ -8,7 +8,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import appui, attach, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web, windows
+from . import appui, attach, bookmarks, browser, context, correction, delay, fileops, memory, rescue, situation, vocabulary, web, windows
 from .commands import SLOT_RE, Command
 from .config import BOOKS
 from .executor import execute
@@ -16,8 +16,10 @@ from .retrieval import Match, Retriever
 from .text import STOP, is_number_token, similar, strip_accents, tokenize
 
 TXT = {
-    "fr": {"listening": "Oui ?", "unknown": "Je n'ai pas compris", "sure": "Êtes-vous sûr ?", "cancel": "Annulé"},
-    "en": {"listening": "Yes?", "unknown": "Sorry, I didn't understand", "sure": "Are you sure?", "cancel": "Cancelled"},
+    "fr": {"listening": "Oui ?", "unknown": "Je n'ai pas compris", "sure": "Êtes-vous sûr ?", "cancel": "Annulé",
+           "guess": "Tu voulais dire « {} » ?"},
+    "en": {"listening": "Yes?", "unknown": "Sorry, I didn't understand", "sure": "Are you sure?", "cancel": "Cancelled",
+           "guess": "Did you mean “{}”?"},
 }
 CONJ = {"et", "and", "puis", "ensuite", "then"}  # séparent deux commandes dans une même phrase
 # « va sur proton ouvre le mail… » : le « et » est court, il se perd. Un verbe suivi d'un article ouvre une 2e demande.
@@ -91,6 +93,8 @@ class Engine:
         self.previous_at = 0.0
         self.queued: list[Match] = []          # suite d'une phrase composée, en attente d'une réponse
         self.pending: tuple[Match, float, context.Context] | None = None
+        self.heard_again: tuple[str, str] | None = None   # (langue, phrase) réentendue pour ce qui n'est pas compris
+        self.guess: tuple[str, str, float] | None = None  # « Tu voulais dire … ? » : (langue, phrase, échéance)
         self.lock = threading.RLock()          # une action différée ne doit pas en croiser une autre
         self.timers: list[threading.Timer] = []
         self.searched_at = float("-inf")       # « ouvre le premier » après une recherche : ses résultats
@@ -331,8 +335,10 @@ class Engine:
         return (set(tokenize(free)[1]) & known) - set(tokenize(fixed)[1])
 
     def refine(self, texts: dict[str, str], ear) -> dict[str, str]:
-        """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus."""
-        if self.pending or fileops.pending():
+        """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus ; sinon,
+        ce qui reste incompris est réécouté parmi les phrases du catalogue (voir rescue.py)."""
+        self.heard_again = None
+        if self.pending or self.guess or fileops.pending():
             return texts
         armed = time.monotonic() < self.armed_until
         texts = {l: normalize(t) for l, t in texts.items()}
@@ -352,13 +358,7 @@ class Engine:
         value = next((v for v in free.slots.values() if isinstance(v, str)), "") if free else ""
         if value and squeeze(value) in {squeeze(n) for n in names}:   # « steam complètement » : le nom est déjà là
             return texts
-        for lang in texts:   # la première langue qui convient : écoutée en anglais, du français donne du charabia sûr de lui
-            # une langue secondaire n'est réécoutée que si sa 1re écoute avait déjà un verbe de commande :
-            # sinon une phrase française, « reconnue » en anglais, devient un ordre imaginaire
-            r = self.retrievers.get(lang)
-            verbs = {w for p in (r.phrases if r else []) for w in tokenize(p.template)[1][:1]}
-            if lang != self.cfg["languages"][0] and not verbs & set(tokenize(texts[lang])[1]):
-                continue
+        for lang in self._reheard(texts):
             phrases, said = vocabulary.grammar(names, lang, self.wakes[0], lambda w: ear.known(lang, w))
             if not phrases:
                 continue
@@ -369,7 +369,40 @@ class Engine:
                     and not self._lost_words(lang, texts[lang], fixed) and self._plausible(texts[lang], heard, said):
                 print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f}, première écoute : « {texts[lang]} »)")
                 return {lang: fixed}
+        if not free and not self.plan_compound(rest, kinds):
+            self.heard_again = self._hear_again(texts, ear, kinds, armed)
         return texts
+
+    def _reheard(self, texts: dict[str, str]):
+        """Les langues à réécouter, la principale d'abord : écoutée en anglais, du français donne du charabia sûr de lui.
+
+        Une langue secondaire n'est réécoutée que si sa 1re écoute avait déjà un verbe de commande :
+        sinon une phrase française, « reconnue » en anglais, devient un ordre imaginaire.
+        """
+        for lang in texts:
+            r = self.retrievers.get(lang)
+            verbs = {w for p in (r.phrases if r else []) for w in tokenize(p.template)[1][:1]}
+            if lang == self.cfg["languages"][0] or verbs & set(tokenize(texts[lang])[1]):
+                yield lang
+
+    def _hear_again(self, texts: dict[str, str], ear, kinds: tuple[str, ...], armed: bool) -> tuple[str, str] | None:
+        """La phrase du catalogue qui ressemble à ce qui a été dit, ou None."""
+        for lang in self._reheard(texts):
+            retrievers = [self.retrievers.get(lang), *(self.situated.get((lang, k)) for k in kinds)]
+            known = [p for r in retrievers if r for p in r.phrases]
+            phrases = rescue.grammar(known, lang, self.wakes[0])
+            if not phrases:
+                continue
+            heard, confidence = ear.decode(lang, phrases)
+            woke = self.split_wake(heard)[0]
+            text = heard.removeprefix(f"{self.wakes[0]} ")   # tel quel : split_wake perdrait les apostrophes
+            ok = "[unk]" not in heard and confidence >= rescue.MIN_CONFIDENCE and (armed or woke) \
+                and rescue.is_sentence(text, known, lang) \
+                and bool(self.best_match({lang: text}, kinds))
+            print(f"  réécoute ({lang}) : « {heard} » (confiance {confidence:.2f}{'' if ok else ', écartée'})")
+            if ok:
+                return lang, text
+        return None
 
     # -- flux principal -------------------------------------------------
     def _later(self, plan: list[Match], seconds: int) -> None:
@@ -394,6 +427,16 @@ class Engine:
     def _on_utterance(self, texts: dict[str, str]) -> str:
         now = time.monotonic()
         print("  entendu :", {l: t for l, t in texts.items() if t})
+
+        again, self.heard_again = self.heard_again, None
+        if self.guess:   # ni oui ni non : la question tombe, et la phrase est une nouvelle demande
+            (lang, text, expires), self.guess = self.guess, None
+            words = {w for t in texts.values() for w in tokenize(self.split_wake(t)[1])[1]}
+            if now < expires and words & YES:
+                return self.run_command({lang: text})
+            if now < expires and words & NO:
+                self.say(TXT[lang]["cancel"], lang)
+                return "cancelled"
 
         if self.pending:
             match, expires, env = self.pending
@@ -434,7 +477,7 @@ class Engine:
             self.say(TXT[woke_lang or "fr"]["listening"], woke_lang or "fr")
             return "armed"
         self.armed_until = 0.0
-        return self.run_command(rest)
+        return self.run_command(rest, again)
 
     @staticmethod
     def _is_followup(text: str) -> bool:
@@ -504,7 +547,7 @@ class Engine:
             fileops.clear()
         return None
 
-    def run_command(self, texts: dict[str, str]) -> str:
+    def run_command(self, texts: dict[str, str], again: tuple[str, str] | None = None) -> str:
         env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
         texts = {l: memory.refer(self._forward(self._attachments(attach.pointed(normalize(t), env))))
                  for l, t in texts.items()}
@@ -528,6 +571,11 @@ class Engine:
         if plan:
             return self._run_plan(plan, env)
         match = self.best_match(texts, kinds)
+        if not match and again:
+            lang, text = again
+            self.say(TXT[lang]["guess"].format(text), lang)
+            self.guess = (lang, text, time.monotonic() + self.cfg["confirm_seconds"])   # après la question, dite
+            return "confirm"
         if not match:
             lang = next(iter(texts), "fr")
             self.say(TXT.get(lang, TXT["fr"])["unknown"], lang)

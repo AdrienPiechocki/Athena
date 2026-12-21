@@ -67,6 +67,16 @@ liste. Un mot que le modèle ignore reçoit une prononciation approchée (« Myn
 Un nom ajouté à la main est prioritaire. La console affiche `nom reconnu : …` quand la seconde écoute l'emporte.
 Elle peut se tromper de nom : les actions qui envoient ou suppriment demandent toujours confirmation.
 
+## Quand la langue fourche
+
+Si rien n'est compris, Athena **réécoute la même phrase** en n'acceptant que celles du catalogue, et propose ce qu'elle
+a trouvé : « Tu voulais dire « monte le volume » ? ». « Oui » l'exécute, « non » annule, toute autre demande remplace la
+question. Rien n'est exécuté sans ce « oui ».
+
+Cela vaut pour les commandes sans valeur ou avec un nombre ou une durée : pas pour les noms, les recherches et la
+dictée. Les commandes qui demandent confirmation (éteindre, supprimer…) ne sont jamais proposées. La console affiche
+`réécoute (fr) : …` avec la confiance, et `écartée` quand la proposition est trop douteuse.
+
 ## Alias de mots (corriger la reconnaissance)
 
 La reconnaissance confond parfois des mots qui se prononcent pareil (« mais le volume » pour « mets le volume »).
