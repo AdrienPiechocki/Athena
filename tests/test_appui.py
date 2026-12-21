@@ -53,3 +53,25 @@ def test_correction_with_du():                 # phrase réellement entendue
 def test_closing_asks_first(monkeypatch):
     said, clicks = run("clique sur fermer", "Ludodex", [{"i": 0, "label": "Supprimer"}], monkeypatch)
     assert not clicks
+
+
+def test_second_listen_uses_the_app_buttons(monkeypatch):      # entendu en vrai : « open source » devenu « obtenir sur »
+    from athena import context
+    from athena.engine import Engine
+    window = {"wid": "1", "app_id": "io.github.x.Ludodex", "title": "Ludodex"}
+    monkeypatch.setattr(context, "gather", lambda *a, **k: Context(windows=[window], active=window, commands=REGISTRY))
+    monkeypatch.setattr(appui, "items", lambda *a: [{"i": 0, "label": "Ouvrir Steam"}])
+    monkeypatch.setattr(web, "labels", lambda: ["Obtenir"])       # la page Firefox derrière : hors sujet
+    engine = Engine(DEFAULTS, list(REGISTRY.values()), dry_run=True)
+    assert "Obtenir" not in engine.known_names() and "Ouvrir Steam" in engine.known_names()
+
+    class Ear:
+        def known(self, lang, word):
+            return True
+
+        def decode(self, lang, phrases):
+            assert "athena clique sur le bouton ouvrir steam" in phrases
+            return "athena clique sur le bouton ouvrir steam", 1.0
+
+    heard = engine.refine({"fr": "athéna clique sur le bouton open source"}, Ear())
+    assert heard == {"fr": "athena clique sur le bouton Ouvrir Steam"} or "steam" in heard["fr"].lower()

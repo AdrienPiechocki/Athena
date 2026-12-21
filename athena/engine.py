@@ -6,7 +6,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import bookmarks, browser, context, correction, fileops, memory, vocabulary, web
+from . import appui, bookmarks, browser, context, correction, fileops, memory, vocabulary, web
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -187,6 +187,11 @@ class Engine:
     # -- noms propres : seconde écoute --------------------------------------
     def known_names(self) -> dict[str, str]:
         env = context.gather(self.cfg, self.registry)
+        if env.active and browser.named(env.active_app) is None:   # devant une application : ses boutons, pas la page derrière
+            buttons = [b["label"] for b in appui.items(env.active, env.active_app)]
+            if buttons:
+                running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
+                return dict.fromkeys([*vocabulary.read(), *buttons[:vocabulary.MAX_NAMES], *running], "") | vocabulary.read()
         seen = web.labels() + [t["title"] for t in env.tabs]
         running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
         marks = [n for m in bookmarks.load()[-20:] for n in vocabulary.names_in(m["title"])]
