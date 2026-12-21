@@ -276,6 +276,21 @@ def labels() -> list[str]:
     return list(reply.get("labels", [])) if reply else []
 
 
+_STEPS = {"plus": "+", "avance": "+", "avancer": "+", "moins": "-", "recule": "-", "reculer": "-"}
+_STEP_FILLER = {"bouton", "button", "le", "la", "l", "les", "sur", "de", "d", "seconde", "secondes", "seconds"}
+
+
+def step_button(spoken: str, found: list[dict]) -> dict | None:
+    """Le bouton « +15 » ou « -15 » : dit « plus quinze », « avance de quinze secondes »…"""
+    words = [w for w in tokenize(spoken)[1] if w not in _STEP_FILLER]
+    signs = {_STEPS[w] for w in words if w in _STEPS}   # « le bouton plus, plus quinze » : une seule fois
+    number = parse_number([w for w in words if w not in _STEPS])
+    if len(signs) != 1 or number is None or any(w not in _STEPS and parse_number([w]) is None and w != "et" for w in words):
+        return None
+    wanted = f"{signs.pop()}{number}"
+    return next((x for x in found if re.sub(r"\s", "", x["label"]).replace("−", "-") == wanted), None)
+
+
 def parse_target(spoken: str, kind: str = "") -> dict:
     """« premier mail » -> {kind: mail, n: 1} ; « bouton répondre » -> {kind: button, words: [repondre]}."""
     words = [strip_accents(w) for w in fileops._words(spoken)]   # « n f r » -> « nfr »
@@ -327,6 +342,10 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict, right: dict 
     if dry:
         print("  [dry-run] page clic", target)
         return done(msgs["clicked"])
+    if set(tokenize(spoken)[1]) & _STEPS.keys():
+        hit = step_button(spoken, items())
+        if hit:
+            return click_item(hit, lang, cfg, right=right)
     if target["words"] and target["kind"] != "button":   # un nom : rapproché de ce que la page affiche
         hit = best_item(target["words"], items(), target["kind"])
         if hit:

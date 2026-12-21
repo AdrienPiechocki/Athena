@@ -444,3 +444,20 @@ def test_button_named_by_its_own_verb(text, app, found):
                                       ("passe sur firefox", "window.focus")])
 def test_skip_to_the_next_track(text, cmd):
     assert R["fr"].search(text)[0].command.id == cmd
+
+
+@pytest.mark.parametrize("said,label", [
+    ("bouton plus plus quinze", "+15"), ("bouton plus quinze", "+15"),     # phrases réellement entendues
+    ("le bouton avancé de quinze secondes", "+15"), ("bouton moins quinze", "-15"),
+    ("bouton plus trente", None), ("bouton plus d'options", None),
+])
+def test_step_buttons(said, label):
+    found = [{"i": 0, "kind": "", "label": "-15"}, {"i": 1, "kind": "", "label": "+15"}]
+    assert (web.step_button(said, found) or {}).get("label") == label
+
+
+def test_correcting_with_pardon():   # phrase réellement entendue
+    from athena import correction
+    previous = correction.Request("appuie sur le bouton plus quinze", "appuie", "bouton plus quinze")
+    fixed = correction.correct("pardon c'était le bouton avancé de quinze secondes", previous)
+    assert fixed == "appuie sur le bouton avancé de quinze secondes"
