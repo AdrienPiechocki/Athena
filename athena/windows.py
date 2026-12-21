@@ -137,7 +137,7 @@ KEYSYM = {"enter": "Return", "return": "Return", "esc": "Escape", "escape": "Esc
           "pageup": "Prior", "pagedown": "Next", "home": "Home", "end": "End",
           "backspace": "BackSpace", "delete": "Delete"}
 EVDEV_MOD = {"ctrl": 29, "shift": 42, "alt": 56, "super": 125}
-EVDEV = {"esc": 1, "backspace": 14, "tab": 15, "enter": 28, "return": 28, "space": 57, "home": 102, "up": 103,
+EVDEV = {"esc": 1, "escape": 1, "backspace": 14, "tab": 15, "enter": 28, "return": 28, "space": 57, "home": 102, "up": 103,
          "pageup": 104, "left": 105, "right": 106, "end": 107, "down": 108, "pagedown": 109, "delete": 111,
          "f11": 87, "f12": 88}
 EVDEV.update({c: 2 + i for i, c in enumerate("1234567890")})
@@ -145,7 +145,9 @@ EVDEV.update({c: 16 + i for i, c in enumerate("qwertyuiop")})
 EVDEV.update({c: 30 + i for i, c in enumerate("asdfghjkl")})
 EVDEV.update({c: 44 + i for i, c in enumerate("zxcvbnm")})
 EVDEV[";"] = 39
+EVDEV["."] = 52
 EVDEV.update({f"f{i}": 58 + i for i in range(1, 11)})
+EVDEV.update(apostrophe=40, slash=53)
 
 
 def parse_combo(combo: str) -> tuple[list[str], str]:
@@ -180,7 +182,11 @@ def _key_argv(tool: str, mods: list[str], key: str, cfg: dict | None = None) -> 
             argv += ["-m", "logo" if m == "super" else m]
         return argv
     if tool == "ydotool":
-        phys = layout.physical_key(key, cfg)  # AZERTY : Ctrl+W = touche physique « Z »
+        if key in layout.PUNCTUATION:          # « / » demande Maj en AZERTY
+            shifted, phys = layout.punctuation(key, cfg)
+            mods = [*mods, "shift"] if shifted and "shift" not in mods else mods
+        else:
+            phys = layout.physical_key(key, cfg)  # AZERTY : Ctrl+W = touche physique « Z »
         if phys not in EVDEV:
             return None
         codes = [EVDEV_MOD[m] for m in mods] + [EVDEV[phys]]

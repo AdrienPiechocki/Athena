@@ -822,6 +822,15 @@ def test_ydotool_shortcuts_hit_the_right_physical_key_on_azerty(azerty):
     assert windows_mod._key_argv("ydotool", [], "enter", {})[2] == "28:1"
 
 
+def test_ydotool_escape_and_punctuation(azerty):
+    send = lambda combo, layout="": windows_mod._key_argv("ydotool", *windows_mod.parse_combo(combo), {"keyboard_layout": layout})
+    assert send("Escape") == ["ydotool", "key", "1:1", "1:0"]
+    assert send("ctrl+apostrophe")[2:4] == ["29:1", "5:1"]                       # AZERTY : la touche « 4 »
+    assert send("ctrl+slash")[2:5] == ["29:1", "42:1", "52:1"]                   # AZERTY : Maj en plus
+    assert send("ctrl+apostrophe", "us")[3] == "40:1" and send("ctrl+slash", "us")[3] == "53:1"
+    assert send("ctrl+slash", "de") is None                                      # inconnu : rien, pas un autre signe
+
+
 def test_ydotool_never_types_text_blindly_on_azerty(azerty, monkeypatch):
     calls = []
     monkeypatch.setattr(windows_mod, "_run", lambda argv, dry: calls.append(argv) or 0)

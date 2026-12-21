@@ -22,6 +22,13 @@ SWAPS = {
     "cz": {"y": "z", "z": "y"},
 }
 
+# signe voulu -> disposition -> (avec Maj, touche physique) ; disposition absente : on n'envoie rien plutôt qu'un autre signe
+_AZERTY = {"apostrophe": (False, "4"), "slash": (True, ".")}
+PUNCTUATION = {
+    "apostrophe": {"us": (False, "apostrophe"), "fr": _AZERTY["apostrophe"], "be": _AZERTY["apostrophe"]},
+    "slash": {"us": (False, "slash"), "fr": _AZERTY["slash"], "be": _AZERTY["slash"]},
+}
+
 
 def _out(argv: list[str]) -> str:
     if not shutil.which(argv[0]):
@@ -81,3 +88,8 @@ def current(cfg: dict | None = None) -> str:
 def physical_key(key: str, cfg: dict | None = None) -> str:
     """Touche physique (nom QWERTY) à presser pour obtenir `key` dans la disposition courante."""
     return SWAPS.get(current(cfg), {}).get(key, key)
+
+
+def punctuation(key: str, cfg: dict | None = None) -> tuple[bool, str]:
+    """(avec Maj, touche physique) d'un signe de `PUNCTUATION` ; (faux, "") si la disposition n'est pas connue."""
+    return PUNCTUATION[key].get(current(cfg), (False, ""))
