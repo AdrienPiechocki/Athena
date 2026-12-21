@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
 from dataclasses import replace
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import appui, bookmarks, browser, context, correction, fileops, memory, situation, vocabulary, web
+from . import appui, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -27,10 +28,14 @@ SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list
 ADDRESSED = re.compile(r"\b(?:écris|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
+CLOSE_IT = (["ferme"], ["ferme", "la"], ["ferme", "le"], ["ferme", "les"], ["ferme", "ca"], ["close", "it"])
+CANCEL = {"annule", "cancel"}
+NO_DELAY = {"fr": "Je ne sais pas différer cette commande", "en": "I can't delay that command"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
          (re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud"),   # noms coupés en deux
-         (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets ")]
+         (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets "),
+         (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
 
 def normalize(text: str) -> str:
@@ -58,6 +63,8 @@ class Engine:
         self.previous_at = 0.0
         self.queued: list[Match] = []          # suite d'une phrase composée, en attente d'une réponse
         self.pending: tuple[Match, float, context.Context] | None = None
+        self.lock = threading.RLock()          # une action différée ne doit pas en croiser une autre
+        self.timers: list[threading.Timer] = []
         self.searched_at = float("-inf")       # « ouvre le premier » après une recherche : ses résultats
         self.situated: dict[tuple[str, str], Retriever] = {}   # (langue, nature de fenêtre) -> phrases propres
         for lang in cfg["languages"]:
@@ -210,7 +217,7 @@ class Engine:
                 and not announced and not other_start
             if not free_text:
                 clauses = [part for c in clauses for part in self.split_verbs(c)]
-            if len(clauses) < 2:
+            if len(clauses) < 2 and (free_text or not delay.take(text)[1]):
                 continue
             if not announced and not other_start and whole and whole[0].score >= self.cfg["threshold"] and any(
                     sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
@@ -218,16 +225,26 @@ class Engine:
                     and memory.REF not in tokenize(clauses[-1])[1] \
                     and not self._opens_two_things(whole[0], clauses):
                 continue   # le « et » est DANS la valeur (« Tom et Jerry »)
-            plan, head, seen = [], "", kinds
+            plan, head, seen, wait, thing = [], "", kinds, 0, ""
             for c in clauses:
+                c, seconds = delay.take(c)
+                wait += seconds
+                words = tokenize(c)[1]
+                if seconds and (not words or set(words) <= delay.WAIT):   # « attends cinq secondes »
+                    continue
+                if thing and words in CLOSE_IT:   # « ouvre la vidéo X puis FERME-LA » : la vidéo X
+                    c = f"{'close' if lang == 'en' else 'ferme'} {thing}"
                 m = self._clause_match(r, c, head, seen)
                 if not m:
                     plan = []
                     break
-                plan.append(m)
+                plan.append(replace(m, delay=wait))
+                wait = 0
+                if m.command.id in ("app.open", "fs.open"):
+                    thing = next((v for v in m.slots.values() if isinstance(v, str)), "")
                 seen = situation.after(m) or seen   # la suite se comprend là où celle-ci nous mène
                 head = self.head_verb(m.phrase) or head
-            if len(plan) >= 2 and not any(m.command.confirm for m in plan):
+            if (len(plan) >= 2 or (plan and plan[0].delay)) and not any(m.command.confirm for m in plan):
                 score = min(m.score for m in plan)
                 if best is None or score > best[0]:
                     best = (score, plan)
@@ -307,8 +324,26 @@ class Engine:
         return texts
 
     # -- flux principal -------------------------------------------------
+    def _later(self, plan: list[Match], seconds: int) -> None:
+        def resume() -> None:
+            with self.lock:
+                if timer not in self.timers:   # annulée entre-temps
+                    return
+                self.timers.remove(timer)
+                fileops.STATUS["failed"] = False
+                self._run_plan(plan, waited=True)
+
+        timer = threading.Timer(seconds, resume)
+        timer.daemon = True
+        self.timers.append(timer)
+        timer.start()
+
     def on_utterance(self, texts: dict[str, str]) -> str:
         """texts : {langue: transcription}. Renvoie un statut (utile pour les tests)."""
+        with self.lock:
+            return self._on_utterance(texts)
+
+    def _on_utterance(self, texts: dict[str, str]) -> str:
         now = time.monotonic()
         print("  entendu :", {l: t for l, t in texts.items() if t})
 
@@ -399,6 +434,13 @@ class Engine:
                 texts = {lang: fixed}
                 break
         self.queued = []
+        if self.timers and any(CANCEL & set(tokenize(t)[1]) for t in texts.values()):
+            for t in self.timers:
+                t.cancel()
+            self.timers = []
+            lang = next(iter(texts), "fr")
+            self.say(TXT.get(lang, TXT["fr"])["cancel"], lang)
+            return "cancelled"
         fileops.STATUS["failed"] = False
         env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
         kinds = situation.kinds(env)
@@ -411,6 +453,9 @@ class Engine:
             self.say(TXT.get(lang, TXT["fr"])["unknown"], lang)
             return "unknown"
         match = self._complete(texts.get(match.lang, ""), match)
+        if delay.take(texts.get(match.lang, ""))[1] and match.command.confirm:   # surtout pas tout de suite
+            self.say(NO_DELAY[match.lang], match.lang)
+            return "unknown"
         env.kinds = match.kinds
         print(f"  {env.summary()}")
         print(f"  -> {match.command.id} {match.slots} (score {match.score}, « {match.phrase} »)")
@@ -443,11 +488,18 @@ class Engine:
             return ""
         return browser.named(str(m.slots.get("app", ""))) if m.command.builtin == "app_open" else None
 
-    def _run_plan(self, plan: list[Match], fresh: context.Context | None = None) -> str:
+    def _run_plan(self, plan: list[Match], fresh: context.Context | None = None, waited: bool = False) -> str:
         """Exécute les commandes dans l'ordre, en relevant le contexte avant chacune (la précédente l'a pu changer)."""
         print(f"  {len(plan)} commandes : " + " puis ".join(m.command.id for m in plan))
         said, just_opened = [], ""
         for i, m in enumerate(plan):
+            if m.delay and not (waited and i == 0):
+                if self.dry_run:
+                    print(f"  [dry-run] attente de {m.delay} s")
+                else:   # sans bloquer l'écoute : la suite reprendra seule
+                    self._later(plan[i:], m.delay)
+                    said.append(f"Dans {m.delay} secondes" if m.lang == "fr" else f"In {m.delay} seconds")
+                    break
             env = fresh if fresh and i == 0 else context.gather(self.cfg, self.registry)
             env.kinds = m.kinds
             env.just_opened = just_opened          # « ouvre brave et youtube » : youtube dans Brave

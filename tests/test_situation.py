@@ -197,3 +197,59 @@ def test_close_the_player_window(desk):
     e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
     execute(e.best_match({"fr": "ferme la vidéo"}), e.cfg, True, env("mpv"))
     assert desk == [("close", 1)]
+
+
+def test_open_then_close_it_later():
+    said = "ouvre la vidéo normal minecraft plus ferme-la après cinq secondes"   # phrase réellement entendue
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    from athena.engine import normalize
+    plan = e.plan_compound({"fr": normalize(said)}, situation.kinds(env("youtube")))
+    assert [(m.command.id, m.slots, m.delay) for m in plan] == [
+        ("app.open", {"app": "vidéo normal minecraft"}, 0), ("cyberrealm.close", {"app": "vidéo normal minecraft"}, 5)]
+
+
+@pytest.mark.parametrize("said,waits", [
+    ("monte le volume dans dix secondes", [10]), ("attends deux minutes puis monte le volume", [120]),
+    ("au bout d'une minute baisse le volume", None),
+])
+def test_delays(said, waits):
+    plan = Engine(dict(DEFAULTS), CMDS, dry_run=True).plan_compound({"fr": said})
+    if waits:
+        assert [m.delay for m in plan] == waits
+
+
+def test_a_delayed_action_runs_later_and_can_be_cancelled(monkeypatch):
+    ran, timers = [], []
+
+    class Timer:
+        def __init__(self, seconds, run): self.seconds, self.run, self.off = seconds, run, False; timers.append(self)
+        def start(self): pass
+        def cancel(self): self.off = True
+
+    monkeypatch.setattr("athena.engine.threading.Timer", Timer)
+    monkeypatch.setattr("athena.engine.execute", lambda m, c, d, env=None: ran.append(m.command.id) or "")
+    e = Engine(dict(DEFAULTS), CMDS)
+    e.on_utterance({"fr": "athena monte le volume dans cinq secondes"})
+    assert not ran and timers[0].seconds == 5
+    timers[0].run()
+    assert ran == ["volume.up"]
+    e.on_utterance({"fr": "athena monte le volume dans cinq secondes"})
+    assert e.on_utterance({"fr": "athena annule"}) == "cancelled" and timers[1].off
+    timers[1].run()
+    assert ran == ["volume.up"]
+
+
+def test_a_confirmed_command_is_never_delayed_nor_run_at_once(monkeypatch):
+    monkeypatch.setattr("athena.engine.execute", lambda *a, **k: pytest.fail("exécutée"))
+    e = Engine(dict(DEFAULTS), CMDS)
+    assert e.on_utterance({"fr": "athena éteins l'ordinateur dans dix minutes"}) in ("unknown",)
+    assert not e.pending and not e.timers
+
+
+@pytest.mark.parametrize("said,cmd", [
+    ("avance la vidéo de trente secondes", "media.video_forward"), ("avance la vidéo à trente secondes", "media.video_to"),
+    ("avance la vidéo d'une minute", "media.video_forward"), ("recule la vidéo de une minute", "media.video_back"),
+    ("mets la vidéo à une minute", "media.video_to"),
+])
+def test_move_by_or_to(said, cmd):
+    assert ids("youtube", said) == [cmd]

@@ -161,6 +161,10 @@ Chaque partie est comprise là où la précédente vous mène :
 - « va dans mes mails et ouvre le premier »
 - « ouvre le premier mail puis descends »
 - « nouvel onglet et tape ls »
+- « ouvre la vidéo X puis ferme-la après cinq secondes »
+
+Différer : « … après / dans / au bout de N secondes », « attends N secondes puis … » (une heure au plus). Athena
+continue d'écouter ; « Athena, annule » abandonne ce qui attend. Une commande à confirmation n'est jamais différée.
 
 Une phrase à vous s'ajoute à une commande avec `when:` dans `commands.d/` :
 

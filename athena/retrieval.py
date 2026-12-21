@@ -32,6 +32,7 @@ class Match:
     phrase: str
     matched: int = field(default=0, compare=False)
     typed: int = field(default=0, compare=False)  # slots numériques remplis
+    delay: int = field(default=0, compare=False)   # secondes à attendre avant de l'exécuter
     kinds: tuple[str, ...] = field(default=(), compare=False)  # la situation où elle a été comprise
 
 
@@ -181,6 +182,8 @@ class Retriever:
                 values[name] = " ".join(raw[i] for i in idx)
                 if spec.get("duration") and parse_duration([norm[i] for i in idx]) is None:
                     return None   # « mets la vidéo à fond » n'est pas un moment de la vidéo
+                if spec.get("duration") and _other_preposition(ph.template, name, norm[:idx[0]]):
+                    return None   # « avance DE trente secondes » n'est pas « avance À trente secondes »
                 if spec.get("ordinal"):   # « ouvre LE DERNIER mail » ; « ouvre proton mail » est un nom
                     words = [norm[i] for i in idx if norm[i] not in STOP and norm[i] != "e"]
                     if not words or not all(is_number_token(w) or w in ("dernier", "derniere", "last", "numero", "number")
@@ -200,6 +203,13 @@ class Retriever:
         score = (weight / len(ph.lits)) * (matched / (matched + extras)) * slot_cost
         return Match(ph.command, self.lang, values, round(score, 3), ph.template, matched,
                      sum(isinstance(v, int) for v in values.values()))
+
+
+def _other_preposition(template: str, slot: str, before: list[str]) -> bool:
+    """La phrase attend « à {what} » et on a dit « de … » (ou l'inverse) : mots vides, mais sens contraire."""
+    expected = tokenize(template.split("{" + slot + "}")[0])[1][-1:]
+    said = ["de" if w == "d" else w for w in before if w not in ("un", "une")][-1:]
+    return bool(expected and said) and {expected[0], said[0]} == {"a", "de"}
 
 
 def _key(m: Match) -> tuple[float, int, int]:
