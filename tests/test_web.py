@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from athena import fileops, vocabulary, web, webhost
+from athena import fileops, vocabulary, web, webhost, windows
 from athena.commands import load_commands
 from athena.config import DEFAULTS
 from athena.retrieval import Retriever
@@ -35,7 +35,8 @@ def test_phrases(lang, text, cmd):
 
 @pytest.mark.parametrize("spoken,kind,expected", [
     ("premier mail", "", ("mail", 1, [])),
-    ("dernier e mail", "mail", ("mail", -1, [])),
+    ("dernier e mail", "mail", ("mail", 1, [])),
+    ("dernier résultat", "", ("result", -1, [])),
     ("paul", "mail", ("mail", 1, ["paul"])),
     ("bouton répondre", "", ("button", 1, ["repondre"])),
     ("troisième vidéo", "", ("video", 3, [])),
@@ -105,3 +106,60 @@ def test_spelled_acronym(tmp_path, monkeypatch):
     assert web.parse_target("n f r", "mail")["words"] == ["nfr"]
     vocabulary.write({"ANFR": ""})
     assert web.parse_target("n f r", "mail")["words"] == ["anfr"]
+
+
+@pytest.mark.parametrize("title", ["(2) Boîte de réception | x", "Boite de reception | x"])
+def test_unread_counter_is_ignored(title):
+    assert windows.without_counter(title).startswith(("Boîte", "Boite"))
+
+
+def test_tab_is_activated_by_the_extension(extension):
+    seen, replies = extension
+    replies["activate"] = {"ok": True}
+    assert web.activate("https://mail.proton.me/u/0", "Boite") and seen[-1]["url"].startswith("https://mail")
+    replies["activate"] = {"error": "page"}           # ancienne extension : on revient au clavier
+    assert not web.activate("", "Boite")
+
+
+@pytest.mark.parametrize("step_after,expected", [([], ""), ([{"keys": "ctrl+w"}], "vérifié")])
+def test_goto_uses_the_extension_without_keys(monkeypatch, step_after, expected):
+    """Sans touches après : l'extension suffit. Avant Ctrl+W, le titre de la fenêtre reste vérifié."""
+    from athena import executor
+    checked = []
+    monkeypatch.setattr(web, "activate", lambda url, title: True)
+    monkeypatch.setattr(windows, "keys", lambda *a: None)
+    monkeypatch.setattr(windows, "wait_title", lambda *a, **k: checked.append("vérifié"))
+    ctx = {"active_browser": "firefox", "tab": "Boite", "tab_url": "https://mail.proton.me"}
+    executor._run_steps([{"switch_tab": "{tab}"}, {"expect_title": "{tab}"}, *step_after], ctx, DEFAULTS, False,
+                        executor.MSG["fr"])
+    assert "".join(checked) == expected
+
+
+@pytest.mark.parametrize("app,expected", [("firefox", "page"), ("konsole", "playerctl"), ("", "playerctl")])
+def test_go_back_depends_on_the_window(app, expected, capsys):
+    from athena import context, executor
+    match = R["fr"].search("reviens en arrière")[0]
+    assert match.command.id == "page.go_back"
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}] if app else [], backend="cyberrealm")
+    env.active = env.windows[0] if env.windows else None
+    executor.execute(match, DEFAULTS, True, env)
+    assert expected in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("app,state,said,system", [
+    ("firefox", "ok", "", False), ("firefox", "blocked", "bloque", False), ("firefox", "", "", True),
+    ("konsole", "ok", "", True), ("firefox", "press", "", False),
+])
+def test_play_targets_the_shown_tab(monkeypatch, app, state, said, system):
+    from athena import context, executor
+    ran = []
+    states, pressed = [state, "ok"], []   # après la vraie touche, la lecture a démarré
+    monkeypatch.setattr(web, "play", lambda: states.pop(0))
+    monkeypatch.setattr(windows, "keys", lambda combo, *a: pressed.append(combo))
+    monkeypatch.setattr(executor.shutil, "which", lambda p: p)
+    monkeypatch.setattr(executor.subprocess, "Popen", lambda argv, **k: ran.append(argv))
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="cyberrealm")
+    env.active = env.windows[0]
+    out = executor.execute(R["fr"].search("mets la musique")[0], DEFAULTS, False, env)
+    assert said in out and ran == ([["playerctl", "play"]] if system else [])
+    assert pressed == (["Return"] if state == "press" else [])

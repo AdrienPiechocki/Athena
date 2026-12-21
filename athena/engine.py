@@ -108,6 +108,10 @@ class Engine:
     def _clause_match(self, retriever: Retriever, clause: str, head: str) -> Match | None:
         """Meilleure lecture d'une partie de phrase, seule ou avec le verbe de la partie précédente."""
         cands = []
+        first = tokenize(clause)[1][:1]
+        verbs = {w for p in retriever.phrases for w in tokenize(p.template)[1][:1]}
+        if first and first[0] in verbs:   # « et allume la musique » a son verbe : « va allume… » n'a aucun sens
+            head = ""
         for text in ([clause, f"{head} {clause}"] if head else [clause]):
             found = retriever.search(text)
             if found and found[0].score >= self.cfg["threshold"]:

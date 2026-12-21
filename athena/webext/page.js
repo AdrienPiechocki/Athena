@@ -62,6 +62,15 @@ var athenaPage = (function () {
   const label = (e) => (e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.alt || "")
     .replace(/\s+/g, " ").trim();
 
+  // les lignes de texte d'un élément, sans celles des boutons qu'il contient (« Ajouter aux Favoris »)
+  function lines(e) {
+    const all = (e.innerText || label(e)).split("\n").map((l) => l.trim()).filter(Boolean);
+    const buttons = new Set([...e.querySelectorAll('button, [role="button"]')].flatMap((b) => (b.innerText || "").split("\n"))
+      .map((l) => l.trim()));
+    const own = all.filter((l) => !buttons.has(l));
+    return own.length ? own : all;
+  }
+
   // Tous les mots dits dans le texte ; le plus court gagne (« Répondre » avant « Répondre à tous »).
   function byText(words, list) {
     const hits = ordered(list).filter((e) => {
@@ -86,7 +95,7 @@ var athenaPage = (function () {
     const target = list[n < 0 ? list.length + n : n - 1];
     if (!target) return {error: "none", count: list.length};
     window.athenaTarget = target;
-    return {ok: true, label: label(target).slice(0, 80), count: list.length};
+    return {ok: true, label: lines(target).join(" ").slice(0, 80), count: list.length};
   }
 
   function click() {
@@ -112,8 +121,24 @@ var athenaPage = (function () {
     const rows = known("mail").length ? known("mail") : repeated();
     const buttons = ordered(document.querySelectorAll(KNOWN.button.join(",")));
     // d'une ligne de mail, la première ligne de texte : l'expéditeur, sans le sujet qui noierait les noms
-    const first = (e) => (e.innerText || label(e)).trim().split("\n")[0].slice(0, 60);
-    return {ok: true, labels: [...rows.slice(0, 40), ...buttons.slice(0, 15)].map(first)};
+    const first = (e) => (lines(e)[0] || "").slice(0, 60);
+    return {ok: true, labels: [...new Set([...rows.slice(0, 40), ...buttons.slice(0, 15)].map(first))]};
+  }
+
+  // Pages à lecteur audio (radio, podcasts) : « mets la musique » vise leur bouton, pas le lecteur d'un autre onglet.
+  async function play() {
+    const audios = [...document.querySelectorAll("audio")];
+    if (!audios.length) return {error: "none"};
+    const playing = () => [...document.querySelectorAll("audio")].some((a) => !a.paused);
+    if (playing()) return {ok: true};
+    const button = ordered(document.querySelectorAll('button, [role="button"]'))
+      .find((b) => ["lecture", "play", "ecouter", "lire"].includes(norm(label(b) + " " + b.title)[0]));
+    if (button) button.click();
+    else await audios[0].play().catch(() => {});
+    for (let i = 0; i < 20 && !playing(); i++) await new Promise((done) => setTimeout(done, 100));
+    if (playing()) return {ok: true};
+    if (button) button.focus();   // Firefox refuse le son sans geste : Athena appuiera sur Entrée
+    return {error: "blocked", focused: !!button && document.activeElement === button};
   }
 
   function scroll(req) {
@@ -131,5 +156,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, scroll, labels}[req.action])(req);
+  return (req) => ({find, click, scroll, labels, play}[req.action])(req);
 })();

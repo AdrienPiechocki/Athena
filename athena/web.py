@@ -65,6 +65,23 @@ def request(message: dict) -> tuple[Path | None, dict | None]:
     return max(replies, key=lambda x: (bool(x[1].get("focused")), bool(x[1].get("ok"))))
 
 
+def activate(url: str, title: str) -> bool:
+    """Affiche l'onglet par l'extension ; False si elle n'est pas là ou ne le trouve pas."""
+    reply = request({"action": "activate", "url": url, "tab": title})[1]
+    return bool(reply and reply.get("ok"))
+
+
+def play() -> str:
+    """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
+    "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""
+    reply = request({"action": "play"})[1] or {}
+    if reply.get("ok"):
+        return "ok"
+    if reply.get("error") != "blocked":
+        return ""
+    return "press" if reply.get("focused") else "blocked"
+
+
 def labels() -> list[str]:
     """Textes des lignes et boutons affichés (expéditeurs…), pour reconnaître les noms."""
     reply = request({"action": "labels"})[1]
@@ -88,6 +105,8 @@ def parse_target(spoken: str, kind: str = "") -> dict:
             n = parse_number([w])
         elif w not in STOP and w not in FILLER and not (found and found == kind):
             rest.append(w)
+    if kind == "mail" and n == -1:
+        n = 1   # « le dernier mail » est le dernier REÇU, en haut de la liste
     return {"kind": kind, "n": n or 1, "words": rest}
 
 

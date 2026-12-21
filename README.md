@@ -214,6 +214,10 @@ athena browser status
 ```
 
 - L'action porte sur l'onglet affiché de la dernière fenêtre Firefox utilisée.
+- « le dernier mail » est le dernier reçu (en haut de la liste). « reviens en arrière » revient à la page précédente
+  si un navigateur est devant, sinon au morceau précédent.
+- Sur une page à lecteur audio (radio, podcasts), « mets la musique » lance ce lecteur ; ailleurs, celui du système.
+- L'extension change aussi d'onglet elle-même (« va dans mes mails »), sans simuler de touches.
 - L'extension a accès à toutes les pages (mails compris), mais ne lit rien sans une demande d'Athena et n'envoie rien
   sur le réseau : elle parle à Athena par le « native messaging » de Firefox et un socket réservé à votre utilisateur.
 - Un bouton ou un lien qui envoie, supprime, paie… (« Envoyer », « Supprimer ») demande confirmation.

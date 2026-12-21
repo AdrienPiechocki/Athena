@@ -104,6 +104,18 @@ def test_proton_means_the_tab_before_a_mail(engine, monkeypatch, capsys):
                           commands=engine.registry)
     monkeypatch.setattr("athena.context.gather", lambda *a: env)
     monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: "proton.vpn.app.gtk")
+    monkeypatch.setattr("athena.windows.window_action_wid", lambda *a: None)   # sans le bureau de la machine
     engine.run_command({"fr": "ouvre proton le mail de n f r"})
     out = capsys.readouterr().out
     assert "gtk-launch" not in out and "vérification du titre" in out
+
+
+def test_music_after_a_tab(engine):                          # phrase réellement entendue
+    plan = engine.plan_compound({"fr": "va sur l'onglet de la radio et allume la musique"})
+    assert plan and [m.command.id for m in plan] == ["browser.tab.goto", "media.play"]
+
+
+def test_a_clause_with_its_own_verb_borrows_none(engine):
+    assert engine.plan_compound({"fr": "va sur firefox et allume la cafetière"}) is None
+    plan = engine.plan_compound({"fr": "ferme l'onglet et l'explorateur de fichiers"})
+    assert plan and len(plan) == 2

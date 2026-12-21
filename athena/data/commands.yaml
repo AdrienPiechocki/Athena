@@ -134,8 +134,8 @@
   exec: [playerctl, play]
   phrases:
     fr: ["lecture", "joue", "joue la musique", "mets la musique", "lance la musique", "reprends la musique",
-         "relance la musique"]
-    en: ["play", "play the music", "resume the music", "resume playback", "start the music"]
+         "relance la musique", "allume la musique", "démarre la musique", "remets la musique"]
+    en: ["play", "play the music", "resume the music", "resume playback", "start the music", "turn on the music"]
 
 - id: media.playpause       # bascule
   exec: [playerctl, play-pause]
@@ -152,8 +152,8 @@
 - id: media.previous
   exec: [playerctl, previous]
   phrases:
-    fr: ["morceau précédent", "piste précédente", "reviens en arrière"]
-    en: ["previous track", "previous song", "go back"]
+    fr: ["morceau précédent", "piste précédente"]
+    en: ["previous track", "previous song"]
 
 - id: wifi.on
   exec: [nmcli, radio, wifi, "on"]
@@ -809,3 +809,9 @@
   phrases:
     fr: ["page précédente", "reviens à la page précédente"]
     en: ["previous page", "go back a page"]
+
+- id: page.go_back            # dans un navigateur : page précédente ; ailleurs : morceau précédent
+  builtin: page_goback
+  phrases:
+    fr: ["reviens en arrière", "retourne en arrière", "retour"]
+    en: ["go back"]

@@ -7,12 +7,29 @@ function connect() {
   port.onDisconnect.addListener(() => { port = null; setTimeout(connect, 5000); });
 }
 
+// L'onglet demandé : même adresse, sinon même titre (sans compteur de non-lus), sinon le seul du même site
+// (l'adresse et le titre enregistrés par Firefox peuvent dater de quelques secondes).
+async function activate(req) {
+  const tabs = await browser.tabs.query({});
+  const bare = (t) => (t || "").replace(/^\s*\(\d+\+?\)\s*/, "");
+  const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
+  const only = (list) => (list.length === 1 ? list[0] : null);
+  const tab = tabs.find((t) => t.url === req.url) || tabs.find((t) => bare(t.title) === bare(req.tab)) ||
+              (host(req.url) && only(tabs.filter((t) => host(t.url) === host(req.url))));
+  if (!tab) return {error: "none"};
+  await browser.tabs.update(tab.id, {active: true});
+  await browser.windows.update(tab.windowId, {focused: true});
+  return {ok: true};
+}
+
 async function handle(req) {
   let reply;
   try {
     const win = await browser.windows.getLastFocused({populate: false});
     const [tab] = await browser.tabs.query({active: true, windowId: win.id});
-    if (req.action === "back") {
+    if (req.action === "activate") {
+      reply = await activate(req);
+    } else if (req.action === "back") {
       await browser.tabs.goBack(tab.id);
       reply = {ok: true};
     } else {

@@ -340,6 +340,11 @@ def type_prefix(text: str, cfg: dict, dry: bool = False) -> None:
                 raise
 
 
+def without_counter(title: str) -> str:
+    """« (2) Boîte de réception » -> « Boîte de réception » : le nombre de non-lus change sans cesse."""
+    return re.sub(r"^\s*\(\d+\+?\)\s*", "", title)
+
+
 def wait_title(targets: list[str], prefix: str, dry: bool = False, timeout: float = 3.0, cfg: dict | None = None) -> None:
     """Vérifie que la fenêtre ciblée affiche bien `prefix` dans son titre (sinon WindowError no_match).
 
@@ -352,7 +357,7 @@ def wait_title(targets: list[str], prefix: str, dry: bool = False, timeout: floa
     backend = _backend(cfg)
     if not backend:
         raise WindowError("no_match", "vérification du titre impossible : aucun bureau reconnu (voir `athena doctor`)")
-    norm = lambda x: re.sub(r"\s+", " ", strip_accents(x.lower())).strip()
+    norm = lambda x: re.sub(r"\s+", " ", strip_accents(without_counter(x).lower())).strip()
     want = norm(prefix)[:40]
     end = time.monotonic() + timeout
     while True:

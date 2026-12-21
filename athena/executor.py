@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import datetime
 from urllib.parse import quote_plus
 
@@ -27,7 +28,8 @@ MSG = {
            "no_bookmark": "Je ne trouve pas ce marque-page", "no_bookmarks": "Je ne trouve aucun marque-page",
            "no_browser": "Aucun navigateur n'est ouvert", "not_open": "{app} n'est pas ouvert",
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
-           "focused": "Je passe sur {app}"},
+           "focused": "Je passe sur {app}",
+           "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -41,7 +43,8 @@ MSG = {
            "no_bookmark": "I can't find that bookmark", "no_bookmarks": "I can't find any bookmark",
            "no_browser": "No browser is open", "not_open": "{app} is not open",
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
-           "focused": "Switching to {app}"},
+           "focused": "Switching to {app}",
+           "autoplay": "Firefox is blocking playback: allow audio for this site"},
 }
 MONTHS = {
     "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
@@ -87,6 +90,30 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
+
+    if cmd.builtin == "page_goback":
+        if env and env.active_app and browser.named(env.active_app) is not None:
+            return web.run("page_back", "", lang, dry_run, cfg)
+        if dry_run:
+            print("  [dry-run]", ["playerctl", "previous"])
+        elif not shutil.which("playerctl"):
+            return msgs["missing"].format(prog="playerctl")
+        else:
+            subprocess.run(["playerctl", "previous"], stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        return ""
+
+    if cmd.id == "media.play" and env and env.active_app and browser.named(env.active_app) is not None and not dry_run:
+        state = web.play()
+        if state == "press":   # une vraie touche : Firefox l'accepte comme un geste de votre part
+            try:
+                windows.keys("Return", cfg)
+                time.sleep(0.5)
+                state = web.play()
+            except windows.WindowError as e:
+                print(f"  ! {e.detail}")
+        if state:
+            return "" if state == "ok" else msgs["autoplay"]
+        # pas de lecteur sur la page : le lecteur du système, comme d'habitude
 
     if str(cmd.builtin).startswith("page_"):
         if env and env.backend and not env.browser_windows():
@@ -355,9 +382,15 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
             elif op == "type_prefix":
                 windows.type_prefix(_fill(arg, ctx), cfg, dry)
             elif op == "switch_tab":
-                _switch_tab(_fill(arg, ctx), ctx, current, cfg, dry)
+                title = _fill(arg, ctx)
+                if ctx.get("active_browser") == "firefox" and not ctx.get("tab_cycle") and not dry \
+                        and web.activate(ctx.get("tab_url", ""), title):   # l'extension : sans touches ni devinette
+                    # avant d'agir au clavier (fermer), on vérifie quand même la fenêtre visée
+                    ctx["tab_done"] = not any("keys" in s for s in steps)
+                else:
+                    _switch_tab(title, ctx, current, cfg, dry)
             elif op == "expect_title":
-                if ctx.get("tab_cycle"):
+                if ctx.get("tab_cycle") or ctx.get("tab_done"):
                     continue          # déjà vérifié pendant le parcours des onglets
                 windows.wait_title(current, _fill(arg, ctx), dry, cfg=cfg)
             else:
@@ -385,7 +418,7 @@ def _resolve_tab(name: str, ctx: dict, env: context.Context | None, known: dict 
     if tab:
         key = tab.get("browser") or wanted or (running[0] if running else "firefox")
         mine = [t for t in tabs if t.get("browser", key) == key]
-        ctx.update({name: tab["title"], f"{name}_pos": tab.get("pos", 0), "browser_key": key,
+        ctx.update({"tab_url": tab.get("url", ""), name: tab["title"], f"{name}_pos": tab.get("pos", 0), "browser_key": key,
                     f"{name}_alone": int(len({t["window"] for t in mine}) <= 1), "tab_count": len(mine)})
         return None
     listed = {t.get("browser") for t in tabs}
@@ -520,7 +553,8 @@ def _cycle_tabs(wanted: str, ctx: dict, current: list[str], cfg: dict, dry: bool
 
     def found(t: str) -> bool:
         if exact:
-            return strip_accents(t.lower()).startswith(strip_accents(wanted.lower())[:40])
+            clean = lambda x: strip_accents(windows.without_counter(x).lower())
+            return clean(t).startswith(clean(wanted)[:40])
         page = re.sub(r"\s[-—–]\s[^-—–]*$", "", t)   # sans « — Nom du navigateur »
         return browser.best_tab(wanted, [{"title": page, "url": ""}])[1] >= 1.0
 

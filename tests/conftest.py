@@ -36,3 +36,13 @@ def _no_real_bookmarks(monkeypatch):
     """Les tests ne lisent jamais les marque-pages de la machine."""
     from athena import bookmarks
     monkeypatch.setattr(bookmarks, "load", lambda key="": [])
+
+
+@pytest.fixture(autouse=True)
+def _no_real_browser_extension(monkeypatch, tmp_path_factory):
+    """Les tests ne parlent jamais à l'extension Firefox de la machine."""
+    import os
+    from athena import web
+    real, session, empty = web.socket_dir, os.environ.get("XDG_RUNTIME_DIR"), tmp_path_factory.mktemp("run")
+    monkeypatch.setattr(web, "socket_dir",   # un test peut choisir son dossier ; jamais celui de la session
+                        lambda: empty if os.environ.get("XDG_RUNTIME_DIR") == session else real())
