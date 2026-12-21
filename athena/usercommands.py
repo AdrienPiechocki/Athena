@@ -273,7 +273,7 @@ def tables(cfg: dict) -> list[dict]:
                     + (f" Dans config.yaml, et toujours actifs : {', '.join(fixed)}." if fixed else "")},
            {"id": "words", "tab": "vocab", "title": "Noms propres", "left": "Nom écrit",
             "right": "Prononciation (facultatif)", "rows": list(vocabulary.read().items()),
-            "help": "Noms de marques, de personnes, sigles. La prononciation s'écrit en mots ordinaires : a n f r."}]
+            "help": "Noms de marques, de personnes, sigles. La prononciation s'écrit en mots ordinaires : a n f r. Après une virgule, d'autres formes qu'Athena entend : elles servent quand un fichier est introuvable."}]
     out += [{"id": name, "tab": spec.get("tab", "people"), "rows": list((cfg.get(name) or {}).items()),
              **{k: spec[k] for k in ("title", "left", "right", "help")}} for name, spec in BOOKS.items()]
     return out

@@ -261,3 +261,81 @@ def test_relative_clause_is_not_part_of_the_file_name(said):
     from athena import fileops
     assert fileops._strip_relative(said.split()) == ["mon", "cv"]
 
+
+@pytest.mark.parametrize("said", ["c'est", "mon c est", "sévit", "cé vé"])
+def test_misheard_name_in_a_file_command(said, tmp_path):
+    from athena import fileops
+    usercommands.save_table("words", [["CV", "sévit"]])
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "CV.pdf").write_text("x")
+    assert [p.name for p in fileops.find_entries(said.split(), None, [str(tmp_path / "docs")])] == ["CV.pdf"]
+
+
+def test_several_heard_forms_for_a_name(tmp_path):
+    from athena import fileops
+    usercommands.save_table("words", [["CV", "sévit, série, éveille"]])
+    (tmp_path / "CV.pdf").write_text("x")
+    for said in ("série", "éveille", "sévit"):
+        assert [p.name for p in fileops.find_entries([said], None, [str(tmp_path)])] == ["CV.pdf"]
+
+
+def test_correction_keeps_the_destination():
+    from athena import correction
+    previous = correction.Request("copie mon série de documents vers téléchargement", "copie",
+                                  "série de documents vers téléchargement")
+    assert correction.correct("je parle de mon cv", previous) == "copie mon cv de documents vers téléchargement"
+
+
+def test_the_folder_can_be_answered(tmp_path, monkeypatch):
+    from athena import fileops
+    (tmp_path / "rapport.txt").write_text("x")
+    (tmp_path / "Téléchargements").mkdir()
+    cfg = dict(load_config(), search_roots=[str(tmp_path)])
+    engine = Engine(cfg, commands.load_commands())
+    said = []
+    monkeypatch.setattr(engine, "say", lambda text, lang="fr": said.append(text))
+    engine.on_utterance({"fr": "athéna copie rapport"})
+    assert said[-1] == "Vers quel dossier ?"
+    engine.on_utterance({"fr": "téléchargements athéna"})
+    fileops.clear()
+    assert (tmp_path / "Téléchargements" / "rapport.txt").exists()
+
+
+@pytest.mark.parametrize("said", ["rapport vers téléchargements il est dans documents",
+                                  "rapport téléchargements il est dans documents",
+                                  "curriculum vers téléchargements qui se trouve dans documents"])
+def test_where_it_is_said_last(said, tmp_path, monkeypatch):
+    from athena import fileops
+    monkeypatch.setattr(fileops, "xdg_dirs", lambda: {k: tmp_path / v for k, v in (
+        ("DOCUMENTS", "Documents"), ("DOWNLOAD", "Téléchargements"), ("DESKTOP", "x"), ("PICTURES", "x"),
+        ("MUSIC", "x"), ("VIDEOS", "x"))})
+    for name in ("Documents", "Téléchargements"):
+        (tmp_path / name).mkdir()
+    for name in ("rapport.txt", "CV.pdf"):
+        (tmp_path / "Documents" / name).write_text("x")
+    cfg = dict(load_config(), search_roots=[str(tmp_path)])
+    engine = Engine(cfg, commands.load_commands())
+    engine.say = lambda text, lang="fr": print("Athena :", text)
+    engine.on_utterance({"fr": "athéna copie " + said})
+    assert [p.name for p in (tmp_path / "Téléchargements").iterdir()] == ["CV.pdf" if "curriculum" in said else "rapport.txt"]
+
+
+def test_a_source_file_does_not_win_over_documents(tmp_path):
+    from athena import fileops
+    for name in ("cv.py", "CV Jean.pdf"):
+        (tmp_path / name).write_text("x")
+    assert [p.name for p in fileops.find_entries(["cv"], None, [str(tmp_path)])] == ["CV Jean.pdf", "cv.py"]
+    (tmp_path / "CV Jean.pdf").unlink()
+    assert [p.name for p in fileops.find_entries(["cv"], None, [str(tmp_path)])] == ["cv.py"]
+
+
+def test_large_model_listens_and_small_one_guides(tmp_path, monkeypatch):
+    from athena import models
+    monkeypatch.setattr(models, "models_dir", lambda: tmp_path)
+    (tmp_path / "vosk-model-small-fr-0.22").mkdir()
+    assert models.find_model("fr", {}) == models.guided_model("fr", {}) == tmp_path / "vosk-model-small-fr-0.22"
+    (tmp_path / "vosk-model-fr-0.22").mkdir()
+    assert models.find_model("fr", {}).name == "vosk-model-fr-0.22"
+    assert models.guided_model("fr", {}).name == "vosk-model-small-fr-0.22"
+    assert models.find_model("en", {}) is None
+

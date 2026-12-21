@@ -16,6 +16,7 @@ AGAIN = {m for m in ("encore", "encore une fois", "encore un peu", "encore plus"
 # ce qu'est la chose, pas son nom
 SORTS = {"dossier", "video", "photo", "image", "fichier", "document", "film", "musique", "morceau", "chanson",
          "folder", "file", "song", "onglet", "mail", "tab"}
+PLACES = {"dossier", "documents", "document", "telechargements", "telechargement", "downloads", "bureau", "desktop"}
 
 
 @dataclass
@@ -48,7 +49,7 @@ def core(value: str) -> str:
     while norm and (norm[0] in STOP or norm[0] in SORTS):
         raw, norm = raw[1:], norm[1:]
     for i in range(1, len(norm)):
-        if norm[i] in ("dans", "in", "sur") or (norm[i] in ("de", "du") and norm[i + 1:i + 2] == ["dossier"]):
+        if norm[i] in ("dans", "in", "sur", "vers", "to", "into") or (norm[i] in ("de", "du") and norm[i + 1:i + 2] and norm[i + 1] in PLACES):
             raw = raw[:i]
             break
     return " ".join(raw)

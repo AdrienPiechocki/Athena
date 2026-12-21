@@ -16,7 +16,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable
 
-from . import files, memory
+from . import files, memory, vocabulary
 from .config import config_dir
 from .text import STOP, parse_number, similar, strip_accents, tokenize
 
@@ -106,6 +106,16 @@ def choose(n: int) -> str:
         return MSG[lang]["no_nth"].format(n=n)   # la question reste posée
     clear()
     return _guard(lang, lambda: then(options[n - 1]))
+
+
+def destination(words: list[str]) -> str | None:
+    """Réponse à « vers quel dossier ? » ; None si ces mots ne désignent pas un dossier."""
+    words = _strip_lead(words, {"vers", "dans", "to", "into", "au", "aux", "a", "sur", "in"})
+    run, lang = PENDING["run"], PENDING["lang"]
+    if not words or not find_dir(words, PENDING["roots"]):
+        return None
+    clear()
+    return _guard(lang, lambda: run(words))
 
 
 def confirm() -> str:
@@ -218,25 +228,47 @@ def _split_source(words: list[str], roots: list[str]) -> tuple[list[str], Path |
     return words, None
 
 
+CODE = {".py", ".js", ".ts", ".c", ".h", ".cpp", ".rs", ".go", ".java", ".php", ".rb", ".sh", ".css", ".gd", ".cs", ".lua"}
+
+
+def _mend_names(words: list[str]) -> list[str]:
+    """Un nom mal entendu : « c'est », « cé vé » -> CV ; les prononciations de votre vocabulaire aussi."""
+    text = " ".join(_norm(words))
+    text = re.sub(r"\b(?:c[ '’]est|c v|ce ve)\b", "cv", text)
+    for name, how in vocabulary.read().items():
+        for said in sorted((" ".join(tokenize(form)[1]) for form in how.split(",")), key=len, reverse=True):
+            if said:
+                text = re.sub(rf"(?<!\w){re.escape(said)}(?!\w)", lambda _: " ".join(tokenize(name)[1]), text)
+    return text.split() if text != " ".join(_norm(words)) else words
+
+
 def find_entries(words: list[str], folder: Path | None, roots: list[str], exclude: Path | None = None) -> list[Path]:
     """Ce que désignent les mots : des fichiers, ou des dossiers si on l'a dit (ou faute de fichier)."""
     if memory.is_reference(words):
         return [recalled()]
-    words = _strip_lead(words)
+    spoken, words = words, _strip_lead(words)
     dirs_only = bool(words) and strip_accents(words[0]) in FOLDER_WORDS
     words = _strip_lead(words, FOLDER_WORDS | FILE_WORDS)
     query = [w for w in _norm(words) if w not in STOP]
     if not query:
         raise Problem("no_name")
     found = files.search(" ".join(query), [str(folder)] if folder else roots, limit=50)
+    if "curriculum" in query and not any("curriculum" in p.name.lower() for p in found):
+        # « curriculum (vitae) », bien mieux reconnu que « CV » ; la recherche approchée trouverait autre chose
+        return find_entries(re.sub(r"\bcurriculum(?: vitae)?\b", "cv", " ".join(_norm(spoken))).split(), folder, roots, exclude)
     if exclude:
         found = [p for p in found if p.parent != exclude]
     dirs = [p for p in found if p.is_dir()]
     picked = dirs if dirs_only else [p for p in found if not p.is_dir()] or dirs
     exact = [p for p in picked if [t for t in files._name_tokens(p.stem) if t not in STOP] == query]
+    if len(exact) == 1 and (exact[0].suffix.lower() not in CODE or all(p.suffix.lower() in CODE for p in picked)):
+        return exact   # « mon cv » : pas le cv.py d'un projet quand des documents portent ce nom
     if len(exact) == 1:
-        return exact
+        picked = [p for p in picked if p != exact[0]] + exact
     if not picked:
+        mended = _mend_names(spoken)   # rien sous ce nom : l'a-t-on mal entendu ?
+        if mended != spoken and _norm(mended) != _norm(spoken):
+            return find_entries(mended, folder, roots, exclude)
         raise Problem("no_file", name=" ".join(words))
     return picked
 
@@ -373,12 +405,32 @@ class _Op:
         _ask("confirm", self.lang, float(self.cfg["confirm_seconds"]), run=run)
         return question
 
+    def _source_last(self, words: list[str]) -> list[str]:
+        """« copie X vers Y, il est dans Z » -> « copie X dans Z vers Y »."""
+        norm = _norm(words)
+        found = next(((i, j) for i in range(1, len(words) - 2) if norm[i] in ("il", "elle", "qui", "it")
+                      for j in (i + 2, i + 3) if j < len(words) - 1 and norm[j] in ("dans", "in")
+                      and norm[i + 1:j] in (["est"], ["is"], ["se", "trouve"])), None)
+        if not found or set(norm[found[1]:]) & {"vers", "to", "into"}:
+            return words
+        head, source = words[:found[0]], words[found[1]:]
+        cut = next((k for k, w in enumerate(_norm(head)) if w in ("vers", "to", "into")), None)
+        if cut is None:   # « vers » avalé par la reconnaissance : le dossier dit juste avant
+            cut = next((k for k in range(1, len(head)) if find_dir(head[k:], self.roots)), len(head))
+            head = head[:cut] + (["vers"] if head[cut:] else []) + head[cut:]
+        return head[:cut] + source + head[cut:]
+
     def transfer(self, words: list[str], move: bool) -> str:
+        words = self._source_last(words)
         norm = _norm(words)
         cut = next((i for keys in (("vers", "to", "into"), ("dans", "sur", "in", "a"))
                     for i in range(len(words) - 2, 0, -1) if norm[i] in keys), None)
         if cut is None:
-            raise Problem("no_dest")
+            if not words:
+                raise Problem("no_dest")
+            _ask("dest", self.lang, float(self.cfg["confirm_seconds"]), roots=self.roots,
+                 run=lambda reply: self.transfer(words + ["vers"] + reply, move))
+            return MSG[self.lang]["no_dest"]
         dest = find_dir(words[cut + 1:], self.roots)
         if not dest:
             raise Problem("no_dir", name=" ".join(_strip_lead(words[cut + 1:], FOLDER_WORDS)))

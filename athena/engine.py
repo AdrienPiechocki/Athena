@@ -445,6 +445,15 @@ class Engine:
             fileops.clear()
             self.say(TXT[lang]["cancel"], lang)
             return "cancelled"
+        if question["kind"] == "dest":
+            for _, t in replies:
+                if (said := fileops.destination(tokenize(t)[0])) is not None:
+                    self.say(said, lang)
+                    self._resume()
+                    return "executed"
+            if any(woke for woke, _ in replies):
+                fileops.clear()
+            return None
         if question["kind"] == "confirm":
             if words & YES:
                 self.say(fileops.confirm(), lang)

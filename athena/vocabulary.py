@@ -36,7 +36,7 @@ def path() -> Path:
 
 
 def read() -> dict[str, str]:
-    """{nom écrit: prononciation (vide = déduite du nom)}."""
+    """{nom écrit: prononciation (vide = déduite du nom)[, autres formes entendues]}."""
     data = yaml.safe_load(path().read_text()) if path().exists() else None
     return {str(k): str(v or "") for k, v in (data or {}).items()}
 
@@ -133,7 +133,8 @@ def grammar(names: dict[str, str], lang: str, wake: str, known: Callable[[str], 
     # « Proton Mail » ne doit pas faire de « mail » un nom : il remplacerait les mots des commandes
     common = {w for ts in TEMPLATES.values() for t in ts for w in re.findall(r"[^\W_]+", t)} | {"mail", "go", "email"}
     for name, how in names.items():
-        for p in ([how.lower()] if how else pronounce(name, known)):
+        first = how.split(",")[0].strip().lower()   # les formes suivantes ne servent qu'à retrouver un fichier
+        for p in ([first] if first else pronounce(name, known)):
             if p not in common and strip_accents(p) not in STOP:
                 said.setdefault(p, name)
     if not said:

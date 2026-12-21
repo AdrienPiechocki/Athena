@@ -26,7 +26,7 @@ def cmd_run(args, cfg, commands) -> int:
     from .speech import Listener
 
     device = int(args.device) if args.device and args.device.isdigit() else args.device
-    listener = Listener(paths, device)
+    listener = Listener(paths, device, {l: models.guided_model(l, cfg) for l in paths})
     engine = Engine(cfg, commands, args.dry_run, speaker=lambda t, l: (tts.speak(t, l), listener.flush()))
     listener.refine = engine.refine
     if not args.dry_run:
@@ -135,7 +135,7 @@ def cmd_context(args, cfg, commands) -> int:
 
 def cmd_models(args, cfg, commands) -> int:
     for lang in args.langs:
-        print("->", models.download(lang))
+        print("->", models.download(lang, args.large))
     return 0
 
 
@@ -191,7 +191,7 @@ def cmd_word(args, cfg, commands) -> int:
         import vosk
         vosk.SetLogLevel(-1)
         for lang in cfg["languages"]:
-            if model := models.find_model(lang, cfg):
+            if model := models.guided_model(lang, cfg):
                 m = vosk.Model(str(model))
                 known = lambda w: m.vosk_model_find_word(w) >= 0
                 ways = [how] if how and all(map(known, how.split())) else [] if how else vocabulary.pronounce(name, known)
@@ -279,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("models", help="gérer les modèles vocaux")
     p.add_argument("action", choices=["download"])
     p.add_argument("langs", nargs="*", default=["fr", "en"], choices=["fr", "en"])
+    p.add_argument("--large", action="store_true", help="le grand modèle (1 à 2 Go) : bien plus juste")
     p.set_defaults(fn=cmd_models)
 
     args = ap.parse_args(argv)

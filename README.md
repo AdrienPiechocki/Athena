@@ -27,6 +27,7 @@ passer de la voix au texte. Le choix de la commande, lui, est du pur lexical dé
 python -m venv .venv && source .venv/bin/activate
 pip install -e '.[voice,dev]'
 athena models download          # modèles Vosk fr + en (~80 Mo au total)
+athena models download fr --large   # facultatif (~1,4 Go) : écoute bien plus juste ; le petit sert toujours à la réécoute
 athena run                      # écoute (ajoutez --dry-run pour ne rien exécuter)
 ```
 
