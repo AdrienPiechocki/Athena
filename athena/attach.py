@@ -37,10 +37,12 @@ def pointed(text: str, env) -> str:
     return _THIS.sub(said, text)
 
 
-_SEND_IT = (r"(?:(?:je (?:veux|voudrais) que )?tu (?:peux )?)?"
-            r"(?:l['’ ] ?envo(?:ie|ies|yer)|envoies?[- ](?:le|la|les)) (?:à|a) (?P<name>[\w' -]+?)$")
-_IT = re.compile("^" + _SEND_IT, re.I)
-_COPY_THEN_IT = re.compile(r"^(?P<head>.*?(?:" + SELECTED.pattern + r").*?) (?:et|puis) " + _SEND_IT, re.I)
+_YOU = r"(?:(?:je (?:veux|voudrais) que )?tu (?:peux )?)?"
+_TO = r"(?: (?P<place>(?:sur|dans) \w+))? (?:à|a) (?P<name>[\w' -]+?)$"   # « à X sur … » ou « sur … à X »
+_IT = re.compile("^" + _YOU + r"(?:l['’ ] ?envo(?:ie|ies|yer)|envoies?[- ](?:le|la|les))" + _TO, re.I)
+# après « copie ce fichier », le pronom se perd souvent : « et envoie-le » est entendu « est envoyé »
+_COPY_THEN_IT = re.compile(r"^(?P<head>.*?(?:" + SELECTED.pattern + r").*?) (?:et|est|puis) " + _YOU +
+                           r"(?:l['’ ] ?)?envo(?:ie|ies|yer|yé|yez)(?:[- ](?:le|la|les))?" + _TO, re.I)
 _held = float("-inf")   # quand un fichier sélectionné a été copié : « envoie-le à X » le désigne alors
 HOLD = 120.0
 
@@ -52,10 +54,14 @@ def hold() -> None:
 
 def pronoun(text: str) -> str:
     """« envoie-le à X » après avoir copié un fichier : le joindre. Sinon le texte tel quel."""
-    if found := _COPY_THEN_IT.search(text):
-        return f"{found['head']} puis joins cela à {found['name']}"
-    found = _IT.search(text) if time.monotonic() - _held < HOLD else None
-    return f"joins cela à {found['name']}" if found else text
+    found, head = _COPY_THEN_IT.search(text), ""
+    if found:
+        head = found["head"] + " puis "
+    elif time.monotonic() - _held < HOLD:
+        found = _IT.search(text)
+    if not found:
+        return text
+    return f"{head}joins cela à {found['name']}" + (f" {found['place']}" if found["place"] else "")
 
 
 def clipboard_files() -> list[Path]:

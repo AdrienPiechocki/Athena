@@ -44,3 +44,11 @@ def test_this_file_elsewhere_is_left_alone():
     assert attach.pointed("copie ce fichier", context.Context()) == "copie ce fichier"
     dolphin = context.Context(active={"app_id": "org.kde.dolphin"})
     assert attach.pointed("ouvre ce fichier", dolphin) == "ouvre ce fichier"
+
+
+@pytest.mark.parametrize("said", [
+    "copie le fichier sélectionné est envoyé sur discord à antonin",   # phrase réellement entendue
+    "copie le fichier sélectionné et envoie-le à antonin sur discord",
+])
+def test_copy_then_send(said):
+    assert attach.pronoun(said) == "copie le fichier sélectionné puis joins cela à antonin sur discord"
