@@ -371,3 +371,26 @@ def test_without_video_the_page_button_is_pressed(monkeypatch, action, labels, c
     env.active = env.windows[0]
     said = executor._video(action, 0, DEFAULTS, False, env, executor.MSG["fr"])
     assert done == clicked and (said == "") == bool(clicked)
+    env.windows.append({"wid": 2, "app_id": "konsole", "title": "y"})
+    env.active, done[:] = env.windows[1], []
+    if clicked:   # « appuie sur le bouton … » depuis le terminal
+        executor._video(action, 0, DEFAULTS, False, env, executor.MSG["fr"], button=True)
+        assert done == clicked
+
+
+def test_deafness_is_explained_once(capsys):
+    from athena import speech
+    health = speech.Health()
+    health.no_audio(), health.no_audio()
+    health.audio(speech.LATE, lambda: "")
+    for _ in range(speech.ENDLESS):
+        health.audio(0, lambda: "la radio chante")
+    out = capsys.readouterr().out
+    assert out.count("micro") == 1 and out.count("retard") == 1 and out.count("la radio chante") == 1
+
+
+@pytest.mark.parametrize("text", ["athéna mais l'audio à trois secondes", "mets l'audio à trois secondes"])
+def test_seeking_in_a_sound(text):   # la première : réellement entendue
+    from athena.engine import normalize
+    found = R["fr"].search(normalize(text).replace("athéna ", ""))[0]
+    assert (found.command.id, found.slots) == ("media.video_to", {"what": "trois secondes"})

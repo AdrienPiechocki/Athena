@@ -61,6 +61,7 @@ CANCEL = {"annule", "cancel"}
 NO_DELAY = {"fr": "Je ne sais pas différer cette commande", "en": "I can't delay that command"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
+         (re.compile(r"\bmais (?=(?:l['’] ?audio|la vid[ée]o) à )", re.I), "mets "),
          (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets "),
          (re.compile(r"\bun nul\b", re.I), "annule"),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu

@@ -136,21 +136,22 @@ commands:
   builtin: video_to
   slots: {what: {type: rest, duration: true, joined: true}}
   phrases:
-    fr: ["mets la vidéo à {what}", "avance la vidéo à {what}", "va à {what} dans la vidéo", "va à {what} de la vidéo"]
+    fr: ["mets la vidéo à {what}", "avance la vidéo à {what}", "va à {what} dans la vidéo", "va à {what} de la vidéo",
+         "mets l'audio à {what}", "avance l'audio à {what}", "va à {what} dans l'audio"]
     en: ["go to {what} in the video", "skip the video to {what}"]
 
 - id: media.video_forward
   builtin: video_forward
   slots: {what: {type: rest, duration: true, joined: true}}
   phrases:
-    fr: ["avance la vidéo de {what}", "avance de {what}"]
+    fr: ["avance la vidéo de {what}", "avance de {what}", "avance l'audio de {what}"]
     en: ["skip forward {what}", "forward the video {what}"]
 
 - id: media.video_back
   builtin: video_back
   slots: {what: {type: rest, duration: true, joined: true}}
   phrases:
-    fr: ["recule la vidéo de {what}", "recule de {what}", "reviens de {what} en arrière"]
+    fr: ["recule la vidéo de {what}", "recule de {what}", "reviens de {what} en arrière", "recule l'audio de {what}"]
     en: ["rewind {what}", "skip back {what}"]
 
 # --- Le volume de la musique, par le contrôleur multimédia (sans « {source} ») ---

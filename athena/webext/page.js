@@ -258,7 +258,11 @@ var athenaPage = (function () {
     };
     const all = [...document.querySelectorAll("video")].filter(onScreen)
       .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
-    const v = all.find((x) => !x.paused) || all[0];
+    let v = all.find((x) => !x.paused) || all[0];
+    if (!v && (req.to != null || req.by != null)) {   // se déplacer dans un son : le lecteur n'a pas d'image
+      const sounds = [...document.querySelectorAll("audio")].filter((a) => Number.isFinite(a.duration));
+      v = sounds.find((a) => !a.paused) || sounds.find((a) => a.currentTime > 0) || sounds[0];
+    }
     if (!v) return {error: "none"};
     if (req.pause) { all.forEach((x) => x.pause()); return {ok: true}; }
     if (req.to != null || req.by != null) {   // se déplacer, sans changer lecture / pause

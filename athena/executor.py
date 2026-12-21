@@ -275,7 +275,8 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if str(cmd.builtin).startswith("video_"):
         # « avance », sans durée, pendant une vidéo : 10 secondes
         seconds = parse_duration(tokenize(str(match.slots.get("what", "")))[1]) or (0 if "what" in match.slots else 10)
-        return _video(cmd.builtin.removeprefix("video_"), seconds, cfg, dry_run, env, msgs)
+        return _video(cmd.builtin.removeprefix("video_"), seconds, cfg, dry_run, env, msgs,
+                      button=bool({"bouton", "button"} & set(tokenize(match.phrase)[1])))
 
     # devant une application (Ludodex…), « clique sur X » et « l'onglet X » visent ses boutons, pas la page derrière
     app = env.active_app if env and env.active and browser.named(env.active_app) is None else ""
@@ -1119,7 +1120,8 @@ def _press_player(pause: bool, cfg: dict) -> bool:
     return not fileops.STATUS["failed"]
 
 
-def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context | None, msgs: dict,
+           button: bool = False) -> str:
     """La vidéo de la page ; sans page, le lecteur du système. action : play, pause, start, to, forward, back."""
     pause = action == "pause"
     to = {"start": 0, "to": seconds}.get(action)
@@ -1142,9 +1144,11 @@ def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context
                 state = web.video(pause, to, by)
             except windows.WindowError as e:
                 print(f"  ! {e.detail}")
-        if state == "none" and env.active and browser.named(env.active_app) is not None:
-            if action in ("play", "pause") and _press_player(pause, cfg):   # radio, podcast : le bouton de la page
-                return ""
+        shown = bool(env.active) and browser.named(env.active_app) is not None
+        # radio, podcast : le bouton de la page, même derrière une autre fenêtre si c'est un bouton qu'on demande
+        if state == "none" and (shown or button) and action in ("play", "pause") and _press_player(pause, cfg):
+            return ""
+        if state == "none" and shown:
             return msgs["no_video"]   # devant Firefox : ne pas lancer la musique à la place
         if state and state != "none":
             if state == "ok":

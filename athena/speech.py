@@ -9,6 +9,41 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 RATE = 16000
+BLOCK = 4000          # 0,25 s par bloc
+SILENT_MIC = 5        # s sans un bloc du micro : il ne livre plus rien
+LATE = 12             # blocs en attente (3 s) : la reconnaissance ne suit pas
+ENDLESS = 80          # blocs (20 s) sans silence : la phrase ne se termine pas
+
+
+class Health:
+    """Pourquoi Athena n'entend plus : dit la raison, une fois par épisode."""
+
+    def __init__(self):
+        self.said: set[str] = set()
+        self.blocks = 0   # depuis la dernière fin de phrase
+
+    def _once(self, key: str, message: str) -> None:
+        if key not in self.said:
+            self.said.add(key)
+            print(f"  ! {message}")
+
+    def no_audio(self) -> None:
+        self._once("mic", f"le micro n'envoie plus rien depuis {SILENT_MIC} s")
+
+    def audio(self, waiting: int, partial: Callable[[], str]) -> None:
+        self.said.discard("mic")
+        self.blocks += 1
+        if waiting >= LATE:
+            self._once("late", f"reconnaissance en retard de {waiting * BLOCK / RATE:.0f} s")
+        elif not waiting:
+            self.said.discard("late")
+        if self.blocks >= ENDLESS:
+            self.blocks = 0
+            if text := partial():   # un silence sans paroles n'est pas un problème
+                print(f"  ! {ENDLESS * BLOCK // RATE} s sans silence, phrase toujours en cours : « …{text[-80:]} »")
+
+    def ended(self) -> None:
+        self.blocks = 0
 
 
 class Listener:
@@ -29,7 +64,7 @@ class Listener:
         # (textes, listener) -> textes corrigés ; voir Engine.refine
         self.refine: Callable[[dict[str, str], "Listener"], dict[str, str]] | None = None
         self.q: queue.Queue[bytes] = queue.Queue()
-        self.stream = sd.RawInputStream(samplerate=RATE, blocksize=4000, dtype="int16", channels=1,
+        self.stream = sd.RawInputStream(samplerate=RATE, blocksize=BLOCK, dtype="int16", channels=1,
                                         device=device, callback=lambda d, *_: self.q.put(bytes(d)))
 
     def known(self, lang: str, word: str) -> bool:
@@ -54,14 +89,22 @@ class Listener:
             r.Reset()
 
     def __iter__(self) -> Iterator[dict[str, str]]:
+        health = Health()
+        first = next(iter(self.recs.values()))
         with self.stream:
             while True:
-                data = self.q.get()
+                try:
+                    data = self.q.get(timeout=SILENT_MIC)
+                except queue.Empty:
+                    health.no_audio()
+                    continue
+                health.audio(self.q.qsize(), lambda: json.loads(first.PartialResult()).get("partial", ""))
                 self.audio.append(data)
                 done = self.pool.map(lambda r: r.AcceptWaveform(data), self.recs.values())
                 ended = [l for l, yes in zip(self.recs, list(done)) if yes]
                 if not ended:
                     continue
+                health.ended()
                 texts = {}
                 for l, r in self.recs.items():
                     res = r.Result() if l in ended else r.FinalResult()  # force la fin sur les autres langues
