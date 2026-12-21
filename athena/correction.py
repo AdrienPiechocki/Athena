@@ -10,7 +10,7 @@ from .text import STOP, tokenize
 
 MARKERS = [m.split() for m in (
     "non je voulais dire", "non je parlais de", "je voulais dire", "je voulais parler de", "je parlais de",
-    "je parle de", "je veux dire", "je disais", "j ai dit", "no i meant", "i meant", "i said")]
+    "je voulais parler du", "je parlais du", "je parle du", "non je parlais du", "je parle de", "je veux dire", "je disais", "j ai dit", "no i meant", "i meant", "i said")]
 AGAIN = {m for m in ("encore", "encore une fois", "encore un peu", "encore plus", "recommence", "refais le", "again",
                      "once more", "do it again")}
 # ce qu'est la chose, pas son nom

@@ -258,6 +258,12 @@ rejoue avec la correction, sans redire le reste. Les formules « je voulais dire
 « mets Firefox en plein écran », « sors du plein écran ».
 « ferme Steam complètement » quitte l'application au lieu de seulement fermer sa fenêtre.
 
+## Dans les applications
+
+Devant une application de bureau, « clique sur Succès » ou « va dans l'onglet Succès » agit sur ses boutons, par
+l'accessibilité du système (AT-SPI ; `python-gobject` et `at-spi2-core`). Les applications GTK s'y prêtent. Athena
+démarre le registre d'accessibilité avec `athena run` : une application ouverte avant doit être fermée puis rouverte.
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,

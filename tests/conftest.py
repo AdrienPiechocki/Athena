@@ -46,3 +46,11 @@ def _no_real_browser_extension(monkeypatch, tmp_path_factory):
     real, session, empty = web.socket_dir, os.environ.get("XDG_RUNTIME_DIR"), tmp_path_factory.mktemp("run")
     monkeypatch.setattr(web, "socket_dir",   # un test peut choisir son dossier ; jamais celui de la session
                         lambda: empty if os.environ.get("XDG_RUNTIME_DIR") == session else real())
+
+
+@pytest.fixture(autouse=True)
+def _no_accessibility(monkeypatch):
+    """Ni registre d'accessibilité ni lecture des vraies applications pendant les tests."""
+    from athena import appui
+    monkeypatch.setattr(appui, "start_registry", lambda: False)
+    monkeypatch.setattr(appui, "_helper", lambda *a: "")

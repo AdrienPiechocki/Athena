@@ -10,7 +10,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from urllib.parse import quote_plus, urlparse
 
-from . import audio, bookmarks, browser, context, fileops, files, memory, tray, vocabulary, web, windows
+from . import appui, audio, bookmarks, browser, context, fileops, files, memory, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -146,6 +146,18 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if str(cmd.builtin).startswith("video_"):
         seconds = parse_duration(tokenize(str(match.slots.get("what", "")))[1]) or 0
         return _video(cmd.builtin.removeprefix("video_"), seconds, cfg, dry_run, env, msgs)
+
+    # devant une application (Ludodex…), « clique sur X » et « l'onglet X » visent ses boutons, pas la page derrière
+    app = env.active_app if env and env.active and browser.named(env.active_app) is None else ""
+    if app:
+        what = str(match.slots.get("what") or match.slots.get("tab") or match.slots.get("target") or "")
+        said = None
+        if cmd.builtin == "page_click":
+            said = appui.click(env.active, app, what, lang, cfg, dry_run)
+        elif cmd.id == "browser.tab.goto" or (cmd.builtin == "goto" and set(tokenize(what)[1][:1]) & appui.TYPES):
+            said = appui.click(env.active, app, what, lang, cfg, dry_run, strict=False)
+        if said is not None:
+            return said
 
     if str(cmd.builtin).startswith("page_"):
         if env and env.backend and not env.browser_windows():

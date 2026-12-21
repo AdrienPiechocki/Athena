@@ -4,6 +4,7 @@ import argparse
 
 from .commands import load_commands
 from .config import load_config
+from . import appui
 from .engine import Engine
 import os
 import shutil
@@ -28,6 +29,8 @@ def cmd_run(args, cfg, commands) -> int:
     listener = Listener(paths, device)
     engine = Engine(cfg, commands, args.dry_run, speaker=lambda t, l: (tts.speak(t, l), listener.flush()))
     listener.refine = engine.refine
+    if not args.dry_run:
+        appui.start_registry()   # les applications ouvertes ensuite se laissent lire (« clique sur … »)
     print(f"Athena écoute ({', '.join(paths)}). Dites « Athena » puis votre commande. Ctrl+C pour quitter.")
     try:
         for texts in listener:
