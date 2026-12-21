@@ -3,7 +3,7 @@ import pytest
 
 from athena import correction, memory
 from athena.correction import Request
-from athena.engine import Engine
+from athena.engine import Engine, normalize
 from athena.commands import load_commands
 from athena.config import DEFAULTS
 from test_fileops import engine, home, opened, say  # noqa: F401  (mêmes outils)
@@ -115,3 +115,14 @@ def test_mute_heard_as_mieux_que():   # phrase réellement entendue
         match = engine.best_match({"fr": normalize(said)})
         assert match and (match.command.id, match.slots) == ("stream.mute", {"source": source}), (said, match)
     assert normalize("c'est mieux que le stream d'hier") == "c'est mieux que le stream d'hier"
+
+
+def test_correction_stays_on_bookmarks():
+    previous = correction.Request("ouvre le marque page qui tombe", "ouvre", "qui tombe")
+    assert correction.correct("je parle de guitare", previous) == "ouvre le marque page guitare"
+
+
+def test_melodieux_en_pause_then_bookmark():
+    said = normalize("mélodieux en pause et ouvre le marque-page github")
+    plan = Engine(DEFAULTS, load_commands(), dry_run=True).plan_compound({"fr": said})
+    assert [(m.command.id, m.slots) for m in plan] == [("media.pause", {}), ("bookmarks.open", {"name": "github"})]

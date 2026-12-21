@@ -24,6 +24,7 @@ TXT = {
 CONJ = {"et", "and", "puis", "ensuite", "then"}  # séparent deux commandes dans une même phrase
 # « va sur proton ouvre le mail… » : le « et » est court, il se perd. Un verbe suivi d'un article ouvre une 2e demande.
 HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", "close", "click", "go", "show", "launch"}
+STARTS = HEADS | {"mets", "coupe", "arrete", "monte", "baisse"}   # « METS en pause et ouvre le marque-page … »
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
@@ -70,6 +71,7 @@ HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « ap
          (re.compile(r"(^(?:ath\w+ )?|\b(?:puis|et) )(?:mute[rsz]?|mieux que|mi[- ]ao[uû]t) (?:le |la )?(?=(?:stream|live|twitch|youtube|discord)\b)", re.I),
           r"\1coupe le son du "),
          (re.compile(r"\b(?:aimer|aimait|émet) (?=(?:la |le |l['’] ?)?\w+.*\ben (?:pause|son)\b)", re.I), "et mets "),
+         (re.compile(r"\bm[ée]lodieux(?= en (?:pause|son)\b)", re.I), "mets l'audio"),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
 
@@ -255,7 +257,7 @@ class Engine:
             announced, opening = self._announced(lang, text, kinds), tokenize(text)[1][:1]
             announced = announced or any(tokenize(c)[1][:1] in (["tape"], ["saisis"]) for c in clauses[1:])
             # « OUVRE youtube puis cherche … » : la recherche n'est qu'une partie de la phrase
-            other_start = bool(whole and opening) and opening[0] in HEADS \
+            other_start = bool(whole and opening) and opening[0] in STARTS \
                 and similar(opening[0], self.head_verb(whole[0].phrase)) < 0.9
             # dans une recherche ou un message dicté, un verbe fait partie du texte
             free_text = bool(whole) and whole[0].score >= self.cfg["threshold"] and any(

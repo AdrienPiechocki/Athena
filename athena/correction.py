@@ -4,6 +4,7 @@ On garde le verbe et le reste de la demande, et on remplace ce qui a été mal c
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from .text import STOP, tokenize
@@ -87,6 +88,10 @@ def correct(text: str, previous: Request | None) -> str | None:
         sort, name = raw[0], core(" ".join(raw)) or old
         verb = previous.verb if previous.verb in ("ouvre", "lance", "open", "supprime", "copie") else "ouvre"
         return f"{verb} {'le' if norm[0] in ('dossier', 'fichier', 'document', 'film') else 'la'} {sort} {name}"
+    before = " ".join(tokenize(previous.text)[1])
+    if re.search(r"\b(marque page|favori|bookmark)\b", before) and norm[0] not in ("marque", "favori", "bookmark"):
+        name = core(" ".join(raw))   # un autre nom : c'est toujours un marque-page qu'on veut
+        return f"open the bookmark {name}" if previous.verb in ("open", "go") else f"ouvre le marque page {name}"
     name = " ".join(raw)
     if old and old in previous.text:
         return previous.text.replace(old, name)

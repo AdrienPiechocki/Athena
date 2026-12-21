@@ -75,7 +75,8 @@ commands:
   exec: [playerctl, pause]
   phrases:
     fr: ["pause", "mets pause", "mets en pause", "pause la musique", "mets la musique en pause", "coupe la musique",
-         "arrête la musique", "stoppe la musique", "stop la musique", "éteins la musique"]
+         "arrête la musique", "stoppe la musique", "stop la musique", "éteins la musique",
+         "mets l'audio en pause"]
     en: ["pause", "pause the music", "pause playback", "stop the music", "turn off the music"]
 
 - id: media.play            # lecture explicite
