@@ -247,3 +247,17 @@ def test_bundled_firefox_extension_knows_no_private_service():
     webext = Path(commands.__file__).with_name("webext")
     text = "".join(f.read_text() for f in webext.iterdir()).lower()
     assert not [w for w in ("proton", "nextcloud", "unified-search", "rooster") if w in text]
+
+
+@pytest.mark.parametrize("said,n", [("je veux le troisième", 3), ("prends le numéro deux", 2), ("i want the third one", 3),
+                                    ("je veux de la musique", None)])
+def test_choosing_in_a_whole_sentence(said, n):
+    from athena import fileops
+    assert fileops.spoken_number(said) == n
+
+
+@pytest.mark.parametrize("said", ["mon cv qui", "mon cv qui est", "mon cv qui se trouve"])
+def test_relative_clause_is_not_part_of_the_file_name(said):
+    from athena import fileops
+    assert fileops._strip_relative(said.split()) == ["mon", "cv"]
+

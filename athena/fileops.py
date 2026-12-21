@@ -115,8 +115,9 @@ def confirm() -> str:
 
 
 def spoken_number(text: str) -> int | None:
-    """« le deuxième », « numéro trois » ; None si la phrase dit autre chose."""
-    filler = {"le", "la", "numero", "resultat", "the", "number", "result", "one"}
+    """« le deuxième », « je veux le numéro trois » ; None si la phrase dit autre chose."""
+    filler = {"le", "la", "numero", "resultat", "the", "number", "result", "one",
+              "je", "veux", "voudrais", "prends", "prend", "choisis", "celui", "i", "want", "take", "choose"}
     words = tokenize(text)[1]
     rest = [w for w in words if w not in filler]
     return parse_number(rest) if rest else None
@@ -186,6 +187,15 @@ def find_dir(words: list[str], roots: list[str]) -> Path | None:
     return min(exact, key=lambda p: len(p.parts)) if exact else None
 
 
+def _strip_relative(words: list[str]) -> list[str]:
+    """« mon cv qui est (dans…) », « the report that is » : la relative n'est pas dans le nom du fichier."""
+    norm = [strip_accents(w.lower()) for w in words]
+    for i in range(len(words) - 1, 0, -1):
+        if norm[i] in ("qui", "that", "which") and all(w in ("est", "se", "trouve", "is") for w in norm[i + 1:]):
+            return words[:i]
+    return words
+
+
 def _split_source(words: list[str], roots: list[str]) -> tuple[list[str], Path | None]:
     """« mon cv du dossier documents » -> (["mon", "cv"], ~/Documents).
 
@@ -201,6 +211,7 @@ def _split_source(words: list[str], roots: list[str]) -> tuple[list[str], Path |
             head = words[:i]
             while head and strip_accents(head[-1]) in FOLDER_WORDS:
                 head = head[:-1]
+            head = _strip_relative(head)
             return head, folder
         if tail and _norm(tail)[0] in FOLDER_WORDS:
             raise Problem("no_dir", name=" ".join(tail[1:]))
