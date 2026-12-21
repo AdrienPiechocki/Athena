@@ -10,7 +10,7 @@ Un type de contacts apparaît dans l'onglet Contacts de `athena config` ; une co
 `{type: text, map: clients, known_only: true}`, ou en choisissant « Contact » dans l'interface.
 
 Accroches : executor.BEFORE (prendre en charge une commande), executor.MSG / TAKES_TEXT / VIEWERS, desktop.BACKENDS
-(fenêtres, saisie, clics), situation.SITES / NAMES, engine.HEARD / DICTATED / ACCEPT / REWRITES / SELECTION_BOOKS,
+(fenêtres, saisie, clics), situation.SITES / NAMES, engine.HEARD / DICTATED / ACCEPT / REWRITES / SELECTION_BOOKS / NAMES,
 config.DEFAULTS / BOOKS. Une extension est du code exécuté avec vos droits : n'y mettez que le vôtre.
 """
 from __future__ import annotations

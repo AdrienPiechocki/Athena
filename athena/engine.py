@@ -85,6 +85,12 @@ YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
 PLAY_VERBS = {"joue", "jouer", "ecoute", "ecouter", "lance", "lancer", "lis", "lire", "play", "listen"}
 
+NAMES: list = []   # accroches des extensions : f() -> noms à reconnaître à la réécoute (titres de jeux…)
+
+
+def extension_names() -> list[str]:
+    return [name for names in NAMES for name in names()]
+
 
 class Engine:
     def __init__(self, cfg: dict, commands: list[Command], dry_run: bool = False,
@@ -312,7 +318,7 @@ class Engine:
             buttons = [b["label"] for b in appui.items(env.active, env.active_app)]
             if buttons:
                 running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
-                return vocabulary.collect(vocabulary.read(), [], [], buttons + running)
+                return vocabulary.collect(vocabulary.read(), [], [], buttons + running + extension_names())
         seen = web.labels() + [t["title"] for t in env.tabs] + [x["label"] for x in env.page if page]
         running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
         marks = [n for m in bookmarks.load()[-20:] for n in vocabulary.names_in(m["title"])]
@@ -321,7 +327,7 @@ class Engine:
                         key=lambda p: p.stat().st_mtime, reverse=True)[:15] if folder.is_dir() else []
         marks += [p.stem for p in videos]
         contacts = [name for book, spec in BOOKS.items() if not spec.get("tab") for name in self.cfg.get(book) or {}]
-        return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
+        return vocabulary.collect(vocabulary.read(), contacts + extension_names(), seen, running + marks)
 
     @staticmethod
     def _on_screen(match: Match, env: context.Context) -> bool:
