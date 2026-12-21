@@ -104,6 +104,7 @@ class Engine:
         self.lock = threading.RLock()          # une action différée ne doit pas en croiser une autre
         self.timers: list[threading.Timer] = []
         self.searched_at = float("-inf")       # « ouvre le premier » après une recherche : ses résultats
+        self.looked: tuple[float, context.Context] | None = None   # contexte relevé pour la phrase en cours
 
     def load(self, commands: list[Command]) -> None:
         """(Re)charge le catalogue sans perdre l'état de la conversation."""
@@ -298,8 +299,15 @@ class Engine:
         return best[1] if best else None
 
     # -- noms propres : seconde écoute --------------------------------------
+    def _look(self) -> context.Context:
+        """Le contexte, relevé une seule fois pour la réécoute puis l'exécution d'une même phrase (~0,3 s)."""
+        if not self.looked or time.monotonic() - self.looked[0] > 2.0:
+            env = context.gather(self.cfg, self.registry)
+            self.looked = (time.monotonic(), env)
+        return self.looked[1]
+
     def known_names(self, page: bool = True) -> dict[str, str]:
-        env = context.gather(self.cfg, self.registry)
+        env = self._look()
         if env.active and browser.named(env.active_app) is None:   # devant une application : ses boutons, pas la page derrière
             buttons = [b["label"] for b in appui.items(env.active, env.active_app)]
             if buttons:
@@ -354,7 +362,7 @@ class Engine:
     def refine(self, texts: dict[str, str], ear) -> dict[str, str]:
         """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus ; sinon,
         ce qui reste incompris est réécouté parmi les phrases du catalogue (voir rescue.py)."""
-        self.heard_again = None
+        self.heard_again = self.looked = None
         if self.pending or self.guess or fileops.pending():
             return texts
         armed = time.monotonic() < self.armed_until
@@ -362,7 +370,7 @@ class Engine:
         rest = {l: (r if woke else t) for l, t in texts.items() for woke, r in [self.split_wake(t)] if woke or armed}
         if not any(rest.values()):   # pas pour Athena
             return texts
-        env = context.gather(self.cfg, self.registry)
+        env = self._look()
         kinds = situation.kinds(env)
         if split := self._hear_head(texts, rest, ear, kinds, armed):
             return split
@@ -616,7 +624,8 @@ class Engine:
         return None
 
     def run_command(self, texts: dict[str, str], again: tuple[str, str] | None = None) -> str:
-        env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
+        env = self._look()   # relevé AVANT de choisir : il départage
+        self.looked = None   # ce qui suit peut le changer
         texts = {l: memory.refer(self._forward(self._attachments(attach.pointed(normalize(t), env))))
                  for l, t in texts.items()}
         for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée

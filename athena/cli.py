@@ -26,7 +26,13 @@ def cmd_run(args, cfg, commands) -> int:
     from .speech import Listener
 
     device = int(args.device) if args.device and args.device.isdigit() else args.device
-    listener = Listener(paths, device, {l: models.guided_model(l, cfg) for l in paths})
+    guided = {l: models.guided_model(l, cfg) for l in paths}
+    if not cfg["rnnlm"]:
+        for lang, path in paths.items():
+            paths[lang] = models.without_rnnlm(path)
+            if guided[lang] == path:   # ne pas charger deux fois le même modèle
+                guided[lang] = paths[lang]
+    listener = Listener(paths, device, guided, end_silence=float(cfg["end_silence"]))
     engine = Engine(cfg, commands, args.dry_run, speaker=lambda t, l: (tts.speak(t, l), listener.flush()))
     listener.refine = engine.refine
     if not args.dry_run:

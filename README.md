@@ -494,6 +494,8 @@ comme un module dans `athena config`. C'est du code exécuté avec vos droits, c
 ```yaml
 languages: [fr, en]        # une seule langue = moins de CPU
 wakewords: [athena, athéna, atena]   # ajoutez les variantes que Vosk vous renvoie
+end_silence: 0.6      # silence qui clôt une phrase ; plus petit = plus rapide, mais coupe qui hésite
+rnnlm: false          # true : grand modèle un peu plus juste, réponse ~1 s plus lente
 threshold: 0.6
 feedback: speak            # ou none
 terminal: kitty

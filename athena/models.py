@@ -38,6 +38,19 @@ def find_model(lang: str, cfg: dict) -> Path | None:
     return hits[0] if hits else None
 
 
+def without_rnnlm(model: Path) -> Path:
+    """Le même modèle sans sa relecture neuronale : des liens vers tout le reste (Vosk n'a pas de réglage pour ça)."""
+    if not (model / "rnnlm").is_dir():
+        return model
+    light = models_dir() / ".sans-rnnlm" / model.name
+    light.mkdir(parents=True, exist_ok=True)
+    for part in model.iterdir():
+        link = light / part.name
+        if part.name != "rnnlm" and not link.is_symlink():
+            link.symlink_to(part.resolve())
+    return light
+
+
 def guided_model(lang: str, cfg: dict) -> Path | None:
     """Le modèle de la réécoute guidée : un petit s'il y en a un, sinon celui de l'écoute."""
     return next((p for p in _installed(lang) if "-small-" in p.name), find_model(lang, cfg))

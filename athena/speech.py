@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import json
 import queue
+from array import array
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterator
 
 RATE = 16000
-BLOCK = 4000          # 0,25 s par bloc
+BLOCK = 1600          # 0,1 s par bloc
 SILENT_MIC = 5        # s sans un bloc du micro : il ne livre plus rien
-LATE = 12             # blocs en attente (3 s) : la reconnaissance ne suit pas
-ENDLESS = 80          # blocs (20 s) sans silence : la phrase ne se termine pas
+LATE = 3 * RATE // BLOCK       # blocs en attente (3 s) : la reconnaissance ne suit pas
+ENDLESS = 20 * RATE // BLOCK   # blocs (20 s) sans silence : la phrase ne se termine pas
+QUIET = 0.2           # un bloc sous cette part du plus fort de la phrase : on ne parle plus
 
 
 class Health:
@@ -46,8 +48,35 @@ class Health:
         self.blocks = 0
 
 
+class Silence:
+    """Fin de phrase sans attendre Vosk (1 à 2 s avec un grand modèle) : plus de voix, et plus un mot nouveau.
+
+    Les deux sont exigés : un mot traîné garde sa voix, et un fond sonore fort laisse Vosk décider seul.
+    """
+
+    def __init__(self, seconds: float):
+        self.need = round(seconds * RATE / BLOCK)   # 0 : désactivé
+        self.reset()
+
+    def reset(self) -> None:
+        self.peak, self.still, self.words = 0.0, 0, None
+
+    def over(self, data: bytes, partials: Callable[[], tuple[str, ...]]) -> bool:
+        if not self.need:
+            return False
+        samples = array("h", data)
+        level = (sum(x * x for x in samples) / len(samples)) ** 0.5 if samples else 0.0
+        self.peak = max(self.peak, level)
+        words = partials()
+        quiet = level <= self.peak * QUIET and words == self.words
+        self.words = words
+        self.still = self.still + 1 if quiet and any(words) else 0
+        return self.still >= self.need
+
+
 class Listener:
-    def __init__(self, models: dict[str, Path], device: int | str | None = None, guided: dict[str, Path] | None = None):
+    def __init__(self, models: dict[str, Path], device: int | str | None = None, guided: dict[str, Path] | None = None,
+                 end_silence: float = 0.6):
         try:
             import sounddevice as sd
             import vosk
@@ -60,9 +89,10 @@ class Listener:
         self.guided = {l: self.models[l] if (p := (guided or {}).get(l, models[l])) == models[l] else vosk.Model(str(p))
                        for l in models}
         self.pool = ThreadPoolExecutor(len(self.recs) or 1)   # une langue par cœur : un grand modèle tient ainsi le direct
-        self.audio: deque[bytes] = deque(maxlen=60)   # 15 s : la phrase en cours, pour la réécouter
+        self.audio: deque[bytes] = deque(maxlen=15 * RATE // BLOCK)   # 15 s : la phrase en cours, pour la réécouter
         # (textes, listener) -> textes corrigés ; voir Engine.refine
         self.refine: Callable[[dict[str, str], "Listener"], dict[str, str]] | None = None
+        self.silence = Silence(end_silence)
         self.q: queue.Queue[bytes] = queue.Queue()
         self.stream = sd.RawInputStream(samplerate=RATE, blocksize=BLOCK, dtype="int16", channels=1,
                                         device=device, callback=lambda d, *_: self.q.put(bytes(d)))
@@ -87,6 +117,10 @@ class Listener:
             self.q.get_nowait()
         for r in self.recs.values():
             r.Reset()
+        self.silence.reset()
+
+    def _partials(self) -> tuple[str, ...]:
+        return tuple(json.loads(r.PartialResult()).get("partial", "") for r in self.recs.values())
 
     def __iter__(self) -> Iterator[dict[str, str]]:
         health = Health()
@@ -102,9 +136,10 @@ class Listener:
                 self.audio.append(data)
                 done = self.pool.map(lambda r: r.AcceptWaveform(data), self.recs.values())
                 ended = [l for l, yes in zip(self.recs, list(done)) if yes]
-                if not ended:
+                if not ended and not self.silence.over(data, self._partials):
                     continue
                 health.ended()
+                self.silence.reset()
                 texts = {}
                 for l, r in self.recs.items():
                     res = r.Result() if l in ended else r.FinalResult()  # force la fin sur les autres langues

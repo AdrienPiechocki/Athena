@@ -15,6 +15,8 @@ DEFAULTS: dict = {
     "threshold": 0.6,                   # score minimal pour exécuter une commande
     "armed_seconds": 6,                 # fenêtre d'écoute après "Athena" seul
     "confirm_seconds": 8,
+    "end_silence": 0.6,                 # secondes de silence qui closent une phrase (0 : la reconnaissance décide)
+    "rnnlm": False,                     # grand modèle : relecture neuronale, un peu plus juste mais ~1 s de plus
     "followup_seconds": 60,             # après une action sur un fichier : « maintenant, ouvre-le » sans « Athena »
     "feedback": "speak",                # speak | none
     "models": {},                       # {"fr": "/chemin/modele", "en": "..."}
