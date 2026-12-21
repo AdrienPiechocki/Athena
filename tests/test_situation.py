@@ -174,3 +174,26 @@ def test_unmuting_an_application_leaves_the_page_alone(monkeypatch):
 
 def test_eteindre_is_understood():
     assert ids("konsole", "éteindre le wifi") == ["wifi.off"]
+
+
+@pytest.mark.parametrize("title,said,expected", [
+    ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo", ["focus", "clic bouton fermer"]),
+    ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo normal minecraft", ["focus", "clic bouton fermer"]),
+    ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo de chats", []),
+    ("Des chats - YouTube", "ferme la vidéo", ["focus", "ctrl+w"]),
+    ("Fichiers - Nextcloud", "ferme la vidéo", []),
+])
+def test_close_the_video(desk, monkeypatch, title, said, expected):
+    from athena import web
+    monkeypatch.setattr(web, "run", lambda b, what, *a, **k: desk.append((b, f"clic {what}")) or "Voilà")
+    here = env("youtube")
+    here.active["title"] = f"{title} — Mozilla Firefox"
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    assert execute(e.best_match({"fr": said}), e.cfg, True, here)
+    assert [x[1] if x[0] in ("keys", "page_click") else x[0] for x in desk] == expected
+
+
+def test_close_the_player_window(desk):
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    execute(e.best_match({"fr": "ferme la vidéo"}), e.cfg, True, env("mpv"))
+    assert desk == [("close", 1)]

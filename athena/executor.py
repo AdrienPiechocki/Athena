@@ -49,6 +49,7 @@ MSG = {
            "autoplay": "Firefox is blocking playback: allow audio for this site",
            "no_video": "No video is open on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
+MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
     "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
     "en": "January February March April May June July August September October November December".split(),
@@ -134,6 +135,11 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             print(f"  ! {e.detail}")
             return _err_msg(e, msgs)
         return ""
+
+    if cmd.id == "cyberrealm.close" and env and env.active:   # « ferme la vidéo » : pas une fenêtre de ce nom
+        said = _close_media(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
+        if said is not None:
+            return said
 
     if cmd.builtin == "close_others":
         return _close_others(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
@@ -780,6 +786,45 @@ def _fullscreen_here(cfg: dict, dry: bool, env: context.Context | None, lang: st
         print(f"  ! {e.detail}")
         return _err_msg(e, msgs)
     return "Plein écran" if lang == "fr" else "Full screen"
+
+
+_MEDIA = {"video", "videos", "film", "image", "photo"}
+_VIEWER = re.compile(r"\.(mp4|mkv|webm|avi|mov|m4v|jpe?g|png|gif|webp|pdf)\b.* - .*nextcloud", re.I)
+
+
+def _close_media(spoken: str, cfg: dict, dry: bool, env: context.Context, lang: str, msgs: dict) -> str | None:
+    """« ferme la vidéo [X] » : le lecteur, la visionneuse de la page (son bouton « Fermer ») ou l'onglet vidéo.
+    None : ce n'est pas un média, ou une fenêtre porte bien ce nom."""
+    words = [w for w in tokenize(spoken)[1] if w not in STOP]
+    if not words or words[0] not in _MEDIA or windows.match_window(env.windows, windows.expand_targets(spoken, cfg)):
+        return None
+    name = words[1:]
+    in_browser = browser.named(env.active_app) is not None
+    players = [w for w in env.visible if context.app_key(w) in _PLAYERS]
+    target = env.active if in_browser or env.active_app in _PLAYERS else None
+    if not target:   # devant autre chose : le seul lecteur ouvert, sinon le navigateur
+        found = env.target_browser()
+        target = players[0] if len(players) == 1 else found[1] if found and not players else None
+    if not target:
+        return msgs["no_focus"]
+    title = browser.page_title(str(target.get("title", "")))
+    if name and web.likeness(name, title) < 0.82:   # un autre nom que ce qui est affiché : on ne ferme rien
+        return msgs["no_target"].format(target=spoken)
+    try:
+        if context.app_key(target) in _PLAYERS:
+            windows.window_action_wid("close", target["wid"], dry, cfg)
+            return MEDIA_CLOSED[lang]
+        viewer = bool(_VIEWER.search(title))
+        if not viewer and "video" not in situation.kinds(context.Context(windows=[target], active=target)):
+            return msgs["no_video"]
+        windows.window_action_wid("focus", target["wid"], dry, cfg)
+        if viewer:   # la visionneuse Nextcloud se ferme sans quitter l'onglet
+            return web.run("page_click", "bouton fermer", lang, dry, cfg)
+        windows.keys("ctrl+w", cfg, dry)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return _err_msg(e, msgs)
+    return MEDIA_CLOSED[lang]
 
 
 def _close_others(keep: str, cfg: dict, dry: bool, env: context.Context | None, lang: str, msgs: dict) -> str:

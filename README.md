@@ -144,6 +144,7 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 | Dolphin, Nautilus… | « crée un dossier X », « liste les fichiers », « copie … ici », « retour » | le dossier affiché |
 | Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
 | toute fenêtre | « tape … », « plein écran », « ferme » | la fenêtre active |
+| une vidéo | « ferme la vidéo » | le lecteur, la visionneuse Nextcloud, ou l'onglet YouTube / Twitch |
 
 « copie … ici » et « crée un dossier » ne visent le dossier affiché que si c'est un dossier principal
 (Documents, Téléchargements…) : le titre de la fenêtre ne donne pas le chemin.
