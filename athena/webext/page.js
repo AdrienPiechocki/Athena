@@ -99,6 +99,24 @@ var athenaPage = (function () {
     return {ok: true, label: lines(target).join(" ").slice(0, 80), count: list.length};
   }
 
+  // Où cliquer pour un vrai clic de souris : en pixels depuis le coin de la fenêtre (barres de Firefox comprises).
+  function point() {
+    const e = window.athenaTarget;
+    if (!e || !e.isConnected) return {error: "gone"};
+    e.scrollIntoView({block: "nearest"});
+    const r = e.getClientRects()[0] || e.getBoundingClientRect(), d = devicePixelRatio;
+    return {ok: true, x: (mozInnerScreenX - screenX + r.left + r.width / 2) * d,
+            y: (mozInnerScreenY - screenY + r.top + r.height / 2) * d};
+  }
+
+  function focus() {   // à défaut de souris : la touche « menu » sur l'élément sélectionné
+    const e = window.athenaTarget;
+    if (!e || !e.isConnected) return {error: "gone"};
+    if (!e.matches(CLICKABLE)) e.setAttribute("tabindex", "-1");
+    e.focus();
+    return {ok: true};
+  }
+
   function click() {
     let e = window.athenaTarget;
     if (!e || !e.isConnected) return {error: "gone"};
@@ -199,5 +217,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, scroll, labels, play, video, items, pick}[req.action])(req);
+  return (req) => ({find, click, point, focus, scroll, labels, play, video, items, pick}[req.action])(req);
 })();

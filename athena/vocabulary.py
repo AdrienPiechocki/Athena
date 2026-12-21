@@ -18,7 +18,7 @@ MAX_NAMES = 60          # au-delà les noms se gênent : avec 150, « Ubisoft »
 MIN_CONFIDENCE = 0.85   # mesuré : ≥ 0,92 sur les noms justes, 0,64 sur une phrase sans rapport
 
 TEMPLATES = {
-    "fr": ["ouvre {}", "lance {}", "va sur {}", "affiche {}", "ferme {}", "quitte {}", "clique sur {}", "clique sur le bouton {}",
+    "fr": ["ouvre {}", "lance {}", "va sur {}", "affiche {}", "ferme {}", "quitte {}", "clique sur {}", "clique sur le bouton {}", "fais un clic droit sur {}", "clic droit sur {}",
            "clique sur le mail de {}", "ouvre le mail de {}", "ouvre le message de {}", "va sur l'onglet {}",
            "ferme l'onglet {}", "écris à {}",
            "va sur le site de {}", "va sur le site web de {}", "ouvre le site de {}", "ouvre le site web de {}",

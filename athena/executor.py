@@ -120,7 +120,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
     if cmd.builtin == "right_click":
-        return _fill(cmd.say[lang], ctx)
+        return _right_click(str(match.slots.get("what", "")), lang, cfg, dry_run, env)
 
     if cmd.builtin == "page_goback":
         if env and env.active_app and browser.named(env.active_app) is not None:
@@ -819,6 +819,22 @@ def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context
         print("  pas de vidéo lue dans la page : lecteur du système")
         subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
     return ""
+
+
+def _right_click(what: str, lang: str, cfg: dict, dry: bool, env: context.Context | None) -> str:
+    """Devant une application : ses éléments ; sinon la page du navigateur. Sans nom : le menu de ce qui a le focus."""
+    if not what:
+        try:
+            windows.keys("shift+F10", cfg, dry)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+        return ""
+    if env and env.active and browser.named(env.active_app) is None:
+        return appui.click(env.active, env.active_app, what, lang, cfg, dry, right=True)
+    found = env.target_browser("") if env and env.windows else None
+    if env and env.backend and not found:
+        return web.MSG[lang]["no_ext"]
+    return web.run("page_click", what, lang, dry, cfg, right=found[1] if found else {})
 
 
 def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kind: str = "") -> str | None:

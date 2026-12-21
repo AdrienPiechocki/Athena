@@ -15,9 +15,11 @@ TYPES = {"bouton", "onglet", "lien", "menu", "button", "tab", "link"}
 TERMINALS = {"konsole", "kitty", "alacritty", "foot", "wezterm", "ghostty", "terminal", "ptyxis"}
 MSG = {
     "fr": {"done": "Voilà", "none": "Je ne trouve pas {what} dans {app}",
-           "closed": "Je ne peux pas lire les boutons de {app} : fermez-la et rouvrez-la"},
+           "closed": "Je ne peux pas lire les boutons de {app} : fermez-la et rouvrez-la",
+           "no_right": "Pas de clic droit ici : CyberRealm doit être reconstruit puis relancé"},
     "en": {"done": "There you go", "none": "I can't find {what} in {app}",
-           "closed": "I can't read the buttons of {app}: close it and open it again"},
+           "closed": "I can't read the buttons of {app}: close it and open it again",
+           "no_right": "No right click here: CyberRealm needs to be rebuilt and restarted"},
 }
 
 
@@ -86,7 +88,8 @@ def find(spoken: str, found: list[dict]) -> dict | None:
     return None
 
 
-def click(window: dict, app: str, spoken: str, lang: str, cfg: dict, dry: bool, strict: bool = True) -> str | None:
+def click(window: dict, app: str, spoken: str, lang: str, cfg: dict, dry: bool, strict: bool = True,
+          right: bool = False) -> str | None:
     """Clique dans l'application. None : rien à y faire, laisser la page web ou les onglets répondre."""
     if dry:
         print("  [dry-run] application", app, ":", spoken)
@@ -99,6 +102,12 @@ def click(window: dict, app: str, spoken: str, lang: str, cfg: dict, dry: bool, 
             return None
         fileops.STATUS["failed"] = True
         return MSG[lang]["none" if found else "closed"].format(what=spoken, app=name)
+
+    if right:   # un menu ou une bascule : rien d'irréversible, pas de confirmation
+        print(f"  clic droit dans {name} : {hit['label'][:80]}")
+        ok = bool(hit.get("at")) and windows.click(window.get("wid"), *hit["at"])
+        fileops.STATUS["failed"] = not ok
+        return MSG[lang]["done" if ok else "no_right"]
 
     def press() -> str:
         target = (str(window.get("title", "")), app, str(hit["i"]), hit["label"])

@@ -62,6 +62,13 @@ def clickable(root):
     return found
 
 
+def center(node):
+    """Le milieu de l'élément, depuis le coin de sa fenêtre ; None s'il n'a pas de place à l'écran."""
+    place = node.get_component_iface()
+    r = place.get_extents(Atspi.CoordType.WINDOW) if place else None
+    return [r.x + r.width // 2, r.y + r.height // 2] if r and r.width > 0 and r.height > 0 else None
+
+
 def focused(root):
     for node in walk(root):
         node.clear_cache_single()   # sans boucle d'événements, les états restent ceux de la première lecture
@@ -96,7 +103,8 @@ def main(argv):
     root = window(title, app)
     found = clickable(root) if root else []
     if command == "list":
-        print(json.dumps([{"i": i, "label": label, "row": k is None} for i, (_, label, k) in enumerate(found)]))
+        print(json.dumps([{"i": i, "label": label, "row": k is None, "at": center(node)}
+                          for i, (node, label, k) in enumerate(found)]))
         return
     i, wanted = int(argv[3]), argv[4]
     if i >= len(found) or found[i][1] != wanted:

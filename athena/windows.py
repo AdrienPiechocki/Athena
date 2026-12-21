@@ -39,6 +39,21 @@ def cyberrealm_available() -> bool:
     return bool(shutil.which("cyberrealm-exec")) and os.path.exists(sock)
 
 
+def click(wid, x: float, y: float, button: str = "right", dry: bool = False) -> bool:
+    """Vrai clic de souris dans une fenêtre CyberRealm (coordonnées depuis son coin haut gauche).
+    False : autre bureau, ou CyberRealm qui ne connaît pas encore `click`."""
+    argv = ["cyberrealm-exec", "click", str(wid), str(round(x)), str(round(y)), button]
+    if dry:
+        print("  [dry-run]", argv)
+        return True
+    if not cyberrealm_available():
+        return False
+    try:
+        return subprocess.run(argv, capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def expand_targets(spoken: str, cfg: dict) -> list[str]:
     """Nom dit -> app_id candidats : alias (flou) puis le mot lui-même et son segment final."""
     norm = lambda x: re.sub(r"\W+", "", strip_accents(x.lower()))

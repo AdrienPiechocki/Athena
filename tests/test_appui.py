@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from athena import appui, executor, web
+from athena import appui, executor, web, windows
 from athena.commands import load_commands
 from athena.config import DEFAULTS
 from athena.context import Context
@@ -109,6 +109,34 @@ def test_key_command_output_does_not_mix_with_the_answer():
 
 
 @pytest.mark.parametrize("text", ["fait clic droit sur le bouton steam", "clic droit sur steam"])  # entendu en vrai
-def test_right_click_is_never_a_left_click(monkeypatch, text):
-    said, clicks = run(text, "Ludodex", [{"i": 0, "label": "Steam"}], monkeypatch)
-    assert "clic droit" in said and not clicks
+@pytest.mark.parametrize("supported", [True, False])
+def test_right_click_in_an_app(monkeypatch, text, supported):
+    clicks = []
+    monkeypatch.setattr(windows, "click", lambda *a: clicks.append(a) or supported)
+    said, lefts = run(text, "Ludodex", [{"i": 0, "label": "Steam", "row": True, "at": [100, 345]}], monkeypatch)
+    assert clicks == [("1", 100, 345)] and not lefts and (said == "Voilà") == supported
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_right_click_on_a_page(monkeypatch, supported):
+    asked, keys, clicks = [], [], []
+
+    def call(host, message):
+        asked.append(message["action"])
+        return {"ok": True, "x": 40.4, "y": 90}
+
+    monkeypatch.setattr(web, "_call", call)
+    monkeypatch.setattr(web, "items", lambda: [{"i": 0, "kind": "", "label": "radio-dev", "host": "p"}])
+    monkeypatch.setattr(windows, "click", lambda *a: clicks.append(a) or supported)
+    monkeypatch.setattr(windows, "keys", lambda combo, *a: keys.append(combo))
+    monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
+    web.run("page_click", "radio dev", "fr", False, DEFAULTS, right={"wid": "7"})
+    assert clicks == [("7", 40.4, 90)]
+    assert (asked, keys) == ((["pick", "point"], []) if supported else (["pick", "point", "focus"], ["shift+F10"]))
+
+
+def test_right_click_without_a_name(monkeypatch):
+    keys = []
+    monkeypatch.setattr(windows, "keys", lambda combo, *a: keys.append(combo))
+    executor.execute(Retriever(list(REGISTRY.values()), "fr").search("fais un clic droit")[0], DEFAULTS, False, Context())
+    assert keys == ["shift+F10"]

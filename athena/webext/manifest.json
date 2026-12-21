@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Athena",
   "description": "Permet à la commande vocale Athena de cliquer et de faire défiler les pages, sur votre ordinateur uniquement.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "browser_specific_settings": {
     "gecko": {"id": "athena@local", "data_collection_permissions": {"required": ["none"]}}
   },

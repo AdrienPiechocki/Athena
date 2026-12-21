@@ -12,7 +12,7 @@ from difflib import SequenceMatcher
 from importlib import resources
 from pathlib import Path
 
-from . import fileops, vocabulary
+from . import windows, fileops, vocabulary
 from .config import data_dir
 from .text import STOP, parse_number, strip_accents, tokenize
 
@@ -137,7 +137,25 @@ def best_item(words: list[str], found: list[dict], kind: str = "", least: float 
     return top[3] if top and top[0] >= least else None
 
 
-def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = False) -> str:
+def _right_click(host, window: dict, cfg: dict) -> dict | None:
+    """Clic droit sur l'élément choisi : la vraie souris (CyberRealm), sinon la touche « menu » (Maj+F10)."""
+    at = _call(host, {"action": "point"})
+    if not at or not at.get("ok"):
+        return at
+    if windows.click(window.get("wid"), at["x"], at["y"]):
+        return {"ok": True}
+    answer = _call(host, {"action": "focus"})
+    if answer and answer.get("ok"):
+        try:
+            windows.window_action_wid("focus", window.get("wid"), False, cfg)
+            windows.keys("shift+F10", cfg)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            return None
+    return answer
+
+
+def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = False, right: dict | None = None) -> str:
     """Clique sur un élément de `items()`. `safe` : un dossier ou une ligne de liste ; sinon un libellé qui envoie,
     supprime ou paie demande confirmation."""
     msgs = MSG[lang]
@@ -145,7 +163,10 @@ def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = Fals
 
     def click() -> str:
         picked = _call(item["host"], {"action": "pick", "i": item["i"]})
-        answer = _call(item["host"], {"action": "click"}) if picked and picked.get("ok") else picked
+        if not picked or not picked.get("ok"):
+            answer = picked
+        else:
+            answer = _right_click(item["host"], right, cfg) if right else _call(item["host"], {"action": "click"})
         if not answer or not answer.get("ok"):
             fileops.STATUS["failed"] = True
             return msgs["gone" if answer and answer.get("error") == "gone" else "page"]
@@ -153,7 +174,7 @@ def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = Fals
         return msgs["clicked"]
 
     print(f"  sur la page : {item['label'][:80]}")
-    if not safe and item["kind"] == "" and cfg is not None and RISKY & set(tokenize(item["label"])[1]):
+    if not safe and not right and item["kind"] == "" and cfg is not None and RISKY & set(tokenize(item["label"])[1]):
         question = msgs["ask"].format(label=item["label"][:50])
         fileops._ask("confirm", lang, float(cfg["confirm_seconds"]), run=click)
         fileops.STATUS["failed"] = False
@@ -209,7 +230,8 @@ def parse_target(spoken: str, kind: str = "") -> dict:
     return {"kind": kind, "n": n or 1, "words": rest}
 
 
-def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict) -> str:
+def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict, right: dict | None = None) -> str:
+    """`right` : la fenêtre du navigateur, pour un clic droit au lieu d'un clic."""
     msgs = MSG[lang]
     fileops.STATUS["failed"] = True
 
@@ -235,7 +257,7 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict) -> str:
     if target["words"] and target["kind"] != "button":   # un nom : rapproché de ce que la page affiche
         hit = best_item(target["words"], items(), target["kind"])
         if hit:
-            return click_item(hit, lang, cfg)
+            return click_item(hit, lang, cfg, right=right)
     path, reply = request({"action": "find", **target})
     if not reply:
         return msgs["no_ext"]
@@ -244,19 +266,19 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict) -> str:
             return msgs["page"]
         # « le bouton radio-dev » qui est en fait un lien, et entendu « radio d'eve » : le plus ressemblant de la page
         hit = best_item(target["words"], items()) if target["kind"] == "button" and target["words"] else None
-        return click_item(hit, lang, cfg) if hit else msgs["none"].format(what=spoken)
+        return click_item(hit, lang, cfg, right=right) if hit else msgs["none"].format(what=spoken)
     label = reply.get("label", "")
     print(f"  page « {reply.get('title', '')[:40]} » : {label}")
 
     def click() -> str:
-        answer = _call(path, {"action": "click"})
+        answer = _right_click(path, right, cfg) if right else _call(path, {"action": "click"})
         if not answer or not answer.get("ok"):
             fileops.STATUS["failed"] = True
             return msgs["gone" if answer and answer.get("error") == "gone" else "page"]
         return done(msgs["clicked"])
 
     # une ligne de liste (mail, résultat) ne fait que s'ouvrir, même si son sujet dit « supprimer »
-    if target["kind"] in ("", "button", "link") and RISKY & set(tokenize(label)[1]):
+    if not right and target["kind"] in ("", "button", "link") and RISKY & set(tokenize(label)[1]):
         question = msgs["ask"].format(label=label[:50])
         fileops._ask("confirm", lang, float(cfg["confirm_seconds"]), run=click)
         return done(question)

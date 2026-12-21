@@ -265,6 +265,12 @@ l'accessibilité du système (AT-SPI ; `python-gobject` et `at-spi2-core`). Les 
 y amène le focus, puis Entrée. Athena
 démarre le registre d'accessibilité avec `athena run` : une application ouverte avant doit être fermée puis rouverte.
 
+## Clic droit
+
+« fais un clic droit sur Steam », « clic droit sur le lien … », « ouvre le menu contextuel ». Sous CyberRealm, c'est un
+vrai clic de souris (`cyberrealm-exec click`, CyberRealm à jour), dans les pages comme dans les applications. Ailleurs,
+Maj+F10 sur l'élément, dans les pages web seulement.
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,
