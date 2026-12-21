@@ -30,6 +30,7 @@ class Context:
     active: dict | None = None
     tabs: list[dict] = field(default_factory=list)
     extra_browsers: list = field(default_factory=list)  # app_id déclarés dans la config (`browsers`)
+    just_opened: str = ""                             # navigateur lancé par la commande précédente de la phrase
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 

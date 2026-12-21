@@ -187,6 +187,9 @@ Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app
 
 ## Marque-pages
 
+« ouvre youtube » : faute d'application de ce nom, Athena affiche l'onglet, sinon ouvre le marque-page, qui contient
+tous les mots dits (« ouvre firefox et youtube » enchaîne les deux).
+
 « ouvre le marque-page nextcloud », « ouvre mon favori twitch dans brave », « cherche recette dans mes marque-pages »
 puis « ouvre le deuxième », « liste mes marque-pages ». « ouvre mes marque-pages » affiche la bibliothèque du
 navigateur (`Ctrl+Maj+O`, en le lançant au besoin) ; « ouvre firefox et mes marque-pages » enchaîne les deux. « va sur X » ouvre aussi le marque-page X quand aucune

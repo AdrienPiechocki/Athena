@@ -1293,3 +1293,30 @@ def test_bookmark_manager_launches_browser_then_sends_shortcut(monkeypatch):
     out = execute(R["fr"].search("ouvre mes marque pages")[0], dict(DEFAULTS), env=env)
     assert out == "Voici vos marque-pages" and spawned == [["firefox"]]
     assert ("keys", "ctrl+shift+o") in calls
+
+
+def test_open_falls_back_to_tab_then_bookmark(monkeypatch):
+    from athena import bookmarks
+    from athena.executor import execute
+    _spy(monkeypatch)
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr("athena.executor.resolve_app",   # comme le vrai : un nom d'appli parmi les mots suffit
+                        lambda spoken, aliases=None: "firefox" if "firefox" in spoken else None)
+    monkeypatch.setattr(bookmarks, "load", lambda key="": MARKS)
+    say = lambda t, **k: execute(R["fr"].search(t)[0], dict(DEFAULTS), **k)
+
+    assert say("ouvre nextcloud").startswith("J'ouvre le marque-page")
+    assert spawned == [["xdg-open", "https://cloud.test/"]]
+    say("ouvre nextcloud dans firefox")                         # « firefox » ne doit pas l'emporter
+    assert spawned[-1] == ["firefox", "https://cloud.test/"]
+    env = _env()
+    env.just_opened = "brave"
+    say("ouvre nextcloud", env=env)
+    assert spawned[-1] == ["brave", "https://cloud.test/"]
+    n = len(spawned)
+    assert say("ouvre netflix") == "Je ne trouve pas l'application netflix" and len(spawned) == n
+    monkeypatch.setattr("athena.windows.cyberrealm_find",
+                        lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
+    assert say("ouvre youtube", env=_env()) == "Voilà"          # onglet déjà ouvert : on y va

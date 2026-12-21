@@ -187,13 +187,15 @@ class Engine:
     def _run_plan(self, plan: list[Match]) -> str:
         """Exécute les commandes dans l'ordre, en relevant le contexte avant chacune (la précédente l'a pu changer)."""
         print(f"  {len(plan)} commandes : " + " puis ".join(m.command.id for m in plan))
-        said = []
+        said, just_opened = [], ""
         for i, m in enumerate(plan):
             env = context.gather(self.cfg, self.registry)
+            env.just_opened = just_opened          # « ouvre brave et youtube » : youtube dans Brave
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
             said.append(execute(m, self.cfg, self.dry_run, env))
             opened = self._opened_browser(m)
+            just_opened = opened or just_opened
             if opened is not None and i + 1 < len(plan) and not self.dry_run:
                 context.wait_browser(self.cfg, opened)   # sa fenêtre doit exister avant la suite
         self.say(". ".join(t for t in said if t), plan[-1].lang)

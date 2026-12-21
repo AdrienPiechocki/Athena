@@ -84,6 +84,13 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
 
+    if cmd.builtin == "app_open":   # « ouvre youtube » : pas une application, mais un onglet ou un marque-page ?
+        spoken = str(ctx.get("app", ""))
+        if browser.split_suffix(spoken)[1] is not None or not resolve_app(spoken, cfg.get("app_aliases")):
+            said = _open_page(match, spoken, cfg, dry_run, env, msgs)
+            if said:
+                return said
+
     for name, spec in cmd.slots.items():
         if spec.get("type") == "app" and name in ctx:
             app = resolve_app(str(ctx[name]), cfg.get("app_aliases"))
@@ -499,10 +506,27 @@ def _url_argv(url: str, wanted: str | None) -> list[str]:
 
 def _goto_bookmark(match: Match, spoken: str, dry: bool, msgs: dict) -> str:
     """« va sur X » sans fenêtre ni onglet : le marque-page qui contient TOUS les mots dits."""
+    return _open_bookmark(match, spoken, dry, None) or msgs["no_target"].format(target=spoken)
+
+
+def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str | None:
+    """L'onglet ouvert, sinon le marque-page, qui contient TOUS les mots dits ; None s'il n'y en a pas."""
     name, wanted = browser.split_suffix(spoken)
+    if env and env.windows and "browser.tab.goto" in env.commands:
+        tab, score = browser.best_tab(name, [t for t in env.tabs if not wanted or t.get("browser", wanted) == wanted])
+        if tab and score >= 1.0:
+            sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
+            return execute(sub, cfg, dry, env, tab=tab)
+    return _open_bookmark(match, spoken, dry, env.just_opened if env else None)
+
+
+def _open_bookmark(match: Match, spoken: str, dry: bool, prefer: str | None) -> str | None:
+    """Ouvre le marque-page dans le navigateur nommé, sinon celui qu'on vient de lancer (`prefer`)."""
+    name, wanted = browser.split_suffix(spoken)
+    wanted = wanted or prefer
     marks = bookmarks.search(name, bookmarks.load(wanted or ""), limit=1, min_score=1.0)
     if not marks:
-        return msgs["no_target"].format(target=spoken)
+        return None
     argv = _url_argv(marks[0]["url"], wanted)
     if dry:
         print("  [dry-run]", argv)
