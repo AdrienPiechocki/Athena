@@ -140,7 +140,7 @@ def test_go_back_depends_on_the_window(app, expected, capsys):
     from athena import context, executor
     match = R["fr"].search("reviens en arrière")[0]
     assert match.command.id == "page.go_back"
-    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}] if app else [], backend="cyberrealm")
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}] if app else [], backend="fakedesk")
     env.active = env.windows[0] if env.windows else None
     executor.execute(match, DEFAULTS, True, env)
     assert expected in capsys.readouterr().out
@@ -158,7 +158,7 @@ def test_play_targets_the_shown_tab(monkeypatch, app, state, said, system):
     monkeypatch.setattr(windows, "keys", lambda combo, *a: pressed.append(combo))
     monkeypatch.setattr(executor.shutil, "which", lambda p: p)
     monkeypatch.setattr(executor.subprocess, "Popen", lambda argv, **k: ran.append(argv))
-    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="cyberrealm")
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="fakedesk")
     env.active = env.windows[0]
     out = executor.execute(R["fr"].search("mets la musique")[0], DEFAULTS, False, env)
     assert said in out and ran == ([["playerctl", "play"]] if system else [])
@@ -186,7 +186,7 @@ def test_folder_on_the_shown_page(monkeypatch, text):
     from athena import context, executor
     clicked = []
     monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "Voilà")
-    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=shown(), backend="cyberrealm")
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=shown(), backend="fakedesk")
     env.active = env.windows[0]
     assert executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env) == "Voilà" and clicked == ["CyberRealm"]
 
@@ -209,7 +209,7 @@ def test_opening_a_folder_does_not_wait_for_its_window(monkeypatch):
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("ouvre le dossier vidéo", "nextcloud https://cloud.example.org"), ("ouvre le dossier vidéo de l'ordinateur", "xdg-open"),
+    ("ouvre le dossier vidéo de l'ordinateur", "xdg-open"),
 ])
 def test_folder_while_looking_at_nextcloud(monkeypatch, capsys, tmp_path, text, expected):
     from athena import bookmarks, context, executor
@@ -217,7 +217,7 @@ def test_folder_while_looking_at_nextcloud(monkeypatch, capsys, tmp_path, text, 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.setattr(bookmarks, "load", lambda key="": [{"title": "Nextcloud", "url": "https://cloud.example.org/apps/files/"}])
-    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "Fichiers - Nextcloud"}], backend="cyberrealm")
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "Fichiers - Nextcloud"}], backend="fakedesk")
     env.active = env.windows[0]
     executor.execute(R["fr"].search(text)[0], DEFAULTS, True, env)
     assert expected in capsys.readouterr().out
@@ -231,7 +231,7 @@ def test_video_shown_on_the_page(monkeypatch, text):          # phrase réelleme
     monkeypatch.setattr(executor, "resolve_app", lambda *a, **k: None)
     page = [{"i": i, "kind": "file", "label": l, "host": None}
             for i, l in enumerate(["Test Ultimate Protocol - Build Linux .mp4", "Test Ultimate Protocol .mp4"])]
-    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=page, backend="cyberrealm")
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], page=page, backend="fakedesk")
     env.active = env.windows[0]
     executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env)
     assert clicked == ["Test Ultimate Protocol .mp4"]
@@ -260,7 +260,7 @@ def test_no_video_on_screen(monkeypatch, app, said, system):
     monkeypatch.setattr(executor.shutil, "which", lambda p: p)
     monkeypatch.setattr(executor.subprocess, "run", lambda argv, **k: ran.append(argv))
     env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}, {"wid": 2, "app_id": "firefox", "title": "y"}],
-                          backend="cyberrealm")
+                          backend="fakedesk")
     env.active = env.windows[0]
     out = executor.execute(R["fr"].search("joue la vidéo")[0], DEFAULTS, False, env)
     assert said in out and ran == ([["playerctl", "play"]] if system else [])

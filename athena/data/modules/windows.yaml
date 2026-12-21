@@ -1,0 +1,178 @@
+title: {fr: "Fenêtres", en: "Windows"}
+description: {fr: "Basculer, fermer, épingler et décrire les fenêtres.", en: "Switch, close and describe windows."}
+commands:
+
+- id: window.focus
+  slots: {target: {type: text}}
+  builtin: goto            # « twitch » : une application ouverte, le titre d'une fenêtre ou un onglet de navigateur
+  phrases:
+    fr: ["affiche {target}", "va sur {target}", "passe sur {target}", "bascule sur {target}"]
+    en: ["show {target}", "go to {target}", "switch to {target}"]
+
+- id: window.newtab
+  steps: [{keys: "ctrl+t"}]
+  by_app: {konsole: [{keys: "ctrl+shift+t"}]}   # raccourcis par défaut de Konsole
+  phrases:
+    fr: ["ouvre un nouvel onglet", "nouvel onglet"]
+    en: ["open a new tab", "new tab"]
+
+- id: window.closetab
+  when:
+    browser: {fr: ["ferme"], en: ["close"]}
+  steps: [{keys: "ctrl+w"}]
+  by_app: {konsole: [{keys: "ctrl+shift+w"}]}   # raccourcis par défaut de Konsole
+  phrases:
+    fr: ["ferme l'onglet", "ferme cet onglet"]
+    en: ["close the tab", "close this tab"]
+
+- id: window.nexttab
+  steps: [{keys: "ctrl+Tab"}]
+  by_app: {konsole: [{keys: "shift+Right"}]}   # raccourcis par défaut de Konsole
+  phrases:
+    fr: ["onglet suivant", "va à l'onglet suivant"]
+    en: ["next tab", "go to the next tab"]
+
+- id: window.prevtab
+  steps: [{keys: "ctrl+shift+Tab"}]
+  by_app: {konsole: [{keys: "shift+Left"}]}   # raccourcis par défaut de Konsole
+  phrases:
+    fr: ["onglet précédent", "va à l'onglet précédent"]
+    en: ["previous tab", "go to the previous tab"]
+
+- id: window.reload
+  when:
+    browser: {fr: ["recharge", "actualise", "rafraîchis", "rafraîchit"], en: ["reload", "refresh"]}
+  steps: [{keys: "F5"}]
+  phrases:
+    fr: ["recharge la page", "actualise la page", "rafraîchis la page", "rafraîchit la page"]
+    en: ["reload the page", "refresh the page"]
+
+- id: window.fullscreen         # « mets Firefox en plein écran »
+  builtin: fullscreen
+  slots: {app: {type: window, max_words: 3}}
+  say: {fr: "Plein écran", en: "Full screen"}
+  phrases:
+    fr: ["mets {app} en plein écran", "affiche {app} en plein écran", "passe {app} en plein écran", "{app} en plein écran"]
+    en: ["make {app} full screen", "put {app} in full screen", "{app} full screen"]
+
+- id: window.close
+  slots: {app: {type: window, max_words: 3}}
+  steps: [{close: "{app}"}]
+  say: {fr: "Fenêtre fermée", en: "Window closed"}
+  phrases:
+    fr: ["ferme {app}", "ferme la fenêtre {app}"]
+    en: ["close {app}", "close the {app} window"]
+
+- id: window.pin
+  slots: {app: {type: window, max_words: 3}}
+  steps: [{pin: "{app}"}]
+  phrases:
+    fr: ["épingle {app}", "désépingle {app}"]
+    en: ["pin {app}", "unpin {app}"]
+
+- id: window.hide
+  slots: {app: {type: window, max_words: 3}}
+  steps: [{hide: "{app}"}]
+  phrases:
+    fr: ["cache {app}", "masque {app}", "affiche ou cache {app}"]
+    en: ["hide {app}", "unhide {app}"]
+
+# --- Onglets des navigateurs ---
+# {tab} est rapproché des onglets réellement ouverts (titre + site) via le fichier de session des navigateurs
+# Firefox et Chromium (voir browser.py) ; sinon les onglets sont parcourus au clavier. Les actions destructrices vérifient le titre de la fenêtre avant d'agir.
+
+- id: context.close_active
+  when:
+    window: {fr: ["ferme"], en: ["close"]}
+  steps: [{close: "@active"}]
+  say: {fr: "Fenêtre fermée", en: "Window closed"}
+  phrases:
+    fr: ["ferme cette fenêtre", "ferme ça", "ferme la fenêtre active"]
+    en: ["close this window", "close the active window", "close this"]
+
+- id: context.pin_active
+  steps: [{pin: "@active"}]
+  phrases:
+    fr: ["épingle cette fenêtre", "désépingle cette fenêtre"]
+    en: ["pin this window", "unpin this window"]
+
+- id: context.hide_active
+  steps: [{hide: "@active"}]
+  phrases:
+    fr: ["cache cette fenêtre", "masque cette fenêtre"]
+    en: ["hide this window"]
+
+- id: context.windows
+  builtin: describe_windows
+  say: {fr: "Ouvert : {windows}", en: "Open: {windows}"}
+  phrases:
+    fr: ["qu'est-ce qui est ouvert", "quelles fenêtres sont ouvertes", "liste les fenêtres"]
+    en: ["what is open", "which windows are open", "list the windows"]
+
+- id: context.active
+  builtin: describe_active
+  say: {fr: "La fenêtre active est {active}", en: "The active window is {active}"}
+  phrases:
+    fr: ["quelle est la fenêtre active", "quelle fenêtre est active"]
+    en: ["what is the active window", "which window is active"]
+
+- id: context.tabs
+  builtin: describe_tabs
+  say: {fr: "{count} onglets ouverts", en: "{count} tabs open"}
+  phrases:
+    fr: ["quels onglets sont ouverts", "liste les onglets", "combien d'onglets sont ouverts"]
+    en: ["which tabs are open", "list the tabs", "how many tabs are open"]
+
+- id: context.background
+  builtin: describe_background
+  say: {fr: "En arrière-plan : {apps}", en: "In the background: {apps}"}
+  phrases:
+    fr: ["qu'est-ce qui tourne en arrière plan", "quelles applications sont en arrière plan",
+         "liste les applications en arrière plan", "qu'est-ce qui est en arrière plan"]
+    en: ["what is running in the background", "list the background apps", "which apps are in the background"]
+
+# --- Commandes de base de Linux : fichiers et état de la machine (voir fileops.py) ---
+
+- id: window.fullscreen_here     # la vidéo devant vous, sinon la fenêtre active
+  builtin: fullscreen_here
+  phrases:
+    fr: ["plein écran", "mets en plein écran", "mets ça en plein écran", "passe en plein écran",
+         "mets la vidéo en plein écran", "mets la fenêtre en plein écran"]
+    en: ["full screen", "go full screen", "make it full screen", "put the video in full screen"]
+
+- id: window.type                # tape dans la fenêtre active, sans valider
+  builtin: type_text
+  slots: {text: {type: text, joined: true}}
+  phrases:
+    fr: ["tape {text}", "saisis {text}"]
+    en: ["type {text}"]
+  when:
+    chat: {fr: ["écris {text}"], en: ["write {text}"]}
+
+- id: window.close_all_but
+  confirm: true
+  builtin: close_others
+  slots: {app: {type: window, max_words: 6}}
+  phrases:
+    fr: ["ferme toutes les fenêtres sauf {app}", "ferme tout sauf {app}"]
+    en: ["close all windows except {app}", "close everything except {app}"]
+
+- id: window.close_others
+  confirm: true
+  builtin: close_others
+  phrases:
+    fr: ["ferme toutes les autres fenêtres", "ferme les autres fenêtres", "ferme tout le reste"]
+    en: ["close all other windows", "close the other windows"]
+
+- id: window.minimize            # masque, sans jamais réafficher (« cache » bascule, lui)
+  builtin: minimize
+  slots: {app: {type: window, max_words: 3}}
+  phrases:
+    fr: ["minimise {app}", "réduis {app}", "réduis la fenêtre {app}"]
+    en: ["minimize {app}", "minimize the {app} window"]
+
+- id: window.minimize_active
+  builtin: minimize
+  phrases:
+    fr: ["minimise", "minimise cette fenêtre", "minimise la fenêtre", "réduis cette fenêtre", "réduis la fenêtre", "minimise ça"]
+    en: ["minimize", "minimize this window", "minimize the window"]

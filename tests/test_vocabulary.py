@@ -80,7 +80,7 @@ def test_command_words_are_not_names():
 @pytest.mark.parametrize("text,ids", [
     ("va de proton ouvre le mail de anfr", ["window.focus", "page.mail"]),          # phrase réellement entendue
     ("va sur proton clique sur le premier mail", ["window.focus", "page.click"]),
-    ("ouvre firefox ferme la fenêtre discord", ["app.open", "cyberrealm.close"]),
+    ("ouvre firefox ferme la fenêtre discord", ["app.open", "window.close"]),
 ])
 def test_two_orders_without_et(engine, text, ids):
     plan = engine.plan_compound({"fr": text})
@@ -104,7 +104,7 @@ def test_proton_means_the_tab_before_a_mail(engine, monkeypatch, capsys):
     from athena import context
     tabs = [{"title": "Boite de réception | Proton Mail", "url": "https://mail.proton.me/u/0", "pos": 1,
              "window": 0, "browser": "firefox"}]
-    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], tabs=tabs, backend="cyberrealm",
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], tabs=tabs, backend="fakedesk",
                           commands=engine.registry)
     monkeypatch.setattr("athena.context.gather", lambda *a: env)
     monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: "proton.vpn.app.gtk")
@@ -142,17 +142,6 @@ def test_website_of(engine, monkeypatch, capsys, text):
     assert "https://ludodex.example.org/" in capsys.readouterr().out
 
 
-def test_nextcloud_folder(engine, monkeypatch, capsys):       # phrase réellement entendue
-    from athena import bookmarks, context
-    monkeypatch.setattr("athena.context.gather", lambda *a: context.Context(commands=engine.registry))
-    monkeypatch.setattr(bookmarks, "load", lambda key="": [
-        {"title": "Nextcloud", "url": "https://cloud.example.org/apps/dashboard/"}])
-    engine.run_command({"fr": "ouvre le dossier vidéo de next claude"})
-    assert "https://cloud.example.org/apps/files/files?dir=/ [['video']]" in capsys.readouterr().out
-    engine.run_command({"fr": "ouvre le dossier youtube de vidéos de nextcloud"})
-    assert "[['videos'], ['youtube']]" in capsys.readouterr().out
-
-
 def test_french_is_not_reheard_in_english(engine):            # phrase réellement entendue
     class English(Ear):
         def decode(self, lang, phrases):
@@ -182,7 +171,7 @@ def test_close_completely_quits(engine, capsys):
     engine.run_command({"fr": "ferme steam complètement"})
     assert "-> apps.quit" in capsys.readouterr().out
     engine.run_command({"fr": "ferme steam"})
-    assert "-> cyberrealm.close" in capsys.readouterr().out
+    assert "-> window.close" in capsys.readouterr().out
 
 
 def test_twitch_channel(engine, capsys, monkeypatch):

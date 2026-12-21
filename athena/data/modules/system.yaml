@@ -1,0 +1,124 @@
+title: {fr: "Système", en: "System"}
+description: {fr: "Luminosité, wifi, veille, heure et informations système.", en: "Brightness, wifi, power and system information."}
+commands:
+
+- id: brightness.set
+  slots: {level: {type: int, min: 1, max: 100}}
+  exec: [brightnessctl, set, "{level}%"]
+  phrases:
+    fr: ["mets la luminosité à {level}", "remets la luminosité à {level}", "règle la luminosité sur {level} pourcent",
+         "monte la luminosité à {level}", "baisse la luminosité à {level}", "passe la luminosité à {level}"]
+    en: ["set the brightness to {level}", "set brightness to {level} percent", "raise the brightness to {level}",
+         "lower the brightness to {level}"]
+
+- id: brightness.up
+  exec: [brightnessctl, set, "+10%"]
+  phrases:
+    fr: ["augmente la luminosité", "monte la luminosité", "plus lumineux"]
+    en: ["increase the brightness", "brighter"]
+
+- id: brightness.down
+  exec: [brightnessctl, set, "10%-"]
+  phrases:
+    fr: ["baisse la luminosité", "diminue la luminosité", "réduis la luminosité", "plus sombre"]
+    en: ["decrease the brightness", "lower the brightness", "dimmer"]
+
+- id: wifi.on
+  exec: [nmcli, radio, wifi, "on"]
+  say: {fr: "Wifi activé", en: "Wifi on"}
+  phrases:
+    fr: ["active le wifi", "allume le wifi"]
+    en: ["turn the wifi on", "enable the wifi", "wifi on"]
+
+- id: wifi.off
+  exec: [nmcli, radio, wifi, "off"]
+  say: {fr: "Wifi désactivé", en: "Wifi off"}
+  phrases:
+    fr: ["désactive le wifi", "éteins le wifi", "coupe le wifi"]
+    en: ["turn the wifi off", "disable the wifi", "wifi off"]
+
+- id: system.lock
+  exec: [loginctl, lock-session]
+  phrases:
+    fr: ["verrouille l'écran", "verrouille la session"]
+    en: ["lock the screen", "lock the session", "lock my computer"]
+
+- id: system.suspend
+  confirm: true
+  exec: [systemctl, suspend]
+  phrases:
+    fr: ["mets en veille", "mets l'ordinateur en veille"]
+    en: ["suspend", "go to sleep", "put the computer to sleep"]
+
+- id: system.reboot
+  confirm: true
+  exec: [systemctl, reboot]
+  phrases:
+    fr: ["redémarre l'ordinateur", "redémarre le système"]
+    en: ["reboot the computer", "restart the computer", "reboot"]
+
+- id: system.poweroff
+  confirm: true
+  exec: [systemctl, poweroff]
+  phrases:
+    fr: ["éteins l'ordinateur", "arrête l'ordinateur", "éteins le système"]
+    en: ["shut down the computer", "power off the computer", "shut down"]
+
+- id: info.time
+  builtin: say
+  say: {fr: "Il est {time}", en: "It's {time}"}
+  phrases:
+    fr: ["quelle heure est-il", "donne-moi l'heure", "il est quelle heure"]
+    en: ["what time is it", "tell me the time", "what's the time"]
+
+- id: info.date
+  builtin: say
+  say: {fr: "Nous sommes le {date}", en: "Today is {date}"}
+  phrases:
+    fr: ["quel jour sommes-nous", "quelle est la date", "on est quel jour"]
+    en: ["what day is it", "what's the date", "what is today's date"]
+
+# --- Fenêtres ouvertes (nécessite wtype/ydotool + un outil de focus, voir README) ---
+
+- id: sys.disk
+  builtin: sys_disk
+  phrases:
+    fr: ["espace disque", "combien d'espace disque reste-t-il", "combien de place reste-t-il sur le disque"]
+    en: ["disk space", "how much disk space is left"]
+
+- id: sys.memory
+  builtin: sys_memory
+  phrases:
+    fr: ["mémoire utilisée", "combien de mémoire est utilisée", "état de la mémoire"]
+    en: ["memory usage", "how much memory is used"]
+
+- id: sys.uptime
+  builtin: sys_uptime
+  phrases:
+    fr: ["depuis quand l'ordinateur est allumé", "temps d'allumage"]
+    en: ["uptime", "how long has the computer been on"]
+
+- id: sys.ip
+  builtin: sys_ip
+  phrases:
+    fr: ["quelle est mon adresse ip", "donne-moi l'adresse ip"]
+    en: ["what is my ip address"]
+
+- id: sys.kernel
+  builtin: sys_kernel
+  phrases:
+    fr: ["quelle est la version du noyau", "version de linux"]
+    en: ["kernel version"]
+
+- id: sys.ping
+  builtin: sys_ping
+  phrases:
+    fr: ["teste la connexion", "est-ce que internet fonctionne"]
+    en: ["test the connection", "is the internet working"]
+
+- id: notify.test
+  builtin: test_notification
+  phrases:
+    fr: ["fais-moi une notification de test", "fait moi une notification de test", "envoie-moi une notification de test",
+         "envoie une notification de test", "notification de test", "teste les notifications"]
+    en: ["send me a test notification", "send a test notification", "test notification", "test the notifications"]

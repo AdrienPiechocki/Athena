@@ -33,7 +33,7 @@ DEFAULTS: dict = {
         "file explorer": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
         "file manager": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
     },
-    "audio_ignore": ["cyberrealm"],     # applications que « le volume de la vidéo » ne touche pas
+    "audio_ignore": [],                 # applications que « le volume de la vidéo » ne touche pas
     "browsers": [],                     # app_id d'autres navigateurs non reconnus, ex: [midori]
     "search_roots": ["~"],              # où chercher les fichiers
     "search_timeout": 4.0,              # secondes max pour une recherche de fichiers
@@ -44,9 +44,7 @@ DEFAULTS: dict = {
         "maps": "https://www.openstreetmap.org/search?query={q}",
     },
     "contacts": {},                     # prononcé -> écrit, ex: {"kaybee": "xk_gamer42"}
-    "emails": {},                       # prononcé -> adresse, ex: {"thibaut": "t.martin@example.org"}
-    "mail_compose": "",                 # vide = Proton Mail ; "mailto" = messagerie du système ; ou une URL avec {mailto}
-    "desktop": "auto",                  # auto | cyberrealm | sway | hyprland | kde | gnome | x11
+    "desktop": "auto",                  # auto | sway | hyprland | kde | gnome | x11
     "tab_switch_timeout": 1.5,          # secondes d'attente que le titre du navigateur suive après un changement d'onglet
     "keyboard_layout": "",              # fr, us, de… (vide = détection automatique de la session)
     "type_via_clipboard": False,        # taper via wl-copy + Ctrl+V (si ydotool tape en QWERTY sur AZERTY)
@@ -88,10 +86,37 @@ def write_aliases(aliases: dict[str, str], path: Path | None = None) -> Path:
     return path
 
 
+# les tables « nom dit → valeur » de l'interface, onglet Contacts sauf `tab` (une extension peut en ajouter)
+BOOKS: dict[str, dict] = {
+    "contacts": {"title": "Contacts Discord", "left": "Nom dit", "right": "Pseudo tapé dans Discord",
+                 "help": "Le nom tel qu'Athena l'entend (ligne « entendu : » du journal), puis le pseudo exact."},
+    "app_aliases": {"tab": "vocab", "title": "Surnoms d'applications", "left": "Nom dit", "right": "Application",
+                    "help": "Quand « ouvre … » ne trouve pas l'application : ce qu'Athena entend, puis son nom."},
+}
+
+
+def people_path() -> Path:
+    return config_dir() / "contacts.yaml"
+
+
+def read_people(path: Path | None = None) -> dict[str, dict[str, str]]:
+    """Les tables enregistrées par `athena ui` ; chacune REMPLACE celle de config.yaml."""
+    path = path or people_path()
+    try:
+        data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
+        return {book: {str(k): str(v) for k, v in (data[book] or {}).items()} for book in BOOKS if book in data}
+    except (OSError, yaml.YAMLError, AttributeError, TypeError) as e:
+        print(f"  ! {path} illisible : {e}")
+        return {}
+
+
 def load_config(path: Path | None = None) -> dict:
+    from . import extensions
     from .text import set_word_aliases
+    extensions.load()   # elles ajoutent des réglages par défaut
     cpath = path or config_dir() / "config.yaml"
     cfg = _merge(DEFAULTS, yaml.safe_load(cpath.read_text()) or {}) if cpath.exists() else dict(DEFAULTS)
     cfg["word_aliases"] = {**(cfg.get("word_aliases") or {}), **read_aliases(None if path is None else path.with_name("aliases.yaml"))}
+    cfg.update(read_people(None if path is None else path.with_name("contacts.yaml")))
     set_word_aliases(cfg["word_aliases"])
     return cfg

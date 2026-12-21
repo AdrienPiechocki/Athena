@@ -1,0 +1,112 @@
+title: {fr: "Rédaction et sélection", en: "Writing and selection"}
+description: {fr: "Dicter, sélectionner, copier et coller.", en: "Dictate, select, copy and paste."}
+commands:
+
+# --- Pendant une rédaction (le curseur est dans un texte) ---
+- id: writing.newline        # maj+Entrée : va à la ligne sans envoyer le message
+  steps: [{keys: "shift+Return"}]
+  when: {writing: {fr: ["à la ligne", "nouvelle ligne", "retour à la ligne", "va à la ligne"], en: ["new line"]}}
+  phrases:
+    fr: ["reviens à la ligne"]
+    en: ["start a new line"]
+
+- id: writing.paragraph
+  steps: [{keys: "shift+Return"}, {keys: "shift+Return"}]
+  when: {writing: {fr: ["nouveau paragraphe", "saute une ligne"], en: ["new paragraph"]}}
+  phrases:
+    fr: ["commence un nouveau paragraphe"]
+    en: ["start a new paragraph"]
+
+- id: writing.delete_word
+  steps: [{keys: "ctrl+BackSpace"}]
+  when: {writing: {fr: ["efface le mot", "efface le dernier mot", "supprime le dernier mot", "supprime le mot"], en: ["delete the last word", "delete word"]}}
+  phrases:
+    fr: ["efface le dernier mot tapé"]
+    en: ["delete the last typed word"]
+
+- id: writing.undo
+  steps: [{keys: "ctrl+z"}]
+  when: {writing: {fr: ["annule ça", "défais ça", "annule la frappe"], en: ["undo", "undo that"]}}
+  phrases:
+    fr: ["annule la dernière frappe"]
+    en: ["undo the typing"]
+
+# --- La sélection et le presse-papiers ---
+- id: selection.copy
+  builtin: selection_copy
+  say: {fr: "Copié", en: "Copied"}
+  phrases:
+    fr: ["copie", "copie ça", "copie la sélection", "copie le texte", "copie le texte sélectionné", "copie ma sélection"]
+    en: ["copy", "copy this", "copy that", "copy the selection", "copy the selected text"]
+
+- id: selection.read
+  builtin: selection_read
+  phrases:
+    fr: ["lis la sélection", "lis ça", "lis-moi ça", "lis le texte sélectionné", "lis-moi la sélection"]
+    en: ["read the selection", "read this", "read me the selected text"]
+
+- id: selection.paste
+  steps: [{keys: "ctrl+v"}]
+  by_app: {konsole: [{keys: "ctrl+shift+v"}], kitty: [{keys: "ctrl+shift+v"}], alacritty: [{keys: "ctrl+shift+v"}], foot: [{keys: "ctrl+shift+v"}], wezterm: [{keys: "ctrl+shift+v"}], ghostty: [{keys: "ctrl+shift+v"}], ptyxis: [{keys: "ctrl+shift+v"}], kgx: [{keys: "ctrl+shift+v"}]}
+  phrases:
+    fr: ["colle", "colle ça", "colle ici", "colle le texte"]
+    en: ["paste", "paste it", "paste here"]
+
+- id: selection.cut
+  steps: [{keys: "ctrl+x"}]
+  phrases:
+    fr: ["coupe la sélection", "coupe le texte sélectionné"]
+    en: ["cut the selection", "cut the selected text"]
+
+- id: selection.all
+  steps: [{keys: "ctrl+a"}]
+  by_app: {konsole: [{keys: "ctrl+shift+a"}], kitty: [{keys: "ctrl+shift+a"}], alacritty: [{keys: "ctrl+shift+a"}], foot: [{keys: "ctrl+shift+a"}], wezterm: [{keys: "ctrl+shift+a"}], ghostty: [{keys: "ctrl+shift+a"}], ptyxis: [{keys: "ctrl+shift+a"}], kgx: [{keys: "ctrl+shift+a"}]}
+  phrases:
+    fr: ["sélectionne tout", "tout sélectionner", "sélectionne tout le texte"]
+    en: ["select all", "select everything"]
+
+# --- Sélectionner un mot, une phrase, un paragraphe ---
+- id: select.word
+  builtin: select_text
+  engine: word
+  phrases:
+    fr: ["sélectionne le mot"]
+    en: ["select the word"]
+
+- id: select.word_which
+  builtin: select_text
+  engine: word
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne le mot {what}", "sélectionne le {what} mot", "surligne le mot {what}"]
+    en: ["select the word {what}", "select the {what} word", "highlight the word {what}"]
+
+- id: select.sentence
+  builtin: select_text
+  engine: sentence
+  phrases:
+    fr: ["sélectionne la phrase"]
+    en: ["select the sentence"]
+
+- id: select.sentence_which
+  builtin: select_text
+  engine: sentence
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne la phrase {what}", "sélectionne la {what} phrase", "surligne la phrase {what}"]
+    en: ["select the sentence {what}", "select the {what} sentence", "highlight the sentence {what}"]
+
+- id: select.paragraph
+  builtin: select_text
+  engine: paragraph
+  phrases:
+    fr: ["sélectionne le paragraphe"]
+    en: ["select the paragraph"]
+
+- id: select.paragraph_which
+  builtin: select_text
+  engine: paragraph
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne le paragraphe {what}", "sélectionne le {what} paragraphe", "surligne le paragraphe {what}"]
+    en: ["select the paragraph {what}", "select the {what} paragraph", "highlight the paragraph {what}"]

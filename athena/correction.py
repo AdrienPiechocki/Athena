@@ -1,4 +1,4 @@
-"""Corriger la demande précédente : « je voulais dire la vidéo, pas le dossier », « non, je parlais de CyberRealm ».
+"""Corriger la demande précédente : « je voulais dire la vidéo, pas le dossier », « non, je parlais de Firefox ».
 
 On garde le verbe et le reste de la demande, et on remplace ce qui a été mal compris.
 """

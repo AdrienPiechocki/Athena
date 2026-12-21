@@ -1,0 +1,160 @@
+title: {fr: "Fichiers", en: "Files"}
+description: {fr: "Chercher, ouvrir, copier et joindre des fichiers.", en: "Find, open, copy and attach files."}
+commands:
+
+- id: files.search
+  builtin: file_search
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "{count} résultats. Le premier : {first}", en: "{count} results. The first one: {first}"}
+  phrases:
+    fr: ["cherche le fichier {query}", "trouve le fichier {query}", "cherche {query} dans mes fichiers",
+         "cherche le dossier {query}", "recherche {query} dans mes documents", "où est le fichier {query}"]
+    en: ["search for the file {query}", "find the file {query}", "search my files for {query}",
+         "find {query} in my files", "search for the folder {query}", "where is the file {query}"]
+
+- id: files.open_named
+  builtin: file_open_named
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le fichier {query}", "ouvre le document {query}"]
+    en: ["open the file {query}", "open the document {query}"]
+
+- id: files.open_nth
+  builtin: file_open
+  slots: {n: {type: int, min: 1, max: 8}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le résultat {n}", "ouvre le {n}", "ouvre le fichier numéro {n}"]
+    en: ["open result {n}", "open the {n} one", "open file number {n}"]
+
+- id: files.reveal_nth
+  builtin: file_reveal
+  slots: {n: {type: int, min: 1, max: 8}}
+  say: {fr: "J'ouvre le dossier de {first}", en: "Opening the folder of {first}"}
+  phrases:
+    fr: ["ouvre le dossier du résultat {n}", "ouvre le dossier du {n}", "montre le résultat {n} dans son dossier"]
+    en: ["open the folder of result {n}", "open the folder of the {n} one", "show result {n} in its folder"]
+
+- id: files.content
+  builtin: content_search
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "{count} fichiers contiennent ça. Le premier : {first}", en: "{count} files contain that. The first one: {first}"}
+  phrases:
+    fr: ["cherche le texte {query} dans mes fichiers", "cherche {query} dans le contenu des fichiers",
+         "trouve les fichiers qui contiennent {query}", "cherche les fichiers contenant {query}"]
+    en: ["search my files for the text {query}", "search the content of my files for {query}",
+         "find the files containing {query}", "find files that contain {query}"]
+
+# --- Contexte : la fenêtre active et ce qui est ouvert (relevé à chaque demande) ---
+
+- id: fs.copy
+  builtin: fs_copy
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["copie {what}", "fais une copie de {what}", "duplique {what}"]
+    en: ["copy {what}", "make a copy of {what}"]
+
+- id: fs.move
+  builtin: fs_move
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["déplace {what}", "transfère {what}"]
+    en: ["move {what}"]
+
+- id: fs.rename
+  builtin: fs_rename
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["renomme {what}"]
+    en: ["rename {what}"]
+
+- id: fs.trash
+  builtin: fs_trash
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["supprime {what}", "supprime le fichier {what}", "mets {what} à la corbeille", "jette {what}"]
+    en: ["delete {what}", "delete the file {what}", "move {what} to the trash", "trash {what}"]
+
+- id: fs.mkdir
+  builtin: fs_mkdir
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["crée un dossier {what}", "crée un nouveau dossier {what}", "nouveau dossier {what}"]
+    en: ["create a folder {what}", "make a new folder {what}", "new folder {what}"]
+
+- id: fs.touch
+  builtin: fs_touch
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["crée un fichier {what}", "crée un nouveau fichier {what}", "nouveau fichier {what}"]
+    en: ["create a file {what}", "make a new file {what}", "new file {what}"]
+
+- id: fs.list
+  builtin: fs_list
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["liste les fichiers de {what}", "liste le contenu de {what}", "liste le dossier {what}", "que contient le dossier {what}"]
+    en: ["list the files in {what}", "list the folder {what}", "list the contents of {what}"]
+
+- id: fs.open
+  builtin: fs_open
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre le dossier {what}", "va dans le dossier {what}"]
+    en: ["open the folder {what}", "open the {what} folder"]
+
+- id: fs.read
+  builtin: fs_read
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["lis le fichier {what}", "lis-moi le fichier {what}"]
+    en: ["read the file {what}"]
+
+- id: fs.du
+  builtin: fs_du
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["quelle est la taille de {what}", "combien pèse {what}"]
+    en: ["what is the size of {what}", "how big is {what}"]
+
+# « ouvre-le » (réécrit « ouvre cela », voir memory.py) : le dernier fichier manipulé
+- id: fs.last
+  builtin: fs_last
+  phrases:
+    fr: ["ouvre cela", "ouvre ce fichier", "ouvre le dernier fichier"]
+    en: ["open cela", "open this file", "open the last file"]
+
+- id: fs.last_named
+  builtin: fs_last
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre {what} que tu as copié", "ouvre {what} que tu as déplacé", "ouvre {what} que tu as créé"]
+    en: ["open {what} you copied", "open {what} you moved", "open {what} you created"]
+
+- id: fs.lastdir
+  builtin: fs_lastdir
+  phrases:
+    fr: ["ouvre son dossier", "ouvre le dossier de cela"]
+    en: ["open its folder", "open the folder of cela"]
+
+# --- Agir dans la page affichée (extension Firefox, voir web.py) ---
+
+- id: files.list_here
+  builtin: fs_list
+  when:
+    files: {fr: ["liste les fichiers", "qu'est-ce qu'il y a ici"], en: ["list the files", "what is here"]}
+
+- id: files.go_back
+  steps: [{keys: "alt+Left"}]
+  when:
+    files: {fr: ["retour", "reviens en arrière"], en: ["go back", "back"]}
+
+# --- Pièces jointes (jamais envoyées d'office) ---
+- id: attach.file
+  builtin: attach
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["joins {what}", "joins {what} au mail", "ajoute {what} au mail", "ajoute {what} en pièce jointe",
+         "mets {what} en pièce jointe", "attache {what} au mail", "joins {what} au message"]
+    en: ["attach {what}", "attach {what} to the email"]

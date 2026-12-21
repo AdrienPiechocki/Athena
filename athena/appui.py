@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import fileops, web, windows
+from . import desktop, fileops, web, windows
 from .text import STOP, tokenize
 
 HELPER = Path(__file__).with_name("appui_helper.py")
@@ -16,10 +16,10 @@ TERMINALS = {"konsole", "kitty", "alacritty", "foot", "wezterm", "ghostty", "ter
 MSG = {
     "fr": {"done": "Voilà", "none": "Je ne trouve pas {what} dans {app}",
            "closed": "Je ne peux pas lire les boutons de {app} : fermez-la et rouvrez-la",
-           "no_right": "Pas de clic droit ici : CyberRealm doit être reconstruit puis relancé"},
+           "no_right": "Pas de clic droit ici"},
     "en": {"done": "There you go", "none": "I can't find {what} in {app}",
            "closed": "I can't read the buttons of {app}: close it and open it again",
-           "no_right": "No right click here: CyberRealm needs to be rebuilt and restarted"},
+           "no_right": "No right click here"},
 }
 
 
@@ -54,8 +54,9 @@ def start_registry() -> bool:
 
 def _keys() -> list[str]:
     """La commande qui envoie une touche nommée à la fenêtre qui a le clavier."""
-    if windows.cyberrealm_available():
-        return ["cyberrealm-exec", "key"]
+    b = desktop.get()
+    if b and b.key_command:
+        return b.key_command
     return ["wtype", "-k"] if os.environ.get("WAYLAND_DISPLAY") else ["xdotool", "key"]
 
 

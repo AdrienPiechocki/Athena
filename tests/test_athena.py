@@ -127,26 +127,6 @@ def test_discord_steps_and_focus_failure(monkeypatch, capsys):
     assert out == "Je ne trouve pas la fenêtre" and all(c[0] == "wlrctl" for c in calls)
 
 
-def test_cyberrealm_backend(monkeypatch):
-    import json, subprocess
-    from athena import windows
-    from athena.executor import execute
-    wins = [{"app_id": "dev.vencord.Vesktop", "wid": 2}, {"app_id": "firefox", "wid": 55}]
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(wins), ""))
-    assert windows.cyberrealm_find(["discord", "vesktop"])["wid"] == 2
-    assert windows.cyberrealm_find(["org.mozilla.firefox", "firefox"])["wid"] == 55
-    calls = []
-    monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
-    execute(R["fr"].search("affiche ma conversation discord avec marie")[0], dict(DEFAULTS), dry_run=True)
-    assert calls[0] == ["cyberrealm-exec", "focus", "2"]
-    calls.clear()
-    assert execute(R["fr"].search("ferme firefox")[0], dict(DEFAULTS), dry_run=True) == "Fenêtre fermée"
-    assert calls == [["cyberrealm-exec", "close", "55"]]
-    assert top("fr", "quitte le mode focus")[0] == "cyberrealm.unfocus"
-    assert windows.cyberrealm_find(["gimp"]) is None
-
-
 def test_window_aliases_and_fuzzy():
     from athena import windows
     t = windows.expand_targets("discorde", DEFAULTS)
@@ -158,24 +138,24 @@ def test_window_aliases_and_fuzzy():
 def test_cyberrealm_input_ipc_and_fallback(monkeypatch):
     import subprocess
     from athena import windows
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
     sent = []
     def fake_run(argv, **k):
         sent.append(argv)
         return subprocess.CompletedProcess(argv, 0, "", "")
     monkeypatch.setattr(subprocess, "run", fake_run)
     windows.keys("ctrl+k", {}); windows.type_text("marie", {})
-    assert sent == [["cyberrealm-exec", "key", "ctrl+k"], ["cyberrealm-exec", "type", "marie"]]
+    assert sent == [["fakedesk-exec", "key", "ctrl+k"], ["fakedesk-exec", "type", "marie"]]
     # vieux jeu sans la commande -> repli sur wtype
     sent.clear()
-    monkeypatch.setattr(subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 1, "", "cyberrealm-exec:  unknown command: key"))
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 1, "", "fakedesk-exec:  unknown command: key"))
     monkeypatch.setattr("shutil.which", lambda p: "/x/wtype" if p == "wtype" else None)
     calls = []
     monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
     windows.keys("ctrl+k", {})
     assert calls == [["wtype", "-M", "ctrl", "-k", "k", "-m", "ctrl"]]
     # erreur réelle (caractère non tapable) -> pas de repli silencieux
-    monkeypatch.setattr(subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 1, "", "cyberrealm-exec: caractère non tapable"))
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(argv, 1, "", "fakedesk-exec: caractère non tapable"))
     with pytest.raises(windows.WindowError):
         windows.type_text("@", {})
 
@@ -231,7 +211,7 @@ def test_resolve_tab_fuzzy():
     ("en", "close the twitch tab", "browser.tab.close"),
     ("en", "go to tab 4", "browser.tab.number"),
     ("en", "mute this tab", "browser.tab.mute_current"),
-    ("fr", "ferme firefox", "cyberrealm.close"),
+    ("fr", "ferme firefox", "window.close"),
     ("fr", "ferme l'onglet", "window.closetab"),
 ])
 def test_tab_retrieval(lang, text, cmd):
@@ -244,7 +224,7 @@ def test_close_tab_is_guarded(monkeypatch):
     from athena import browser, windows
     from athena.executor import execute
     monkeypatch.setattr(browser, "resolve_tab", lambda s, tabs=None: {"title": "Sundae - Twitch"})
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
     sent = []
     monkeypatch.setattr(windows, "focus", lambda t, c, d=False: None)
     monkeypatch.setattr(windows, "keys", lambda k, c, d=False: sent.append(k))
@@ -252,14 +232,14 @@ def test_close_tab_is_guarded(monkeypatch):
     monkeypatch.setattr(windows.time, "sleep", lambda s: None)
     m = R["fr"].search("ferme l'onglet twitch")[0]
     # 1) bon titre -> ctrl+w envoyé
-    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {"title": "Sundae - Twitch — Mozilla Firefox"})
+    monkeypatch.setattr(fd, "fake_find", lambda t: {"title": "Sundae - Twitch — Mozilla Firefox"})
     assert execute(m, dict(DEFAULTS)) == "Onglet fermé"
     assert sent == ["ctrl+l", ("type", "% Sundae - Twitch"), "Return", "ctrl+w"]
     # 2) mauvais titre -> abandon, ctrl+w JAMAIS envoyé
     sent.clear()
     clock = iter(range(0, 1000, 2))
     monkeypatch.setattr(windows.time, "monotonic", lambda: next(clock))
-    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {"title": "% Sundae - Twitch - Recherche — Mozilla Firefox"})
+    monkeypatch.setattr(fd, "fake_find", lambda t: {"title": "% Sundae - Twitch - Recherche — Mozilla Firefox"})
     assert execute(m, dict(DEFAULTS)) == "Je ne trouve pas cet onglet"
     assert "ctrl+w" not in sent
     # 3) onglet absent de la session -> rien n'est envoyé
@@ -432,17 +412,17 @@ def _env(active="konsole"):
 
 def test_gather_reads_live_state(monkeypatch):
     from athena import browser, context, windows
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
-    monkeypatch.setattr(windows, "cyberrealm_windows", lambda: _env().windows)
-    monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: 4)
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
+    monkeypatch.setattr(fd, "fake_windows", lambda: _env().windows)
+    monkeypatch.setattr(fd, "fake_focus_id", lambda: 4)
     monkeypatch.setattr(browser, "open_tabs", lambda keys=None: _env().tabs)
-    cfg = {**DEFAULTS, "desktop": "cyberrealm"}
+    cfg = {**DEFAULTS, "desktop": "fakedesk"}
     e = context.gather(cfg)
     assert e.active_app == "vesktop" and len(e.tabs) == 2 and e.has_app("firefox")
     assert "active=vesktop" in e.summary()
-    monkeypatch.setattr(windows, "cyberrealm_focus_id", lambda: None)   # hors mode focus : pas de fenêtre active
+    monkeypatch.setattr(fd, "fake_focus_id", lambda: None)   # hors mode focus : pas de fenêtre active
     assert context.gather(cfg).active is None
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)  # sans CyberRealm : contexte vide
+    monkeypatch.setattr(fd, "fake_available", lambda: False)  # sans CyberRealm : contexte vide
     assert context.gather(cfg).windows == []
 
 
@@ -461,10 +441,10 @@ def _spy(monkeypatch):
     from athena import windows
     calls = []
     monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
     monkeypatch.setattr(windows, "keys", lambda k, c, d=False: calls.append(("keys", k)))
     monkeypatch.setattr(windows, "type_text", lambda t, c, d=False: calls.append(("type", t)))
-    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: windows.match_window(_env().windows, t))
+    monkeypatch.setattr(fd, "fake_find", lambda t: windows.match_window(_env().windows, t))
     monkeypatch.setattr(windows.time, "sleep", lambda s: None)
     return calls
 
@@ -477,7 +457,7 @@ def test_open_focuses_existing_app_instead_of_relaunching(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None, **k: {"firefox": "firefox", "gimp": "gimp"}.get(spoken))
     out = execute(R["fr"].search("ouvre firefox")[0], dict(DEFAULTS), env=_env())
-    assert out == "Je passe sur Firefox" and calls == [["cyberrealm-exec", "focus", "2"]] and not spawned
+    assert out == "Je passe sur Firefox" and calls == [["fakedesk-exec", "focus", "2"]] and not spawned
     execute(R["fr"].search("ouvre gimp")[0], dict(DEFAULTS), env=_env())            # pas ouverte : lancée
     assert spawned == [["gtk-launch", "gimp"]]
     spawned.clear()
@@ -493,15 +473,15 @@ def test_goto_delegates_to_tab_command(monkeypatch):
     from athena.executor import execute
     calls = _spy(monkeypatch)
     from athena import windows
-    monkeypatch.setattr(windows, "cyberrealm_find",   # le titre de Firefox suit l'onglet atteint
+    monkeypatch.setattr(fd, "fake_find",   # le titre de Firefox suit l'onglet atteint
                         lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
     out = execute(R["fr"].search("va sur youtube")[0], dict(DEFAULTS), env=_env())
     assert out == "Voilà"
-    assert ("keys", "alt+1") in calls and ["cyberrealm-exec", "focus", "2"] in calls      # par la position de l'onglet
+    assert ("keys", "alt+1") in calls and ["fakedesk-exec", "focus", "2"] in calls      # par la position de l'onglet
     assert not any(c[0] == "type" for c in calls if isinstance(c, tuple))                # barre d'adresse inutile
     calls.clear()
     assert execute(R["fr"].search("va sur discord")[0], dict(DEFAULTS), env=_env()) == "Je passe sur Vesktop"
-    assert calls == [["cyberrealm-exec", "focus", "4"]]
+    assert calls == [["fakedesk-exec", "focus", "4"]]
     assert execute(R["fr"].search("va sur netflix")[0], dict(DEFAULTS), env=_env()).startswith("Je ne trouve ni fenêtre ni onglet")
 
 
@@ -511,7 +491,7 @@ def test_close_active_window(monkeypatch):
     m = R["fr"].search("ferme cette fenêtre")[0]
     assert m.command.id == "context.close_active"
     assert execute(m, dict(DEFAULTS), env=_env("vesktop")) == "Fenêtre fermée"
-    assert calls == [["cyberrealm-exec", "close", "4"]]                  # la fenêtre active, pas une autre
+    assert calls == [["fakedesk-exec", "close", "4"]]                  # la fenêtre active, pas une autre
     calls.clear()
     assert execute(m, dict(DEFAULTS), env=_env(active=None)) == "Aucune fenêtre active" and calls == []
     assert execute(m, dict(DEFAULTS), env=None) == "Aucune fenêtre active" and calls == []
@@ -589,21 +569,21 @@ def test_close_several_targets_and_never_ambiguous(monkeypatch):
             {"wid": 6, "app_id": "org.kde.konsole", "title": "b", "hidden": False},
             {"wid": 7, "app_id": "org.kde.dolphin", "title": "d", "hidden": False}]
     calls = []
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
-    monkeypatch.setattr(windows, "cyberrealm_windows", lambda: wins)
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
+    monkeypatch.setattr(fd, "fake_windows", lambda: wins)
     monkeypatch.setattr(windows, "_run", lambda argv, dry: calls.append(argv) or 0)
     m = R["fr"].search("ferme firefox et console")[0]
     assert m.slots == {"app": "firefox et console"}
     out = execute(m, dict(DEFAULTS))
-    assert calls == [["cyberrealm-exec", "close", "2"]]                      # Firefox fermé, aucune Konsole
+    assert calls == [["fakedesk-exec", "close", "2"]]                      # Firefox fermé, aucune Konsole
     assert out == "Il y a plusieurs fenêtres konsole, je n'y ai pas touché : dites « ferme cette fenêtre »"
     calls.clear()
     assert execute(R["fr"].search("ferme firefox et dolphin")[0], dict(DEFAULTS)) == "Fenêtre fermée"
-    assert calls == [["cyberrealm-exec", "close", "2"], ["cyberrealm-exec", "close", "7"]]   # deux cibles, deux actions
+    assert calls == [["fakedesk-exec", "close", "2"], ["fakedesk-exec", "close", "7"]]   # deux cibles, deux actions
     wins[:] = [w for w in wins if w["wid"] != 6]                             # une seule Konsole : sans ambiguïté
     calls.clear()
     execute(R["fr"].search("ferme console")[0], dict(DEFAULTS))
-    assert calls == [["cyberrealm-exec", "close", "5"]]                      # « console » = Konsole (alias)
+    assert calls == [["fakedesk-exec", "close", "5"]]                      # « console » = Konsole (alias)
 
 
 @pytest.mark.parametrize("lang,text,cmd", [
@@ -646,7 +626,7 @@ def test_split_clauses():
 def test_compound_with_inherited_verb():
     e = _engine()
     plan = e.plan_compound({"fr": "ferme l'onglet actifs de firefox et l'explorateur de fichiers aussi", "en": "garbage"})
-    assert _ids(plan) == ["browser.tab.close_current", "cyberrealm.close"]
+    assert _ids(plan) == ["browser.tab.close_current", "window.close"]
     assert plan[1].slots == {"app": "explorateur de fichiers"}                # « ferme » hérité de la 1re partie
 
 
@@ -838,7 +818,7 @@ def test_word_alias_validation_and_config_key(alias_env, capsys):
 def azerty(monkeypatch):
     from athena import layout
     monkeypatch.setattr(layout, "detect_session", lambda: "fr")
-    monkeypatch.setattr(windows_mod, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr(windows_mod, "_input_tools", lambda: ["ydotool"])
 
 
@@ -879,7 +859,7 @@ def test_ydotool_never_types_text_blindly_on_azerty(azerty, monkeypatch):
 
 def test_ydotool_types_directly_on_us_layout(monkeypatch):
     calls = []
-    monkeypatch.setattr(windows_mod, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr(windows_mod, "_input_tools", lambda: ["ydotool"])
     monkeypatch.setattr(windows_mod, "_run", lambda argv, dry: calls.append(argv) or 0)
     windows_mod.type_text("la tarte", {}, dry=True)          # conftest : clavier US
@@ -918,7 +898,7 @@ def _tab_goto(monkeypatch, follows: set[str], phrase="va sur youtube"):
             state["ok"] = True
     monkeypatch.setattr(windows, "keys", keys)
     monkeypatch.setattr(windows.time, "sleep", lambda s: None)
-    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {
+    monkeypatch.setattr(fd, "fake_find", lambda t: {
         "wid": 2, "app_id": "firefox",
         "title": ("Abonnements - YouTube — Mozilla Firefox" if state["ok"] else "Autre page — Mozilla Firefox")})
     return execute(R["fr"].search(phrase)[0], {**DEFAULTS, "tab_switch_timeout": 0.02}, env=_env()), calls
@@ -967,9 +947,9 @@ def test_tab_phrase_variants_from_voice():
 def test_conversation_is_not_a_close_command():
     """Phrase de conversation finissant par « ferme » : le nom de fenêtre est trop long pour être un nom."""
     r = R["fr"].search("je parle de l'explorateur de fichiers il faut qu'il ferme")
-    assert not r or r[0].command.id != "cyberrealm.close"
+    assert not r or r[0].command.id != "window.close"
     assert R["fr"].search("ferme l'explorateur de fichiers")[0].slots == {"app": "explorateur de fichiers"}
-    assert R["fr"].search("ferme firefox, dolphin et konsole")[0].command.id == "cyberrealm.close"
+    assert R["fr"].search("ferme firefox, dolphin et konsole")[0].command.id == "window.close"
 
 
 @pytest.mark.parametrize("text,app", [
@@ -1176,7 +1156,7 @@ def _browser_env(app_id, titles, monkeypatch):
             state["i"] = (state["i"] + 1) % len(titles)
 
     monkeypatch.setattr(windows, "keys", keys)
-    monkeypatch.setattr(windows, "cyberrealm_find", lambda t: {**win, "title": titles[state["i"]]})
+    monkeypatch.setattr(fd, "fake_find", lambda t: {**win, "title": titles[state["i"]]})
     return Context(windows=[win], commands={c.id: c for c in CMDS}), calls
 
 
@@ -1206,6 +1186,7 @@ def test_mute_refused_on_chromium_and_named_browser_must_be_open(monkeypatch):
 
 # ---- Marque-pages ----
 from athena.bookmarks import load as _real_load  # capturé avant la neutralisation de conftest
+import fakedesk as fd
 
 MARKS = [{"title": "Tableau de bord - Nextcloud", "url": "https://cloud.test/", "browser": "firefox"},
          {"title": "Recette de tarte aux fraises", "url": "https://cuisine.test/t", "browser": "firefox"}]
@@ -1284,7 +1265,7 @@ def test_bookmark_manager_launches_browser_then_sends_shortcut(monkeypatch):
     spawned = []
     env = _env()
     ff = env.windows.pop(0)                      # aucun navigateur ouvert
-    env.backend = "cyberrealm"
+    env.backend = "fakedesk"
     monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setattr("athena.browser.default_key", lambda: "firefox")
@@ -1317,7 +1298,7 @@ def test_open_falls_back_to_tab_then_bookmark(monkeypatch):
     assert spawned[-1] == ["brave", "https://cloud.test/"]
     n = len(spawned)
     assert say("ouvre netflix") == "Je ne trouve pas l'application netflix" and len(spawned) == n
-    monkeypatch.setattr("athena.windows.cyberrealm_find",
+    monkeypatch.setattr("fakedesk.fake_find",
                         lambda t: {"wid": 2, "app_id": "firefox", "title": "Abonnements - YouTube — Mozilla Firefox"})
     assert say("ouvre youtube", env=_env()) == "Voilà"          # onglet déjà ouvert : on y va
 
@@ -1427,18 +1408,13 @@ def test_background_commands(monkeypatch, phrase, said, click):
     calls = _spy(monkeypatch)
     monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None, **k: None)
     assert execute(R["fr"].search(phrase)[0], dict(DEFAULTS), env=env) == said
-    assert clicks == click and not [c for c in calls if c[0] == "cyberrealm-exec"]
+    assert clicks == click and not [c for c in calls if c[0] == "fakedesk-exec"]
 
 
 def test_twitch_does_not_reach_itch_in_tray(monkeypatch):
     from athena import tray
     env, _ = _tray_env(monkeypatch)
     assert tray.find("twitch", env.tray, dict(DEFAULTS)) is None
-
-
-def test_quit_and_focus_mode_phrases():
-    assert top("fr", "quitte le mode focus")[0] != "apps.quit"
-    assert top("fr", "quitte itch")[0] == "apps.quit"
 
 
 # ---- Volume d'un flux ----

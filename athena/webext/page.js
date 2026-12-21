@@ -2,15 +2,13 @@
 var athenaPage = (function () {
   // Listes de messageries et de sites courants ; à défaut, la plus grande série d'éléments semblables.
   const KNOWN = {
-    mail: ['[data-shortcut-target="item-container"]', '[data-testid^="message-item"]',   // Proton Mail
-           'tr.zA',                                                                     // Gmail
+    mail: ['tr.zA',                                                                     // Gmail
            '[role="option"][data-convid]',                                              // Outlook
-           '#messagelist tbody tr',                                                     // Roundcube
-           '.mail-message-list [role="listitem"]', '.envelope'],                        // Nextcloud Mail
+           '#messagelist tbody tr'],                                                    // Roundcube
     result: ['article[data-testid="result"] h2 a', '#search a h3', '#b_results h2 a', '.mw-search-result-heading a'],
     video: ['ytd-rich-item-renderer a#video-title-link', 'ytd-video-renderer a#video-title',
             'yt-lockup-view-model h3 a', 'a#video-title', 'a[data-a-target="preview-card-image-link"]'],
-    file: ['[data-cy-files-list-row-name-link]', '.files-list__row-name-link'],   // Nextcloud Fichiers
+    file: [],
     article: ['main article', 'article'],
     link: ['main a[href]', 'a[href]'],
     button: ['button', '[role="button"]', 'input[type="submit"]', 'input[type="button"]'],
@@ -34,8 +32,12 @@ var athenaPage = (function () {
     });
   }
 
+  // les repères d'autres sites, donnés par une extension compagnon : ils passent d'abord
+  let extra = {};
+  const selectors = (kind) => [...(extra[kind] || []), ...(KNOWN[kind] || [])];
+
   function known(kind) {
-    for (const selector of KNOWN[kind] || []) {
+    for (const selector of selectors(kind)) {
       const found = ordered(document.querySelectorAll(selector));
       if (found.length) return found;
     }
@@ -200,26 +202,6 @@ var athenaPage = (function () {
     return {ok: true, writing, watching};
   }
 
-  // Joindre un fichier au brouillon affiché : on remplit son champ « pièce jointe », rien n'est envoyé.
-  function attach(req) {
-    const input = document.querySelector('input[type="file"].composer-attachments-button, ' +
-                                         '[data-testid="composer:attachment-button"] input[type="file"]');
-    if (!input || input.disabled) return {error: "none"};
-    if (req.op === "ready") return {ok: true};
-    if (req.first) window.athenaFile = [];
-    if (!window.athenaFile) return {error: "gone"};
-    const raw = atob(req.data), bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    window.athenaFile.push(bytes);
-    if (!req.last) return {ok: true};
-    const list = new DataTransfer();
-    list.items.add(new File(window.athenaFile, req.name, {type: req.type}));
-    window.athenaFile = null;
-    input.files = list.files;
-    input.dispatchEvent(new Event("change", {bubbles: true}));
-    return {ok: true};
-  }
-
   // Les textes à l'écran, pour sélectionner un mot, une phrase ou un paragraphe (le choix est fait par Athena).
   function texts() {
     const found = [];
@@ -294,47 +276,16 @@ var athenaPage = (function () {
     return {ok: true, text: selection.toString()};
   }
 
-  // Retoucher le brouillon Proton : objet, fin du texte, signature. Rien n'est touché hors du brouillon.
-  function compose(req) {
-    const frame = document.querySelector('iframe[data-testid="rooster-iframe"]');
-    const subject = document.querySelector('[data-testid="composer:subject"]');
-    if (req.op === "subject") {
-      if (!subject) return {error: "none"};
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(subject, req.text);
-      subject.dispatchEvent(new Event("input", {bubbles: true}));
-      return {ok: true};
-    }
-    const doc = frame && frame.contentDocument, editor = doc && doc.getElementById("rooster-editor");
-    if (!editor) return {error: "none"};
-    const selection = doc.getSelection(), range = doc.createRange();
-    const signature = editor.querySelector(".protonmail_signature_block");
-    const inside = selection.rangeCount && editor.contains(selection.anchorNode);
-    if (req.op === "rest" && inside) {   // tout ce qui suit le curseur, sauf le message auquel on répond
-      const quote = editor.querySelector(".protonmail_quote");
-      range.setStart(selection.focusNode, selection.focusOffset);
-      if (quote) range.setEndBefore(quote);
-      else range.setEnd(editor, editor.childNodes.length);
-    } else {                             // sans curseur dans le texte : la signature seulement, rien au hasard
-      if (!signature) return {error: inside ? "none" : "nocursor"};
-      range.selectNode(signature);
-    }
-    if (range.collapsed) return {ok: true};
-    selection.removeAllRanges();
-    selection.addRange(range);
-    doc.execCommand("delete");
-    editor.dispatchEvent(new Event("input", {bubbles: true}));
-    return {ok: true};
-  }
-
-  // La recherche du site : son champ, ou le bouton qui l'ouvre (recherche globale de Nextcloud).
+  // La recherche du site : son champ, ou le bouton qui l'ouvre.
   async function search(req) {
-    const OPEN = '.unified-search-menu button, .unified-search__button, #unified-search button, ' +
-                 'header button[aria-label*="earch"], header button[aria-label*="echerch"]';
+    const OPEN = [...(extra.searchOpen || []), 'header button[aria-label*="earch"]',
+                  'header button[aria-label*="echerch"]'].join(", ");
     const isSearch = (i) => i.type === "search" || i.getAttribute("role") === "searchbox" || i.name === "q" ||
       norm([i.placeholder, i.getAttribute("aria-label"), i.name, i.id].join(" "))
         .some((w) => /^(search|recherch|cherch|filtr)/.test(w));
-    // le menu des contacts de Nextcloud (« Rechercher des contacts ») n'est pas la recherche de la page
-    const people = (e) => e.closest("#contactsmenu, .contactsmenu") || norm(label(e) + " " + e.placeholder).includes("contacts");
+    // un menu « Rechercher des contacts » n'est pas la recherche de la page
+    const skip = (extra.searchSkip || []).join(", ");
+    const people = (e) => (skip && e.closest(skip)) || norm(label(e) + " " + e.placeholder).includes("contacts");
     const fields = () => [...document.querySelectorAll("input, textarea")].filter((i) => !people(i))
       .filter((i) => !["password", "hidden", "checkbox", "radio", "email"].includes(i.type) && visible(i) && isSearch(i));
     const open = [...document.querySelectorAll(OPEN)].find((e) => visible(e) && !people(e));
@@ -382,7 +333,7 @@ var athenaPage = (function () {
     const list = ordered([...kinds.flatMap(known), ...document.querySelectorAll(CLICKABLE), ...repeated()]).slice(0, 400);
     window.athenaItems = list;
     return {ok: true, items: list.map((e, i) => ({
-      i, kind: kinds.find((k) => KNOWN[k].some((s) => e.matches(s))) || "",
+      i, kind: kinds.find((k) => selectors(k).some((s) => e.matches(s))) || "",
       label: lines(e).join(" ").slice(0, 120),
     })).filter((x) => x.label)};
   }
@@ -407,5 +358,8 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, compose, attach, state, texts, select, items, pick}[req.action])(req);
+  return (req) => {
+    extra = req.selectors || {};
+    return ({find, click, point, focus, scroll, labels, play, video, unmute, search, state, texts, select, items, pick}[req.action])(req);
+  };
 })();

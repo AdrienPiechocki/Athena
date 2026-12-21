@@ -18,6 +18,7 @@ from .text import STOP, parse_number, strip_accents, tokenize
 
 HOST = "athena_web"
 EXTENSION_ID = "athena@local"
+COMPANIONS: dict[str, Path] = {}   # extensions Firefox d'appoint (id -> dossier), ajoutées par vos extensions Athena
 
 KINDS = {
     "mail": ("mail", "mails", "email", "courriel", "message", "messages", "e mail"),
@@ -45,6 +46,8 @@ def socket_dir() -> Path:
 
 
 def _call(path: Path, request: dict) -> dict | None:
+    if COMPANIONS:
+        request = {**request, "companions": sorted(COMPANIONS)}
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(6)
@@ -110,12 +113,6 @@ def activity() -> tuple[str, ...]:
     return tuple(name for name in ("writing", "watching") if reply.get(name))
 
 
-def compose(op: str, text: str = "") -> str:
-    """Retouche le brouillon affiché. "ok" ; "none" : pas de brouillon ; "nocursor" ; "" : pas d'extension."""
-    reply = request({"action": "compose", "op": op, "text": text})[1] or {}
-    return "ok" if reply.get("ok") else str(reply.get("error", "")) if reply.get("error") in ("none", "nocursor") else ""
-
-
 def play() -> str:
     """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
     "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""
@@ -152,7 +149,7 @@ def items() -> list[dict]:
 
 
 def likeness(words: list[str], label: str) -> float:
-    """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2 : collés (« cyber realm » = CyberRealm) ;
+    """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2 : collés (« libre office » = LibreOffice) ;
     0,82 à 1 : ça sonne presque pareil (« next claude ») ; 0 : non."""
     have = tokenize(label)[1]
     if not words or not have:
@@ -176,7 +173,7 @@ def best_item(words: list[str], found: list[dict], kind: str = "", least: float 
 
 
 def _right_click(host, window: dict, cfg: dict) -> dict | None:
-    """Clic droit sur l'élément choisi : la vraie souris (CyberRealm), sinon la touche « menu » (Maj+F10)."""
+    """Clic droit sur l'élément choisi : la vraie souris si le bureau sait, sinon la touche « menu » (Maj+F10)."""
     at = _call(host, {"action": "point"})
     if not at or not at.get("ok"):
         return at
@@ -337,8 +334,18 @@ def install() -> tuple[Path, Path]:
         {"name": HOST, "description": "Athena", "path": str(launcher), "type": "stdio",
          "allowed_extensions": [EXTENSION_ID]}, indent=2))
     source = Path(str(resources.files("athena").joinpath("webext")))
-    archive = data_dir() / "athena-firefox.zip"
+    return _archive(source, data_dir() / "athena-firefox.zip"), source
+
+
+def companion_archives() -> list[tuple[Path, Path]]:
+    """(archive, dossier source) de chaque extension d'appoint."""
+    return [(_archive(folder, data_dir() / f"{folder.name}-{name.split('@')[0]}.zip"), folder)
+            for name, folder in sorted(COMPANIONS.items()) if folder.is_dir()]
+
+
+def _archive(source: Path, archive: Path) -> Path:
+    archive.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive, "w") as z:
         for f in sorted(source.iterdir()):
             z.write(f, f.name)
-    return archive, source
+    return archive

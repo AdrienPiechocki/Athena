@@ -1,0 +1,34 @@
+title: {fr: "Applications", en: "Applications"}
+description: {fr: "Ouvrir, lancer et quitter des applications.", en: "Open and quit applications."}
+commands:
+
+- id: app.open
+  slots: {app: {type: app}}
+  builtin: app_open        # si l'appli a déjà une fenêtre ouverte, on y passe au lieu de la relancer
+  say: {fr: "J'ouvre {app}", en: "Opening {app}"}
+  phrases:
+    fr: ["ouvre {app}", "lance {app}", "démarre {app}", "ouvre l'application {app}"]
+    en: ["open {app}", "launch {app}", "start {app}", "run {app}"]
+
+- id: app.terminal
+  builtin: terminal
+  say: {fr: "Voilà le terminal", en: "Here is the terminal"}
+  phrases:
+    fr: ["ouvre le terminal", "lance un terminal", "ouvre la console"]
+    en: ["open the terminal", "launch a terminal", "open a console"]
+
+- id: files.home
+  exec: [xdg-open, "{home}"]
+  say: {fr: "J'ouvre vos fichiers", en: "Opening your files"}
+  phrases:
+    fr: ["ouvre mes fichiers", "ouvre l'explorateur de fichiers", "ouvre l'explorateur", "ouvre le gestionnaire de fichiers", "ouvre mon dossier personnel"]
+    en: ["open my files", "open the file explorer", "open the file manager", "open the file browser", "open my home folder"]
+
+# --- Applications en arrière-plan (icônes de la barre système) ---
+- id: apps.quit
+  builtin: app_quit
+  slots: {app: {type: window, max_words: 3}}
+  say: {fr: "Je quitte {app}", en: "Quitting {app}"}
+  phrases:
+    fr: ["quitte {app}", "quitte l'application {app}"]
+    en: ["quit {app}", "quit the {app} application", "exit {app}"]

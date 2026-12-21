@@ -43,7 +43,7 @@ pytest
 
 ## Noms propres et d'entreprises
 
-La reconnaissance remplace souvent « ANFR » ou « Proton » par des mots sans rapport. Quand une commande porte sur un
+La reconnaissance remplace souvent « ANFR » ou « Doctolib » par des mots sans rapport. Quand une commande porte sur un
 nom, Athena **réécoute la même phrase** en sachant quels noms sont possibles : ceux ajoutés à la main, vos contacts,
 les noms affichés dans la page, les onglets, les applications ouvertes, les derniers marque-pages (400 au plus).
 
@@ -94,7 +94,6 @@ La détection est automatique ; forcez-la avec `desktop:` dans `config.yaml` si 
 
 | Bureau | Outil requis | Fenêtres, active, focus, fermer | Statut |
 |---|---|---|---|
-| CyberRealm | `cyberrealm-exec` | oui (+ épingler, cacher) | **utilisé et testé** |
 | Sway | `swaymsg` | oui | testé sur sorties simulées |
 | Hyprland | `hyprctl` | oui | testé sur sorties simulées |
 | X11 (i3, GNOME/KDE sur X11…) | `wmctrl` (+ `xdotool` pour la fenêtre active) | oui | testé sur sorties simulées |
@@ -139,7 +138,6 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 
 | Devant | Vous dites | Effet |
 |---|---|---|
-| Nextcloud | « cherche … » | la recherche de Fichiers, partout (Nextcloud 32 ou plus) |
 | un navigateur | « retire la recherche » | le bouton « Effacer la recherche », sinon la page précédente |
 | YouTube | « cherche … », « suivant » | recherche sur YouTube, vidéo suivante |
 | Wikipédia, carte | « cherche … » | recherche sur ce site |
@@ -150,7 +148,7 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 | Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
 | toute fenêtre | « tape … » ou « écris … » (sans « à »), « plein écran », « ferme » | la fenêtre active |
 | un navigateur | « cherche … sur la page » (ou « sur ce site ») | écrit dans le champ de recherche de la page |
-| une vidéo | « ferme la vidéo » | le lecteur, la visionneuse Nextcloud, ou l'onglet YouTube / Twitch |
+| une vidéo | « ferme la vidéo » | le lecteur, la visionneuse de la page, ou l'onglet YouTube / Twitch |
 
 « copie … ici » et « crée un dossier » ne visent le dossier affiché que si c'est un dossier principal
 (Documents, Téléchargements…) : le titre de la fenêtre ne donne pas le chemin.
@@ -189,11 +187,10 @@ La sélection n'est lue que si vous la demandez.
 
 ## Pièces jointes
 
-- « joins le fichier rapport au mail », « ajoute la photo de vacances en pièce jointe »
-- « envoie un mail à maman avec le fichier rapport », « envoie le fichier rapport à Thibaut »
+- « joins le fichier rapport », « ajoute la photo de vacances en pièce jointe » (dans une conversation)
+- « envoie le fichier rapport à Thibaut »
 
-Le fichier est déposé dans le brouillon Proton (extension, 25 Mo au plus) ou collé dans la conversation Discord.
-Rien n'est envoyé : « envoie le mail » ou « envoie » ensuite.
+Le fichier est collé dans la conversation Discord. Rien n'est envoyé : « envoie » ensuite.
 
 ## Sélectionner du texte
 
@@ -213,21 +210,6 @@ Athena relève à chaque demande ce que vous faites (ligne `activité=` du journ
 - **Visionnage** (grande vidéo affichée, ou lecteur vidéo devant) : « pause », « reprends », « avance », « recule »
   (10 s). Les confirmations sont écrites mais pas dites, pour ne pas couvrir la vidéo.
 
-## Mails
-
-- « envoie un mail à Thibaut objet réunion message on se voit demain »
-- « écris un mail de bonne année à Thibaut », « envoie un mail à Thibaut »
-- « envoie le mail » : clique sur « Envoyer » **après confirmation**.
-- « mets réunion en objet », « supprime le reste du mail » (ce qui suit le curseur), « supprime la signature ».
-
-Le brouillon s'ouvre prérempli dans Proton Mail ; rien ne part sans vous. Le destinataire doit être connu :
-
-```yaml
-emails:
-  thibaut: t.martin@example.org     # prononcé: adresse
-mail_compose: ""                    # "mailto" pour la messagerie du système
-```
-
 ## Volume de la musique
 
 « baisse la musique », « monte le volume de la musique », « mets la musique à 40 », « coupe le son de la musique » :
@@ -240,7 +222,7 @@ préciser) reste le volume général.
 « mets le volume de Twitch à 30 ». Seul ce flux change ; « mets le volume à 50 » règle toujours le volume général.
 
 - « la vidéo », « le stream », « le live » : ce qui joue dans un navigateur, sinon tout ce qui joue,
-  sauf les applications de `audio_ignore` (`[cyberrealm]` par défaut).
+  sauf les applications de `audio_ignore`.
 
 ## Applications en arrière-plan
 
@@ -328,7 +310,7 @@ athena browser status
 - L'extension a accès à toutes les pages (mails compris), mais ne lit rien sans une demande d'Athena et n'envoie rien
   sur le réseau : elle parle à Athena par le « native messaging » de Firefox et un socket réservé à votre utilisateur.
 - Un bouton ou un lien qui envoie, supprime, paie… (« Envoyer », « Supprimer ») demande confirmation.
-- Listes reconnues : Proton Mail, Gmail, Outlook, Roundcube, Nextcloud Mail, résultats de recherche, YouTube, Twitch ;
+- Listes reconnues : messageries web courantes, résultats de recherche, YouTube, Twitch ;
   ailleurs, la principale série d'éléments semblables. Ces repères dépendent des sites et peuvent changer
   (`athena/webext/page.js`). Testé sur des pages factices, **pas encore sur les vrais sites**.
 - Firefox uniquement. Les pages internes (`about:`, addons.mozilla.org) sont interdites aux extensions.
@@ -338,24 +320,21 @@ athena browser status
 « va sur le site web de Ludodex », « ouvre le site de … » : l'onglet ouvert, sinon le marque-page, dont l'**adresse** porte ce
 nom (à défaut, le titre).
 
-« ouvre le dossier Vidéos de Nextcloud » : cherche le dossier dans celui qui est affiché, sinon depuis la racine (« … le dossier YouTube de Vidéos de Nextcloud »)
-(extension requise ; l'adresse vient de vos onglets ou marque-pages). « next claude » est compris comme Nextcloud.
-
 ### Le contenu de la page fait partie du contexte
 
 Avec l'extension, Athena relève à chaque demande ce que l'onglet affiche (liens, boutons, lignes de liste) et y
-rapproche ce qu'elle entend : « cyber realm » désigne le dossier « CyberRealm ». Quand Firefox est devant, un nom
-affiché suffit (devant Nextcloud, ajoutez « de l'ordinateur » pour un dossier local) : « va dans le dossier Vidéos », « va sur … ». `athena context` montre ce qu'elle voit. La console
+rapproche ce qu'elle entend : « libre office » désigne le dossier « LibreOffice ». Quand Firefox est devant, un nom
+affiché suffit (devant une liste de fichiers web, ajoutez « de l'ordinateur » pour un dossier local) : « va dans le dossier Vidéos », « va sur … ». `athena context` montre ce qu'elle voit. La console
 n'affiche que le nombre d'éléments et celui qui est cliqué.
 
-« lance la vidéo CyberRealm », « ouvre la photo … » : le fichier de votre ordinateur, cherché dans son dossier habituel
+« lance la vidéo de vacances », « ouvre la photo … » : le fichier de votre ordinateur, cherché dans son dossier habituel
 puis partout (« lequel ? » s'il y en a plusieurs). Ce que la page affiche passe d'abord.
 
 ## Corriger ou répéter une demande
 
 « encore » (« encore une fois », « recommence ») refait la dernière demande.
 
-Athena garde la dernière demande. « je voulais dire la vidéo, pas le dossier » ou « non, je parlais de CyberRealm » la
+Athena garde la dernière demande. « je voulais dire la vidéo, pas le dossier » ou « non, je parlais de Firefox » la
 rejoue avec la correction, sans redire le reste. Les formules « je voulais dire / je parlais de » sont acceptées sans
 « Athena » pendant `followup_seconds`.
 
@@ -372,9 +351,8 @@ démarre le registre d'accessibilité avec `athena run` : une application ouvert
 
 ## Clic droit
 
-« fais un clic droit sur Steam », « clic droit sur le lien … », « ouvre le menu contextuel ». Sous CyberRealm, c'est un
-vrai clic de souris (`cyberrealm-exec click`, CyberRealm à jour), dans les pages comme dans les applications. Ailleurs,
-Maj+F10 sur l'élément, dans les pages web seulement.
+« fais un clic droit sur Steam », « clic droit sur le lien … », « ouvre le menu contextuel » : Maj+F10 sur l'élément, dans
+les pages web (un bureau pris en charge par une extension peut faire un vrai clic).
 
 ## Fenêtres ouvertes
 
@@ -388,12 +366,6 @@ Outils détectés automatiquement :
 |---|---|---|
 | Focus | `wlrctl` (wlroots), `swaymsg`, `hyprctl`, ou `window_focus_cmd` | `xdotool`, `wmctrl` |
 | Touches / texte | `wtype` (de préférence) ou `ydotool` | `xdotool` |
-
-**CyberRealm** : si `cyberrealm-exec` est présent et le jeu lancé, il est utilisé en priorité pour le focus
-(`windows` → `focus <wid>`), avec en plus « ferme / épingle / cache {app} » et « quitte le mode focus ».
-Les touches et le texte passent par `cyberrealm-exec key|type` (CyberRealm ignore volontairement le clavier
-virtuel de `wtype`, réservé à l'input method) ; si le jeu est trop ancien pour ces commandes, Athena se rabat sur `wtype`.
-Limite : seuls les caractères du layout actif sans AltGr sont tapables (pas de `@` en AZERTY).
 
 **Sécurité** : si le focus échoue, Athena s'arrête et ne tape rien (pas de texte envoyé à la mauvaise fenêtre).
 
@@ -447,22 +419,72 @@ fenêtre ni aucun onglet ne correspond (tous les mots dits doivent y figurer).
   temporaire de `places.sqlite` (qui contient aussi l'historique, non consulté), effacée aussitôt.
 - Seules les adresses `http`, `https`, `file` et `ftp` sont ouvertes.
 
-## Ajouter vos commandes
+## Vos commandes et les modules
 
-Créez `~/.config/athena/commands.d/perso.yaml` (un `id` identique surcharge une commande livrée) :
+```sh
+athena ui        # ouvre l'interface dans le navigateur (--no-browser pour n'afficher que l'adresse)
+```
+
+- **Mes commandes** : des phrases à dire, des parties variables (`{plat}` : texte libre, nombre, application ou choix
+  dans une liste), puis des étapes — lancer un programme, ouvrir une adresse, passer sur une fenêtre, raccourci,
+  taper du texte, attendre, fermer — une réponse à voix haute et, au besoin, une confirmation.
+- **Contacts** : les pseudos Discord (et les tables ajoutées par une extension), sans éditer de fichier. Une table enregistrée là
+  (`~/.config/athena/contacts.yaml`) remplace celle de `config.yaml`.
+- **Vocabulaire** : les mots mal entendus (comme `athena alias`), les noms propres et leur prononciation (comme
+  `athena word`) et les surnoms d'applications (`app_aliases`).
+- **Modules** : activer ou désactiver un thème entier (Discord, fichiers, son…)
+  ou une commande, et ajouter vos formulations à une commande livrée.
+- **Essayer une phrase** : quelle commande elle déclencherait, sans rien exécuter.
+
+`athena run` recharge les commandes à la phrase suivante, sans redémarrer.
+
+L'interface n'écoute que sur `127.0.0.1` et exige le jeton contenu dans l'adresse affichée au lancement.
+
+### Fichiers
+
+| Fichier | Contenu |
+|---|---|
+| `~/.config/athena/commands.d/ui.yaml` | les commandes créées dans l'interface |
+| `~/.config/athena/commands.d/*.yaml` | vos commandes écrites à la main (un `id` identique remplace une commande livrée) |
+| `~/.config/athena/contacts.yaml` | contacts saisis dans l'interface |
+| `~/.config/athena/aliases.yaml`, `vocabulary.yaml` | mots mal entendus et noms propres |
+| `~/.config/athena/modules.yaml` | modules et commandes désactivés, formulations ajoutées |
+| `~/.config/athena/extensions/` | vos extensions (voir ci-dessous) |
+| `athena/data/modules/*.yaml` | les modules livrés |
 
 ```yaml
 - id: perso.vpn
-  exec: [nmcli, connection, up, mon-vpn]
   say: {fr: "VPN activé", en: "VPN on"}
+  steps:
+    - run: [nmcli, connection, up, mon-vpn]   # liste d'arguments, jamais de shell
   phrases:
     fr: ["connecte le vpn", "active le vpn"]
     en: ["connect the vpn", "turn the vpn on"]
 ```
 
-Slots : `{level}` (`type: int`, `min`, `max`), `{app}` (`type: app`, résolu via les `.desktop`),
-`{query}` (texte libre, `{query|url}` pour une URL). Un seul slot texte par phrase.
-Conseil : plusieurs formulations par commande améliorent la récupération.
+Un nouveau module livré : un fichier dans `athena/data/modules/` (`title`, `description`, `requires` facultatif,
+`commands`), ajouté à `MODULES` dans `athena/commands.py`. Un module dont un programme requis manque est ignoré.
+
+## Extensions personnelles
+
+Ce qui ne concerne que vous (un service, un bureau particulier) peut rester hors du projet, en Python :
+`~/.config/athena/extensions/<nom>/`, avec `extension.py` et, pour ses commandes, `module.yaml` (même format qu'un module
+livré). Un `module.yaml` seul suffit pour ajouter un type de contacts, qu'une commande créée dans l'interface peut
+utiliser :
+
+```yaml
+title: {fr: Travail, en: Work}
+contacts:
+  clients: {title: Clients, left: Nom dit, right: Référence}
+commands: []
+```
+
+Une extension peut aussi agir dans les pages de sites particuliers, par une petite extension Firefox à elle que celle
+d'Athena consulte (`web.COMPANIONS` ; `athena browser install` en prépare l'archive).
+
+Avec du Python, une extension peut prendre en charge des commandes, ajouter un bureau (fenêtres, saisie, clics), des phrases,
+des messages et des tables de contacts ; la liste des accroches est en tête de `athena/extensions.py`. Elle apparaît
+comme un module dans `athena ui`. C'est du code exécuté avec vos droits, chargé au démarrage.
 
 ## Configuration (`~/.config/athena/config.yaml`)
 

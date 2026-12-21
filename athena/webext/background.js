@@ -39,6 +39,33 @@ async function unmute(req, active) {
   return {error: "none"};
 }
 
+// Extensions compagnes (nommées par Athena) : elles ajoutent des repères de sites et des actions que celle-ci
+// ne connaît pas. Absente ou muette : on continue sans.
+const PAGE_ACTIONS = ["find", "click", "point", "focus", "scroll", "labels", "play", "video", "unmute", "search",
+                      "state", "texts", "select", "items", "pick"];
+
+async function ask(id, message) {
+  try { return await browser.runtime.sendMessage(id, message); } catch (e) { return null; }
+}
+
+async function companionSelectors(ids) {
+  const all = {};
+  for (const id of ids) {
+    for (const [kind, list] of Object.entries(await ask(id, {action: "selectors"}) || {})) {
+      all[kind] = [...(all[kind] || []), ...list];
+    }
+  }
+  return all;
+}
+
+async function delegate(req) {
+  for (const id of req.companions || []) {
+    const reply = await ask(id, req);
+    if (reply && reply.error !== "unsupported") return reply;
+  }
+  return {error: "unsupported"};
+}
+
 async function handle(req) {
   let reply;
   try {
@@ -54,7 +81,10 @@ async function handle(req) {
     } else if (req.action === "back") {
       await browser.tabs.goBack(tab.id);
       reply = {ok: true};
+    } else if (!PAGE_ACTIONS.includes(req.action)) {
+      reply = await delegate(req);
     } else {
+      req.selectors = await companionSelectors(req.companions || []);
       await browser.tabs.executeScript(tab.id, {file: "page.js"});
       const [result] = await browser.tabs.executeScript(tab.id, {code: `athenaPage(${JSON.stringify(req)})`});
       reply = result || {error: "page"};

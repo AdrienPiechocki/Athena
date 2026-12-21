@@ -1,4 +1,16 @@
+import os
+import tempfile
+
 import pytest
+
+from athena import commands
+
+# avant l'import des tests (qui chargent le catalogue) : ni vos commandes, ni vos réglages, ni vos programmes
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="athena-test-")
+commands._which = lambda program: program
+# les extensions personnelles ne sont testées que sur demande (ATHENA_EXTENSIONS=…)
+os.environ.setdefault("ATHENA_EXTENSIONS", os.path.join(os.environ["XDG_CONFIG_HOME"], "extensions"))
+commands.extensions.load()
 
 
 @pytest.fixture(autouse=True)

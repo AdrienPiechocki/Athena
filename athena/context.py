@@ -3,7 +3,7 @@
 Il sert à (1) résoudre ce que l'utilisateur désigne (« va sur twitch » : fenêtre ou onglet ?),
 (2) viser la fenêtre active (« ferme cette fenêtre »), (3) adapter l'action à l'application active
 (raccourcis différents selon l'appli), (4) éviter de relancer une appli déjà ouverte.
-Sans CyberRealm, la liste de fenêtres est vide et les commandes retombent sur leur comportement de base.
+Sans bureau reconnu, la liste de fenêtres est vide et les commandes retombent sur leur comportement de base.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Context:
     page: list[dict] = field(default_factory=list)       # ce que l'onglet affiché propose (extension Firefox)
     just_opened: str = ""                             # navigateur lancé par la commande précédente de la phrase
     page_next: bool = False                            # la commande suivante de la phrase agit dans une page
-    backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
+    backend: str = ""                                 # bureau détecté (sway, kde, gnome…)
     tray: list[dict] = field(default_factory=list)     # icônes de la barre système
     activity: tuple = ()                              # ce que vous faites : writing, watching
     kinds: tuple = ()                                 # nature attendue de la fenêtre (phrase enchaînée)

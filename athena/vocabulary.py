@@ -1,4 +1,4 @@
-"""Noms propres et d'entreprises (ANFR, Proton…), que la reconnaissance libre remplace par des mots sans rapport.
+"""Noms propres et d'entreprises (ANFR, Doctolib…), que la reconnaissance libre remplace par des mots sans rapport.
 
 Vosk réécoute la même phrase en sachant quels noms sont possibles (« grammaire ») : ceux ajoutés par
 `athena word add`, et ceux que l'on a sous les yeux (expéditeurs affichés, onglets, marque-pages, applications).
@@ -12,7 +12,7 @@ from typing import Callable
 import yaml
 
 from .config import config_dir
-from .text import STOP, strip_accents, tokenize
+from .text import STOP, strip_accents
 
 MAX_NAMES = 400         # une page entière : sur le banc d'essai, mieux que de n'en garder que 60 ou 150
 MIN_CONFIDENCE = 0.85   # mesuré : ≥ 0,92 sur les noms justes, 0,64 sur une phrase sans rapport

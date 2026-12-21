@@ -6,6 +6,7 @@ from athena.commands import load_commands
 from athena.config import DEFAULTS
 from athena.engine import Engine
 from athena.executor import execute
+import fakedesk as fd
 
 CMDS = load_commands()
 APPS = {"youtube": "firefox", "wiki": "firefox", "mail": "firefox", "konsole": "org.kde.konsole",
@@ -17,7 +18,7 @@ TITLES = {"youtube": "(3) YouTube — Mozilla Firefox", "wiki": "Chat — Wikip�
 def env(scene):
     w = {"wid": 1, "app_id": APPS[scene], "title": TITLES.get(scene, scene)}
     other = {"wid": 2, "app_id": "obs", "title": "OBS"}
-    return context.Context(windows=[w, other], active=w, backend="cyberrealm")
+    return context.Context(windows=[w, other], active=w, backend="fakedesk")
 
 
 def understood(scene, text, lang="fr"):
@@ -40,16 +41,25 @@ def test_kinds():
 
 
 @pytest.mark.parametrize("scene,text,cmd", [
-    ("youtube", "mets en pause", "media.video_pause"), ("mpv", "mets en pause", "media.pause"),
-    ("youtube", "cherche des crêpes", "web.search.youtube"), ("wiki", "cherche les lions", "web.search.wikipedia"),
-    ("konsole", "cherche les lions", "web.search"), ("youtube", "cherche les lions sur wikipédia", "web.search.wikipedia"),
+    ("youtube", "mets en pause", "media.video_pause"),
+    ("mpv", "mets en pause", "media.pause"),
+    ("youtube", "cherche des crêpes", "web.search.youtube"),
+    ("wiki", "cherche les lions", "web.search.wikipedia"),
+    ("konsole", "cherche les lions", "web.search"),
+    ("youtube", "cherche les lions sur wikipédia", "web.search.wikipedia"),
     ("youtube", "cherche le fichier rapport", "files.search"),
-    ("youtube", "suivant", "video.next"), ("youtube", "descends", "page.down"), ("konsole", "descends", None),
-    ("youtube", "recharge", "window.reload"), ("youtube", "ferme", "window.closetab"),
-    ("konsole", "ferme", "context.close_active"), ("youtube", "ferme firefox", "cyberrealm.close"),
-    ("mail", "ouvre le premier", "page.mail_nth"), ("konsole", "ouvre le premier", "files.open_nth"),
-    ("discord", "écris salut tout le monde", "window.type"), ("discord", "écris à kaybee salut", "discord.write"),
-    ("dolphin", "retour", "files.go_back"), ("konsole", "mets en plein écran", "window.fullscreen_here"),
+    ("youtube", "suivant", "video.next"),
+    ("youtube", "descends", "page.down"),
+    ("konsole", "descends", None),
+    ("youtube", "recharge", "window.reload"),
+    ("youtube", "ferme", "window.closetab"),
+    ("konsole", "ferme", "context.close_active"),
+    ("youtube", "ferme firefox", "window.close"),
+    ("konsole", "ouvre le premier", "files.open_nth"),
+    ("discord", "écris salut tout le monde", "window.type"),
+    ("discord", "écris à kaybee salut", "discord.write"),
+    ("dolphin", "retour", "files.go_back"),
+    ("konsole", "mets en plein écran", "window.fullscreen_here"),
     ("youtube", "mets firefox en plein écran", "window.fullscreen"),
 ])
 def test_window_in_front_decides(scene, text, cmd):
@@ -91,12 +101,12 @@ def desk(monkeypatch):
     acted = []
 
     class Fake:
-        name, caps = "cyberrealm", ("focus", "close")
+        name, caps = "fakedesk", ("focus", "close")
         def windows(self): return env("youtube").windows
         def act(self, action, wid, dry=False): acted.append((action, wid))
         def find(self, targets): return windows.match_window(self.windows(), targets)
     monkeypatch.setattr(desktop, "get", lambda cfg: Fake())
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr(windows, "keys", lambda combo, cfg, dry=False: acted.append(("keys", combo)))
     return acted
 
@@ -177,8 +187,6 @@ def test_eteindre_is_understood():
 
 
 @pytest.mark.parametrize("title,said,expected", [
-    ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo", ["focus", "clic bouton fermer"]),
-    ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo normal minecraft", ["focus", "clic bouton fermer"]),
     ("normal minecraft.mp4 - Nextcloud", "ferme la vidéo de chats", []),
     ("Des chats - YouTube", "ferme la vidéo", ["focus", "ctrl+w"]),
     ("Fichiers - Nextcloud", "ferme la vidéo", []),
@@ -205,7 +213,7 @@ def test_open_then_close_it_later():
     from athena.engine import normalize
     plan = e.plan_compound({"fr": normalize(said)}, situation.kinds(env("youtube")))
     assert [(m.command.id, m.slots, m.delay) for m in plan] == [
-        ("app.open", {"app": "vidéo normal minecraft"}, 0), ("cyberrealm.close", {"app": "vidéo normal minecraft"}, 5)]
+        ("app.open", {"app": "vidéo normal minecraft"}, 0), ("window.close", {"app": "vidéo normal minecraft"}, 5)]
 
 
 @pytest.mark.parametrize("said,waits", [
@@ -311,27 +319,11 @@ def test_refresh_the_page(text):
 
 @pytest.mark.parametrize("scene,text,cmd,query", [
     ("konsole", "recherche minecraft sur youtube", "web.search.youtube", "minecraft"),
-    ("konsole", "recherche rapport final sur nextcloud", "nextcloud.search", "rapport final"),
-    ("konsole", "cherche le fichier rapport sur nextcloud", "nextcloud.search", "rapport"),
     ("youtube", "recherche des chats sur la page", "page.search", "chats"),
 ])
 def test_search_a_site(scene, text, cmd, query):
     (got, slots), = understood(scene, text)
     assert got == cmd and slots["query"].endswith(query)
-
-
-def test_search_on_nextcloud_loads_its_search_address(desk, monkeypatch):
-    from athena import web
-    asked = []
-    monkeypatch.setattr(web, "navigate", lambda url: asked.append(url) or True)
-    monkeypatch.setattr(web, "search", lambda *a: pytest.fail("aucun champ à deviner"))
-    here = env("youtube")
-    here.active["title"] = "Fichiers - Nextcloud — Mozilla Firefox"
-    here.tabs = [{"title": "Fichiers - Nextcloud", "url": "https://cloud.example/index.php/apps/files/files/62",
-                  "browser": "firefox", "pos": 1, "window": 0}]
-    e = Engine(dict(DEFAULTS), CMDS)
-    assert "Nextcloud" in execute(e.best_match({"fr": "recherche pancakes à la banane sur nextcloud"}), e.cfg, False, here)
-    assert asked == ["https://cloud.example/index.php/apps/files/search?query=pancakes%20%C3%A0%20la%20banane"]
 
 
 @pytest.mark.parametrize("text", ["retire la recherche", "efface la recherche", "supprime la recherche"])
@@ -385,19 +377,6 @@ def test_a_contact_followed_by_the_place(said, monkeypatch, capsys):
 def test_delete_the_message_is_not_a_file(text, cmd):
     for scene in ("discord", "konsole"):
         assert ids(scene, text) == [cmd]
-
-
-def test_clearing_a_draft_never_sends_and_leaves_mails_alone(monkeypatch):
-    from athena import windows
-    keys = []
-    monkeypatch.setattr(windows, "focus", lambda *a: None)
-    monkeypatch.setattr(windows, "keys", lambda combo, *a: keys.append(combo))
-    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
-    m = e.best_match({"fr": "supprime le message"})
-    execute(m, e.cfg, True, env("discord"))
-    assert keys == ["ctrl+a", "Delete"]
-    execute(m, e.cfg, True, env("mail"))
-    assert keys == ["ctrl+a", "Delete"]
 
 
 @pytest.mark.parametrize("text,cmd", [

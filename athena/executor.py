@@ -10,9 +10,9 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from difflib import SequenceMatcher
-from urllib.parse import quote, quote_plus, urlparse
+from urllib.parse import quote_plus, urlparse
 
-from . import appui, attach, audio, bookmarks, browser, context, fileops, files, mail, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
+from . import appui, attach, audio, bookmarks, browser, context, desktop, fileops, files, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -21,7 +21,7 @@ MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
            "failed": "La commande a échoué", "no_term": "Aucun terminal trouvé",
            "no_focus": "Je ne trouve pas la fenêtre", "no_input": "Je ne peux pas envoyer de touches",
-           "no_contact": "Je ne connais pas ce contact : ajoutez-le dans config.yaml", "no_message": "Quel message ?",
+           "no_contact": "Je ne connais pas ce contact : ajoutez-le dans athena ui", "no_message": "Quel message ?",
            "no_tab": "Je ne trouve pas cet onglet", "no_match": "Je ne trouve pas cet onglet",
            "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
            "no_nth": "Il n'y a pas de résultat {n}",
@@ -31,13 +31,13 @@ MSG = {
            "no_bookmark": "Je ne trouve pas ce marque-page", "no_bookmarks": "Je ne trouve aucun marque-page",
            "no_browser": "Aucun navigateur n'est ouvert", "not_open": "{app} n'est pas ouvert",
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
-           "focused": "Je passe sur {app}",
+           "focused": "Je passe sur {app}", "no_choice": "Je ne connais pas le choix {value}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "too_big": "Ce fichier dépasse 25 mégaoctets", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_compose": "Je ne vois rien de tel dans un brouillon", "no_cursor": "Cliquez d'abord dans le texte du mail", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
-           "no_contact": "I don't know that contact: add it to config.yaml", "no_message": "What message?",
+           "no_contact": "I don't know that contact: add it in athena ui", "no_message": "What message?",
            "no_tab": "I can't find that tab", "no_match": "I can't find that tab",
            "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
            "no_nth": "There is no result {n}",
@@ -47,9 +47,9 @@ MSG = {
            "no_bookmark": "I can't find that bookmark", "no_bookmarks": "I can't find any bookmark",
            "no_browser": "No browser is open", "not_open": "{app} is not open",
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
-           "focused": "Switching to {app}",
+           "focused": "Switching to {app}", "no_choice": "I don't know the choice {value}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "too_big": "That file is over 25 megabytes", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_compose": "I don't see that in a draft", "no_cursor": "Click in the email text first", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -69,6 +69,8 @@ _SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "do
 _STREAM = re.compile(r"^(?:l[ea] |the )?(?:stream|live|cha[iî]ne|channel) (?:de |d |of )?(.+)", re.I)
 _PLAYERS = context.PLAYERS
 _LOCAL = re.compile(r"\s*(?:(?:de|sur) (?:l ordinateur|mon ordinateur|la machine)|en local|on (?:my|the) computer)$")
+BEFORE: list = []    # accroches des extensions : f(match, cfg, dry, env, msgs) -> réponse ou None
+VIEWERS: list = []   # titres de visionneuses intégrées à une page
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
 
@@ -92,6 +94,32 @@ def _fill(template: str, ctx: dict) -> str:
     return _VAR.sub(sub, template)
 
 
+def _fill_url(template: str, ctx: dict) -> str:
+    """Les variables au milieu d'une adresse sont encodées ; « {home}/… » et « {adresse} » seuls restent tels quels."""
+    if not re.fullmatch(r"\{\w+\}", template):
+        template = _VAR.sub(lambda m: m.group(0) if m.group(2) or m.group(1) == "home" else f"{{{m.group(1)}|url}}",
+                            template)
+    return _fill(template, ctx)
+
+
+def _launch(argv: list[str], dry: bool, wait: bool = False) -> None:
+    if dry:
+        print("  [dry-run]", argv)
+    elif not shutil.which(argv[0]):
+        return
+    elif wait:
+        subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    else:
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+def _focus_fills(cfg: dict) -> bool:
+    """Sur certains bureaux, mettre une fenêtre en focus la met déjà en plein écran."""
+    b = desktop.get(cfg)
+    return bool(b and b.focus_is_fullscreen)
+
+
 def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context | None = None,
             tab: dict | None = None) -> str:
     """Lance la commande et renvoie la phrase à prononcer.
@@ -108,14 +136,16 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     match = replace(match, slots=slots)
     ctx = {**_context(lang), **match.slots}
 
+    for hook in BEFORE:   # une extension prend la commande en charge, ou laisse faire (None)
+        said = hook(match, cfg, dry_run, env, msgs)
+        if said is not None:
+            return said
+
     if cmd.builtin == "select_text":
         return _select_text(match, cfg, dry_run, env, msgs)
 
     if cmd.builtin in ("selection_copy", "selection_read"):
         return _selection(cmd.builtin, lang, dry_run, msgs, cmd)
-
-    if cmd.builtin == "nextcloud":
-        return _nextcloud_folder(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
     if cmd.builtin == "channel":
         channel = _channel(str(match.slots["what"]), env)
@@ -141,22 +171,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site_search":
         return _site_search(match, cfg, dry_run, env, msgs)
 
-    if cmd.builtin == "mail_write":
-        return _mail_write(match, cfg, dry_run, env, msgs)
-
     if cmd.builtin == "attach":
         return _attach(str(match.slots["what"]), match.phrase, cfg, lang, dry_run, env, msgs)
 
-    if cmd.builtin == "mail_compose":
-        return _mail_compose(match, dry_run, msgs)
-
-    in_mail = bool(env and env.active) and "mail" in situation.kinds(env)
-    if cmd.builtin == "mail_send" or (cmd.id == "discord.send" and in_mail):   # « envoie-le » devant un mail
-        return _mail_send(lang, cfg, dry_run, env, msgs)
-
     if cmd.builtin == "clear_draft":
-        if env and env.active and "mail" in (env.kinds or situation.kinds(env)):   # devant un mail : pas Discord
-            return msgs["no_draft"]
         try:   # seulement ce qui est dans la zone de saisie : un message envoyé n'est pas touché
             windows.focus(windows.expand_targets("discord", cfg), cfg, dry_run)
             windows.keys("ctrl+a", cfg, dry_run)
@@ -191,7 +209,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return _err_msg(e, msgs)
         return ""
 
-    if cmd.id == "cyberrealm.close" and env and env.active:   # « ferme la vidéo » : pas une fenêtre de ce nom
+    if cmd.id == "window.close" and env and env.active:   # « ferme la vidéo » : pas une fenêtre de ce nom
         said = _close_media(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
         if said is not None:
             return said
@@ -254,8 +272,6 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         if local != spoken:        # « … de l'ordinateur » : le dossier de la machine, où qu'on soit
             match = Match(cmd, lang, {"what": local}, match.score, match.phrase)
         elif env and env.active and browser.named(env.active_app) is not None:
-            if "nextcloud" in str(env.active.get("title", "")).lower():
-                return _nextcloud_folder(match, spoken, cfg, dry_run, env, msgs)
             said = _on_page(spoken, cfg, env, lang, "file") if not dry_run else None
             if said is not None:
                 return said
@@ -316,11 +332,20 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
                 return msgs["no_contact"]
             ctx[name] = known
 
+    for name, spec in cmd.slots.items():   # choix fermés définis dans la commande : jamais de valeur devinée
+        if spec.get("values") and name in ctx:
+            known = windows.resolve_mapped(str(ctx[name]), spec["values"], strict=True)
+            if known is None:
+                return msgs["no_choice"].format(value=ctx[name])
+            ctx[name] = known
+
     if "browser" in ctx:   # « … dans brave » ; "" = « le navigateur »
         ctx["browser_key"] = browser.named(str(ctx["browser"])) or ""
 
     steps = (cmd.by_app.get(env.active_app) if env and cmd.by_app else None) or cmd.steps
     if steps:
+        for pre in cmd.before:
+            _launch([_fill(a, ctx) for a in pre], dry_run, wait=True)
         return _run_steps(steps, ctx, cfg, dry_run, msgs, env) or (_fill(cmd.say[lang], ctx) if lang in cmd.say else "")
 
     argv: list[str] | None = None
@@ -371,7 +396,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     elif cmd.builtin == "fullscreen":
         try:
             windows.window_action("focus", windows.expand_targets(str(ctx["app"]), cfg), cfg, dry_run)
-            if not windows.cyberrealm_available():   # CyberRealm : le focus EST le plein écran
+            if not _focus_fills(cfg):
                 windows.keys("F11", cfg, dry_run)
         except windows.WindowError as e:
             print(f"  ! {e.detail}")
@@ -519,7 +544,12 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
             if op == "focus" and arg == "@browser":
                 current = _focus_browser(ctx, env, cfg, dry)
                 continue
-            if op == "wait":
+            if op in ("run", "open"):   # commandes utilisateur : un programme ou une adresse
+                argv = [_fill(a, ctx) for a in arg] if op == "run" else ["xdg-open", _fill_url(str(arg), ctx)]
+                if not dry and not shutil.which(argv[0]):
+                    return msgs["missing"].format(prog=argv[0])
+                _launch(argv, dry)
+            elif op == "wait":
                 time.sleep(0 if dry else float(arg))
             elif op in ("focus", "close", "pin", "hide") and arg == "@active":  # la fenêtre active (contexte)
                 if not env or not env.active:
@@ -846,7 +876,7 @@ def _fullscreen_here(cfg: dict, dry: bool, env: context.Context | None, lang: st
         windows.window_action_wid("focus", target["wid"], dry, cfg)
         if video:
             windows.keys("f", cfg, dry)
-        elif not windows.cyberrealm_available():   # CyberRealm : le focus EST le plein écran
+        elif not _focus_fills(cfg):
             windows.keys("F11", cfg, dry)
     except windows.WindowError as e:
         print(f"  ! {e.detail}")
@@ -855,7 +885,6 @@ def _fullscreen_here(cfg: dict, dry: bool, env: context.Context | None, lang: st
 
 
 _MEDIA = {"video", "videos", "film", "image", "photo"}
-_VIEWER = re.compile(r"\.(mp4|mkv|webm|avi|mov|m4v|jpe?g|png|gif|webp|pdf)\b.* - .*nextcloud", re.I)
 
 
 def _close_media(spoken: str, cfg: dict, dry: bool, env: context.Context, lang: str, msgs: dict) -> str | None:
@@ -880,11 +909,11 @@ def _close_media(spoken: str, cfg: dict, dry: bool, env: context.Context, lang: 
         if context.app_key(target) in _PLAYERS:
             windows.window_action_wid("close", target["wid"], dry, cfg)
             return MEDIA_CLOSED[lang]
-        viewer = bool(_VIEWER.search(title))
+        viewer = any(v.search(title) for v in VIEWERS)
         if not viewer and "video" not in situation.kinds(context.Context(windows=[target], active=target)):
             return msgs["no_video"]
         windows.window_action_wid("focus", target["wid"], dry, cfg)
-        if viewer:   # la visionneuse Nextcloud se ferme sans quitter l'onglet
+        if viewer:   # une visionneuse dans la page se ferme sans quitter l'onglet
             return web.run("page_click", "bouton fermer", lang, dry, cfg)
         windows.keys("ctrl+w", cfg, dry)
     except windows.WindowError as e:
@@ -1086,13 +1115,13 @@ def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kin
 
 
 # les commandes où « la sélection » désigne un TEXTE (jamais un fichier à déplacer ou à supprimer)
-_TAKES_TEXT = ("web_search", "site_search", "content_search", "type_text", "mail_write", "mail_compose")
+TAKES_TEXT = ["web_search", "site_search", "content_search", "type_text"]
 
 
 def _with_selection(match: Match, env: context.Context | None) -> dict | None:
     """Les valeurs, « la sélection » remplacée par le texte sélectionné ; None s'il n'y en a pas."""
     cmd, slots = match.command, dict(match.slots)
-    if cmd.builtin not in _TAKES_TEXT and not cmd.id.startswith(("web.search", "discord.write")):
+    if cmd.builtin not in TAKES_TEXT and not cmd.id.startswith(("web.search", "discord.write")):
         return slots
     for name, value in slots.items():
         if not isinstance(value, str):
@@ -1172,27 +1201,13 @@ def _select_text(match: Match, cfg: dict, dry: bool, env: context.Context | None
     return ""
 
 
-def _mail_write(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    emails = cfg.get("emails") or {}
-    address, subject, body = mail.parse(str(match.slots["text"]), emails)
-    if not address:
-        return msgs["no_email"]
-    template = cfg.get("mail_compose") or mail.PROTON
-    if template == mail.PROTON:   # le même compte que l'onglet ouvert (/u/1…)
-        urls = (str(t.get("url", "")) for t in (env.tabs if env else []))
-        account = next((m[1] for u in urls if (m := re.match(r"https://mail\.proton\.me/u/(\d+)/", u))), "0")
-        template = template.replace("/u/0/", f"/u/{account}/")
-    _open_url(mail.draft_url(address, subject, body, template), dry)
-    return _fill(match.command.say[match.lang], {"address": address})
-
-
 _TO_MAIL = re.compile(r"\s*\b(?:au|dans (?:le|mon)|to the) (?:e-?mail|mail|courriel|brouillon)$", re.I)
 _TO_CHAT = re.compile(r"\s*\b(?:(?:au|dans le|to the) message|(?:à|dans) la conversation|(?:sur|dans|on) discord)$", re.I)
 _AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an attachment$", re.I)
 
 
 def _attach(spoken: str, phrase: str, cfg: dict, lang: str, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """Joint un fichier au brouillon Proton ou à la conversation Discord ; l'envoi reste à demander."""
+    """Joint un fichier à la conversation Discord (les mails : voir extensions) ; l'envoi reste à demander."""
     kinds = situation.kinds(env) if env else ()
     spoken = _AS_ATTACHMENT.sub("", spoken.strip())
     # « joins {what} au mail » : le lieu fait partie de la phrase reconnue, plus de la valeur
@@ -1248,82 +1263,9 @@ def _attach(spoken: str, phrase: str, cfg: dict, lang: str, dry: bool, env: cont
     return fileops.with_file(spoken, cfg, lang, dry, lambda found: _show_results(found, lang, dry), deliver)
 
 
-def _show_mail(cfg: dict, dry: bool, env: context.Context | None) -> bool:
-    """Affiche l'onglet Proton (le brouillon y est)."""
-    tab = next((t for t in (env.tabs if env and env.windows else [])
-                if "mail.proton.me" in str(t.get("url", ""))), None)
-    if not tab or "browser.tab.goto" not in env.commands:
-        return bool(dry)
-    goto = Match(env.commands["browser.tab.goto"], "fr", {"tab": tab["title"]}, 1.0, "")
-    execute(goto, cfg, dry, env, tab=tab)
-    return True
-
-
-def _mail_compose(match: Match, dry: bool, msgs: dict) -> str:
-    """Objet, fin du texte ou signature du brouillon : par l'extension, jamais au clavier à l'aveugle."""
-    op, text = match.command.engine, str(match.slots.get("text", ""))
-    text = text[:1].upper() + text[1:]
-    if dry:
-        print("  [dry-run] brouillon :", op, text)
-        return match.command.say[match.lang]
-    found = web.compose(op, text)
-    fileops.STATUS["failed"] = found != "ok"
-    if found == "ok":
-        return match.command.say[match.lang]
-    return msgs[{"none": "no_compose", "nocursor": "no_cursor"}.get(found, "no_ext")]
-
-
-def _mail_send(lang: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """Le bouton « Envoyer » du brouillon affiché ; la confirmation est demandée par le clic."""
-    if not env or not env.active or "mail" not in situation.kinds(env):
-        tab = next((t for t in (env.tabs if env and env.windows else [])
-                    if "mail.proton.me" in str(t.get("url", ""))), None)
-        if not tab or "browser.tab.goto" not in env.commands:
-            return msgs["no_mail"]
-        sub = Match(env.commands["browser.tab.goto"], lang, {"tab": tab["title"]}, 1.0, "")
-        execute(sub, cfg, dry, env, tab=tab)
-    if dry:
-        print("  [dry-run] clic sur Envoyer (après confirmation)")
-        return ""
-    # ce bouton-là exactement : « Envoyés » (le dossier) ne doit pas passer pour lui
-    button = next((x for x in web.items() if tokenize(x["label"])[1] in (["envoyer"], ["send"])), None)
-    return web.click_item(button, lang, cfg) if button else msgs["no_mail"]
-
-
-def _open_url(url: str, dry: bool) -> None:
-    if dry:
-        print("  [dry-run]", ["xdg-open", url])
-    else:
-        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-def _nextcloud_search(match: Match, query: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """La recherche de Nextcloud Fichiers a sa propre adresse (version 32 et plus) : aucun champ à deviner."""
-    is_cloud = lambda p: "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()
-    tabs = [t for t in (env.tabs if env and env.windows else []) if is_cloud(t)]
-    urls = [str(p.get("url", "")) for p in [*tabs, *(m for m in bookmarks.load("") if is_cloud(m))]]
-    base = next((m[1] for u in urls if (m := re.match(r"(https?://.+?(?:/index\.php)?)/apps/", u))),
-                next((u.rstrip("/") for u in urls if u.startswith("http")), ""))
-    if not base:
-        return msgs["no_target"].format(target="Nextcloud")
-    url = f"{base}/apps/files/search?query={quote(query)}"
-    in_front = bool(env and env.active and "nextcloud" in situation.kinds(env))
-    if not in_front and tabs and "browser.tab.goto" in env.commands:
-        sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tabs[0]["title"]}, 1.0, match.phrase)
-        execute(sub, cfg, dry, env, tab=tabs[0])
-    if dry:
-        print("  [dry-run] adresse :", url)
-    elif not ((in_front or tabs) and web.navigate(url)):   # pas d'onglet, ou pas d'extension
-        _open_url(url, dry)
-    return _fill(match.command.say[match.lang], {"query": query})
-
-
 def _site_search(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """« … sur nextcloud » par son adresse ; « … sur la page » par le champ de recherche affiché."""
+    """« … sur la page » : par le champ de recherche affiché."""
     query = str(match.slots["query"])
-    if match.command.engine == "nextcloud":
-        return _nextcloud_search(match, query, cfg, dry, env, msgs)
     if env and env.backend and not env.browser_windows():
         return msgs["no_browser"]
     said = _fill(match.command.say[match.lang], {"query": query})
@@ -1351,38 +1293,6 @@ def _clear_search(lang: str, cfg: dict, dry: bool, msgs: dict) -> str:
         web.run("page_back", "", lang, dry, cfg)
         return ""
     return msgs["no_search"]
-
-
-def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """Affiche la racine des fichiers Nextcloud, puis clique sur le dossier : sa casse exacte n'a pas à être devinée."""
-    # « youtube de vidéos » : Vidéos puis youtube
-    path = [ws for part in reversed(re.split(r"\s+(?:de|du|dans|in|of)\s+", spoken))
-            if (ws := [w for w in tokenize(part)[1] if w not in STOP and w not in ("dossier", "folder")])]
-    tabs = env.tabs if env and env.windows else []
-    pages = [p for p in [*tabs, *bookmarks.load("")] if "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()]
-    base = next((re.split(r"(?:/index\.php)?/apps/", p["url"])[0] for p in pages if "/apps/" in p.get("url", "")), "")
-    if not base or not path:
-        return msgs["no_target"].format(target="Nextcloud")
-    root = f"{base.rstrip('/')}/apps/files/files?dir=/"
-    tab = next((t for t in tabs if t.get("url", "").startswith(base)), None)
-    if tab and "browser.tab.goto" in env.commands:
-        sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
-        execute(sub, cfg, dry, env, tab=tab)
-    if dry:
-        print("  [dry-run] nextcloud", root, path)
-        return ""
-    # d'abord dans le dossier déjà affiché (« … youtube » après avoir ouvert Vidéos), sinon depuis la racine
-    here = bool(tab) and "/apps/files" in tab.get("url", "")
-    found = web.click_file(path[0], timeout=1.5) if here else ""
-    if found != "ok":
-        if not (tab and web.navigate(root)):   # pas d'onglet, ou pas d'extension
-            subprocess.Popen(["xdg-open", root], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
-        found = web.click_file(path[0])
-    for words in path[1:]:
-        if found == "ok":
-            found = web.click_file(words)
-    return "" if found == "ok" else msgs["no_folder" if found == "none" else "no_ext"].format(target=spoken)
 
 
 def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str | None:
@@ -1466,7 +1376,7 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
                 return execute(sub, cfg, dry, env, tab=obj)
             windows.window_action_wid("focus", obj["wid"], dry, cfg)
             return msgs["focused"].format(app=context.pretty(obj))
-        windows.focus(windows.expand_targets(spoken, cfg), cfg, dry)  # sans CyberRealm : meilleur effort
+        windows.focus(windows.expand_targets(spoken, cfg), cfg, dry)  # aucune fenêtre connue : meilleur effort
         return msgs["focused"].format(app=spoken)
     except windows.WindowError as e:
         print(f"  ! {e.detail}")

@@ -1,0 +1,77 @@
+title: {fr: "Discord", en: "Discord"}
+description: {fr: "Ouvrir une conversation et préparer des messages (onglet Contacts).", en: "Open conversations and draft messages."}
+commands:
+
+- id: discord.conversation
+  slots: {contact: {type: text, map: contacts, joined: true}}   # 'contacts' : voir config.yaml
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k          # sélecteur rapide de Discord
+    - wait: 0.5
+    - type: "{contact}"     # (pas de '@' : il exige AltGr en AZERTY)
+    - wait: 1.0
+    - keys: Return
+  say: {fr: "Conversation avec {contact}", en: "Conversation with {contact}"}
+  phrases:
+    fr: ["affiche ma conversation discord avec {contact}", "ouvre ma conversation avec {contact} sur discord",
+         "affiche la conversation avec {contact}", "montre-moi la conversation avec {contact}",
+         "ouvre la conversation avec {contact}", "va sur la conversation avec {contact}",
+         "ouvre ma discussion avec {contact}", "affiche ma discussion avec {contact}"]
+    en: ["show my discord conversation with {contact}", "open my conversation with {contact} on discord",
+         "show the conversation with {contact}", "open the conversation with {contact}",
+         "show me my chat with {contact}", "open my chat with {contact}"]
+
+# Écrire à un contact : le message est TAPÉ mais jamais envoyé. On relit, puis « envoie » (ou Entrée).
+- id: discord.write
+  slots: {text: {type: text, split_contact: contacts, joined: true}}   # « jules bonjour ça va » : contact connu + message
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k
+    - wait: 0.5
+    - type: "{contact}"
+    - wait: 1.0
+    - keys: Return
+    - wait: 0.8
+    - type: "{message}"
+  say: {fr: "Message prêt pour {contact}. Dites envoie pour l'envoyer", en: "Message ready for {contact}. Say send to send it"}
+  phrases:
+    fr: ["écris à {text}", "écris un message à {text}", "prépare un message pour {text}", "dis à {text}",
+         "envoie un message à {text}", "envoie à {text}"]   # « envoie » prépare seulement le brouillon : on envoie en 2e temps
+    en: ["write to {text}", "write a message to {text}", "type a message to {text}", "tell {text}",
+         "send a message to {text}"]
+
+- id: discord.write_test
+  slots: {contact: {type: text, map: contacts, known_only: true, joined: true, max_words: 2}}   # contact CONNU exigé
+  steps:
+    - focus: [discord, vesktop, legcord]
+    - wait: 0.4
+    - keys: ctrl+k
+    - wait: 0.5
+    - type: "{contact}"
+    - wait: 1.0
+    - keys: Return
+    - wait: 0.8
+    - type: "test"
+  say: {fr: "Message de test prêt pour {contact}. Dites envoie pour l'envoyer", en: "Test message ready for {contact}. Say send to send it"}
+  phrases:
+    fr: ["écris un message de test à {contact}", "prépare un message de test pour {contact}",
+         "envoie un message de test à {contact}", "envoie un test à {contact}"]
+    en: ["write a test message to {contact}", "type a test message to {contact}", "send a test message to {contact}"]
+
+- id: discord.send
+  steps: [{focus: [discord, vesktop, legcord]}, {wait: 0.3}, {keys: Return}]
+  say: {fr: "Message envoyé", en: "Message sent"}
+  phrases:
+    fr: ["envoie le message", "envoie-le", "envoie ce message", "envoie sur discord"]
+    en: ["send the message", "send it", "send this message", "send it on discord"]
+
+
+- id: discord.clear              # efface le brouillon (non envoyé) ; « supprime le FICHIER message » reste un fichier
+  builtin: clear_draft
+  say: {fr: "Message effacé", en: "Message cleared"}
+  phrases:
+    fr: ["supprime le message", "efface le message", "annule le message", "supprime le brouillon", "efface le brouillon", "retire le message", "enlève le message",
+         "supprime ce message", "efface ce message", "supprime le message discord"]
+    en: ["delete the message", "clear the message", "delete the draft", "clear the draft"]

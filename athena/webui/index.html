@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Athena — commandes</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --fg: #1c1c1a; --dim: #6b6b66; --line: #ddddd7; --accent: #2f5fd0; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161615; --card: #201f1e; --fg: #ecece6; --dim: #9c9c94; --line: #363532; --accent: #8fb0ff; --bad: #ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { margin: 0 0 4px; font-size: 24px; } h2 { font-size: 17px; margin: 28px 0 8px; }
+  p.dim, .dim { color: var(--dim); }
+  nav { display: flex; gap: 4px; margin: 16px 0; flex-wrap: wrap; }
+  button, input, select, textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; } button.primary, nav button[aria-current=true] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  input[type=checkbox] { width: auto; }
+  input, textarea, select { width: 100%; } textarea { min-height: 70px; resize: vertical; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 8px 0; }
+  .row { display: flex; gap: 8px; align-items: center; } .row > .grow { flex: 1; min-width: 0; }
+  .row select, .row input.small { width: auto; } .row input.small { max-width: 110px; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  label.inline { display: flex; gap: 8px; align-items: center; font-weight: normal; }
+  .msg { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); margin: 8px 0; }
+  .msg.bad { border-color: var(--bad); color: var(--bad); }
+  summary { cursor: pointer; } code { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Athena</h1>
+  <p class="dim">Vos commandes vocales. Les changements sont pris en compte à la prochaine phrase.</p>
+  <nav id="nav"></nav>
+  <div id="message" role="status"></div>
+  <div id="view"></div>
+</main>
+<script>
+"use strict";
+const token = location.hash.slice(1);
+let state = null, tab = "mine", form = null;
+const LANG = { fr: "Français", en: "English" };
+const OPS = {
+  run: ["Lancer un programme", "ex. : nmcli connection up mon-vpn"],
+  open: ["Ouvrir une adresse ou un dossier", "ex. : https://exemple.org/?q={recherche}"],
+  focus: ["Passer sur une fenêtre", "ex. : firefox"],
+  keys: ["Envoyer un raccourci clavier", "ex. : ctrl+shift+t"],
+  type: ["Taper du texte", "ex. : Bonjour {nom}"],
+  wait: ["Attendre (secondes)", "ex. : 0.5"],
+  close: ["Fermer une fenêtre", "ex. : firefox"],
+};
+const TYPES = { text: "Texte libre", int: "Nombre", app: "Application", choice: "Choix dans une liste", contact: "Contact" };
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c !== null && c !== false));
+  return node;
+}
+const button = (text, onclick, className = "") => el("button", { type: "button", textContent: text, onclick, className });
+const lines = text => text.split("\n").map(s => s.trim()).filter(Boolean);
+
+function say(text, bad = false) {
+  const box = document.getElementById("message");
+  box.replaceChildren(text ? el("div", { className: "msg" + (bad ? " bad" : ""), textContent: text }) : "");
+  if (text) box.scrollIntoView({ block: "nearest" });
+}
+
+async function api(path, body) {
+  const options = { headers: { "X-Athena-Token": token } };
+  if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
+  const reply = await fetch(path, options).catch(() => { throw new Error("`athena ui` ne répond plus"); });
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error);
+  return data;
+}
+
+async function act(path, body, done) {
+  try { state = await api(path, body); say([done, state.warning].filter(Boolean).join(" ")); render(); return true; }
+  catch (e) { say(e.message, true); return false; }
+}
+
+// -- arguments d'un programme : découpés comme dans un terminal, sans jamais passer par un shell
+function splitArgs(text) {
+  const out = []; let word = "", quote = "", started = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === quote) quote = ""; else word += c; }
+    else if (c === '"' || c === "'") { quote = c; started = true; }
+    else if (/\s/.test(c)) { if (started) out.push(word); word = ""; started = false; }
+    else { word += c; started = true; }
+  }
+  if (quote) throw new Error("guillemet non refermé : " + text);
+  if (started) out.push(word);
+  return out;
+}
+const joinArgs = argv => argv.map(a => /^[^\s"']+$/.test(a) ? a : a.includes('"') ? `'${a}'` : `"${a}"`).join(" ");
+
+// -- onglets ----------------------------------------------------------
+function render() {
+  const nav = document.getElementById("nav");
+  nav.replaceChildren(...[["mine", "Mes commandes"], ["people", "Contacts"], ["vocab", "Vocabulaire"], ["modules", "Modules"], ["test", "Essayer une phrase"]].map(([id, name]) => {
+    const b = button(name, () => { tab = id; form = null; say(""); render(); });
+    b.setAttribute("aria-current", tab === id);
+    return b;
+  }));
+  const view = document.getElementById("view");
+  view.replaceChildren(...(form ? editor() : tab === "mine" ? mine() : tab === "modules" ? modules() : tab === "people" || tab === "vocab" ? tables(tab) : tester()));
+}
+
+function toggle(kind, id, enabled, label) {
+  const box = el("input", { type: "checkbox", checked: enabled, onchange: () => act("/api/toggle", { kind, id, enabled: box.checked }) });
+  return el("label", { className: "inline" }, box, label);
+}
+
+function mine() {
+  const cards = state.user.map(c => el("div", { className: "card row" },
+    el("div", { className: "grow" },
+      toggle("command", c.id, c.enabled, el("strong", { textContent: c.id })),
+      el("div", { className: "dim", textContent: Object.values(c.phrases || {}).flat().join(" · ") })),
+    button("Modifier", () => { form = fromEntry(c); say(""); render(); }),
+    button("Supprimer", () => confirm(`Supprimer la commande « ${c.id} » ?`) && act("/api/delete", { id: c.id }, "Commande supprimée."))));
+  return [
+    state.problem ? el("div", { className: "msg bad", textContent: state.problem }) : null,
+    button("Nouvelle commande", () => { form = fromEntry(null); say(""); render(); }, "primary"),
+    ...(cards.length ? cards : [el("p", { className: "dim", textContent: "Aucune commande pour l'instant." })]),
+  ].filter(Boolean);
+}
+
+// les lignes en cours de saisie survivent à un changement d'onglet et à l'enregistrement de l'autre table
+const drafts = {};
+
+function tables(where) {
+  return state.tables.filter(t => t.tab === where).map(({ id, title, left, right, help, rows: saved }) => {
+    const rows = drafts[id] ||= saved.map(row => [...row]);
+    const cell = (row, i, label) => el("div", { className: "grow" },
+      bind(el("input", { placeholder: label, ariaLabel: `${title} : ${label}` }), row, i));
+    const save = async () => {
+      const kept = drafts[id];
+      delete drafts[id];
+      if (!await act("/api/table", { table: id, rows: kept }, title + " : enregistré.")) drafts[id] = kept;
+    };
+    return el("div", { id: "table-" + id },
+      el("h2", { textContent: title }),
+      el("p", { className: "dim", textContent: help }),
+      ...rows.map((row, i) => el("div", { className: "card row" }, cell(row, 0, left), cell(row, 1, right),
+        button("Retirer", () => { rows.splice(i, 1); render(); }))),
+      el("p", { className: "row" },
+        button("Ajouter", () => { rows.push(["", ""]); render(); }),
+        button("Enregistrer", save, "primary")));
+  }).concat(el("p", { className: "dim", textContent: "« Retirer » prend effet à l'enregistrement. config.yaml n'est jamais modifié : une table de contacts ou de surnoms enregistrée ici le remplace." }));
+}
+
+function modules() {
+  return state.modules.map(m => el("div", { className: "card" },
+    toggle("module", m.id, m.enabled, el("strong", { textContent: m.title.fr })),
+    el("div", { className: "dim", textContent: m.description.fr }),
+    m.missing.length ? el("div", { className: "msg bad", textContent: "Indisponible : programme absent (" + m.missing.join(", ") + ")" }) : null,
+    details(m)));
+}
+
+const opened = new Set();
+function details(m) {
+  const node = el("details", { open: opened.has(m.id) },
+    el("summary", { textContent: `${m.commands.length} commande(s)` }),
+    ...m.commands.map(c => el("div", { className: "card" },
+      toggle("command", c.id, c.enabled, el("code", { textContent: c.id })),
+      el("div", { className: "dim", textContent: state.languages.map(l => (c.phrases[l] || []).slice(0, 3).join(" · ")).filter(Boolean).join(" — ") }),
+      extraPhrases(c))));
+  node.ontoggle = () => node.open ? opened.add(m.id) : opened.delete(m.id);
+  return node;
+}
+
+function extraPhrases(c) {
+  const areas = state.languages.map(l => [l, el("textarea", { value: (c.extra[l] || []).join("\n") })]);
+  return el("details", {},
+    el("summary", { textContent: "Vos formulations en plus" }),
+    ...areas.flatMap(([l, a]) => [el("label", { textContent: `${LANG[l] || l} (une par ligne)` }), a]),
+    button("Enregistrer", () => act("/api/phrases", { id: c.id, phrases: Object.fromEntries(areas.map(([l, a]) => [l, lines(a.value)])) }, "Formulations enregistrées.")));
+}
+
+// -- formulaire -------------------------------------------------------
+function fromEntry(c) {
+  const slots = {};
+  for (const [name, spec] of Object.entries(c?.slots || {}))
+    slots[name] = { type: spec.values ? "choice" : spec.map ? "contact" : spec.type || "text", book: spec.map || "", min: spec.min ?? 0, max: spec.max ?? 100,
+                    values: Object.entries(spec.values || {}).map(([k, v]) => `${k} = ${v}`).join("\n") };
+  return {
+    previous: c?.id || "", id: c?.id || "perso.", confirm: !!c?.confirm, slots,
+    phrases: Object.fromEntries(state.languages.map(l => [l, (c?.phrases?.[l] || []).join("\n")])),
+    say: Object.fromEntries(state.languages.map(l => [l, c?.say?.[l] || ""])),
+    steps: (c?.steps || (c ? [] : [{ run: [] }])).map(s => {
+      const [op, arg] = Object.entries(s)[0];
+      return { op, arg: op === "run" ? joinArgs([].concat(arg)) : String(arg) };
+    }),
+  };
+}
+
+function toEntry() {
+  const slots = {};
+  for (const name of variables()) {
+    const s = form.slots[name];
+    slots[name] = s.type === "int" ? { type: "int", min: s.min, max: s.max }
+      : s.type === "choice" ? { type: "choice", values: Object.fromEntries(lines(s.values).map(line => {
+          const at = line.indexOf("=");
+          return at < 0 ? [line, line] : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
+        })) }
+      : s.type === "contact" ? { type: "contact", book: s.book }
+      : { type: s.type };
+  }
+  return {
+    id: form.id.trim(), confirm: form.confirm, slots, say: form.say,
+    phrases: Object.fromEntries(Object.entries(form.phrases).map(([l, t]) => [l, lines(t)])),
+    steps: form.steps.map(s => ({ [s.op]: s.op === "run" ? splitArgs(s.arg) : s.arg.trim() })),
+  };
+}
+
+const variables = () => [...new Set(Object.values(form.phrases).join("\n").match(/\{\w+\}/g) || [])].map(v => v.slice(1, -1));
+
+function bind(node, object, key) {
+  const prop = node.type === "checkbox" ? "checked" : "value";
+  node[prop] = object[key];
+  node.addEventListener("input", () => { object[key] = node[prop]; });
+  return node;
+}
+
+function editor() {
+  const vars = el("div");
+  const drawVars = () => vars.replaceChildren(...variables().map(name => {
+    const s = form.slots[name] ||= { type: "text", min: 0, max: 100, values: "", book: "" };
+    const type = bind(el("select", {}, ...Object.entries(TYPES).map(([v, t]) => el("option", { value: v, textContent: t }))), s, "type");
+    type.addEventListener("change", drawVars);
+    const books = state.tables.filter(t => t.tab === "people");
+    if (s.type === "contact" && !books.some(t => t.id === s.book)) s.book = books[0]?.id || "";
+    return el("div", { className: "card" },
+      el("div", { className: "row" }, el("code", { className: "grow", textContent: `{${name}}` }), type),
+      s.type === "int" ? el("div", { className: "row" }, "de", bind(el("input", { type: "number", className: "small" }), s, "min"),
+                            "à", bind(el("input", { type: "number", className: "small" }), s, "max")) : null,
+      s.type === "choice" ? el("div", {}, el("label", { textContent: "Un choix par ligne : mot dit = valeur utilisée" }),
+                              bind(el("textarea", { placeholder: "bureau = 192.168.1.10\nsalon = 192.168.1.11" }), s, "values")) : null,
+      s.type === "contact" ? el("div", {}, el("label", { textContent: "Liste de contacts (onglet Contacts)" }),
+        bind(el("select", {}, ...books.map(t => el("option", { value: t.id, textContent: t.title }))), s, "book")) : null);
+  }));
+  drawVars();
+
+  const move = (i, by) => { const [s] = form.steps.splice(i, 1); form.steps.splice(i + by, 0, s); render(); };
+  const steps = form.steps.map((s, i) => {
+    const op = bind(el("select", {}, ...Object.entries(OPS).map(([v, [t]]) => el("option", { value: v, textContent: t }))), s, "op");
+    op.addEventListener("change", render);
+    const up = button("↑", () => move(i, -1)), down = button("↓", () => move(i, 1));
+    up.disabled = i === 0; down.disabled = i === form.steps.length - 1;
+    up.ariaLabel = "Monter"; down.ariaLabel = "Descendre";
+    return el("div", { className: "card" },
+      el("div", { className: "row" }, el("div", { className: "grow" }, op), up, down,
+         button("Retirer", () => { form.steps.splice(i, 1); render(); })),
+      bind(el("input", { placeholder: OPS[s.op][1] }), s, "arg"));
+  });
+
+  const name = bind(el("input"), form, "id");
+  const phrases = state.languages.flatMap(l => {
+    const area = bind(el("textarea", { placeholder: l === "fr" ? "connecte le vpn\nactive le vpn" : "connect the vpn" }), form.phrases, l);
+    area.addEventListener("input", drawVars);
+    return [el("label", { textContent: `${LANG[l] || l} : phrases à dire après « Athena » (une par ligne)` }), area];
+  });
+
+  return [
+    el("h2", { textContent: form.previous ? "Modifier la commande" : "Nouvelle commande" }),
+    el("label", { textContent: "Nom (identifiant unique)" }), name,
+    ...phrases,
+    el("p", { className: "dim", textContent: "Écrivez {nom} pour une partie variable, par exemple « cherche {recette} sur marmiton », puis réutilisez {recette} dans les étapes." }),
+    vars,
+    el("h2", { textContent: "Ce que fait Athena" }),
+    ...steps,
+    button("Ajouter une étape", () => { form.steps.push({ op: "run", arg: "" }); render(); }),
+    el("h2", { textContent: "Réponse à voix haute (facultatif)" }),
+    ...state.languages.flatMap(l => [el("label", { textContent: LANG[l] || l }), bind(el("input"), form.say, l)]),
+    el("label", { className: "inline" }, bind(el("input", { type: "checkbox" }), form, "confirm"), "Demander « oui » avant d'exécuter"),
+    el("p", { className: "row" },
+      button("Enregistrer", async () => {
+        let command;
+        try { command = toEntry(); } catch (e) { return say(e.message, true); }
+        const kept = form;
+        form = null;
+        if (!await act("/api/command", { command, previous: kept.previous }, "Commande enregistrée.")) form = kept;
+      }, "primary"),
+      button("Annuler", () => { form = null; say(""); render(); })),
+  ];
+}
+
+function tester() {
+  const input = el("input", { placeholder: "ex. : mets le volume à trente" });
+  const result = el("div");
+  const run = async () => {
+    try {
+      const r = await api("/api/test", { phrase: input.value });
+      const slots = Object.entries(r.slots || {}).map(([k, v]) => `${k} = ${v}`).join(", ");
+      result.replaceChildren(el("div", { className: "card", textContent: r.found
+        ? `→ ${r.id}${slots ? " (" + slots + ")" : ""} · score ${r.score} · phrase « ${r.phrase} »` : "Aucune commande ne correspond." }));
+    } catch (e) { say(e.message, true); }
+  };
+  input.onkeydown = e => { if (e.key === "Enter") run(); };
+  return [el("p", { className: "dim", textContent: "Sans « Athena » et sans rien exécuter. Le contexte des fenêtres n'est pas pris en compte." }),
+          el("div", { className: "row" }, el("div", { className: "grow" }, input), button("Essayer", run, "primary")), result];
+}
+
+api("/api/state").then(data => { state = data; render(); }).catch(e => say(e.message, true));
+</script>
+</body>
+</html>

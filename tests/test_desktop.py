@@ -5,6 +5,7 @@ import pytest
 
 from athena import desktop, windows
 from athena.config import DEFAULTS
+import fakedesk as fd
 
 SWAY_TREE = {"type": "root", "nodes": [{"type": "output", "nodes": [{"type": "workspace", "nodes": [
     {"id": 10, "type": "con", "pid": 111, "app_id": "firefox", "name": "Sundae - Twitch — Mozilla Firefox",
@@ -95,7 +96,7 @@ def test_gnome_backend_best_effort(monkeypatch):
 
 
 def test_detection_by_environment(monkeypatch):
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setattr(desktop.Gnome, "_probe", False)
     for var in ("SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"):
@@ -116,8 +117,8 @@ def test_detection_by_environment(monkeypatch):
     monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")                   # xdotool/wmctrl ne voient que XWayland : pas choisi seul
     assert desktop.get(DEFAULTS) is None
     assert desktop.get({**DEFAULTS, "desktop": "sway"}) is None         # forcé mais indisponible
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: True)
-    assert desktop.get(DEFAULTS).name == "cyberrealm"                   # prioritaire
+    monkeypatch.setattr(fd, "fake_available", lambda: True)
+    assert desktop.get(DEFAULTS).name == "fakedesk"                   # prioritaire
 
 
 def test_actions_unsupported_or_failing_are_clean_errors(monkeypatch):
@@ -134,7 +135,7 @@ def test_context_and_close_guard_work_on_any_backend(monkeypatch):
     from athena.executor import execute
     from athena.commands import load_commands
     from athena.retrieval import Retriever
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr(desktop, "_out", fake_out({("swaymsg", "-t", "get_tree"): json.dumps(SWAY_TREE)}))
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
     monkeypatch.setenv("SWAYSOCK", "/run/sway.sock")
@@ -156,7 +157,7 @@ def test_context_and_close_guard_work_on_any_backend(monkeypatch):
 
 def test_input_chain_falls_back(monkeypatch):
     """wtype échoue (KDE/GNOME : protocole absent) -> ydotool ; AZERTY : option presse-papiers."""
-    monkeypatch.setattr(windows, "cyberrealm_available", lambda: False)
+    monkeypatch.setattr(fd, "fake_available", lambda: False)
     monkeypatch.setattr("shutil.which", lambda p: "/x/" + p if p in ("wtype", "ydotool", "wl-copy") else None)
     monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
     calls = []

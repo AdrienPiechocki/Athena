@@ -43,7 +43,7 @@ def select(spoken: str, found: list[dict], cfg: dict, active_title: str = "") ->
     """Les flux désignés par « la vidéo », « firefox », « twitch »… (liste vide : aucun).
 
     Générique : ce qui joue dans un navigateur (l'onglet affiché d'abord), sinon tout ce qui joue,
-    hors applications de `audio_ignore` (le jeu CyberRealm a son propre son).
+    hors applications de `audio_ignore` (un jeu qui a son propre son, par exemple).
     """
     words = [w for w in tokenize(spoken)[1] if w not in STOP and w not in _FILLER]
     named = [w for w in words if w not in GENERIC]

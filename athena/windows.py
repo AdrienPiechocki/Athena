@@ -6,7 +6,6 @@ Backends détectés automatiquement :
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -33,25 +32,10 @@ def _run(argv: list[str], dry: bool) -> int:
     return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode
 
 
-# -- CyberRealm (IPC via cyberrealm-exec) -----------------------------------
-def cyberrealm_available() -> bool:
-    sock = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "cyberrealm-0")
-    return bool(shutil.which("cyberrealm-exec")) and os.path.exists(sock)
-
-
 def click(wid, x: float, y: float, button: str = "right", dry: bool = False) -> bool:
-    """Vrai clic de souris dans une fenêtre CyberRealm (coordonnées depuis son coin haut gauche).
-    False : autre bureau, ou CyberRealm qui ne connaît pas encore `click`."""
-    argv = ["cyberrealm-exec", "click", str(wid), str(round(x)), str(round(y)), button]
-    if dry:
-        print("  [dry-run]", argv)
-        return True
-    if not cyberrealm_available():
-        return False
-    try:
-        return subprocess.run(argv, capture_output=True, timeout=10).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    """Vrai clic de souris, si le bureau sait le faire (coordonnées depuis le coin haut gauche de la fenêtre)."""
+    b = _backend()
+    return bool(b and b.click(wid, x, y, button, dry))
 
 
 def expand_targets(spoken: str, cfg: dict) -> list[str]:
@@ -63,24 +47,6 @@ def expand_targets(spoken: str, cfg: dict) -> list[str]:
             out += vals
     out += [spoken.lower(), spoken.lower().split(".")[-1]]
     return list(dict.fromkeys(out))
-
-
-def cyberrealm_windows() -> list[dict]:
-    try:
-        r = subprocess.run(["cyberrealm-exec", "windows"], capture_output=True, text=True, timeout=8)
-        return json.loads(r.stdout) if r.returncode == 0 else []
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return []
-
-
-def cyberrealm_focus_id() -> int | None:
-    """Id de la fenêtre qui a le focus, si le mode focus est actif (sinon None : on est « dans la pièce »)."""
-    try:
-        r = subprocess.run(["cyberrealm-exec", "focus-mode"], capture_output=True, text=True, timeout=8)
-        d = json.loads(r.stdout) if r.returncode == 0 else {}
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    return d.get("window_id") if d.get("active") and d.get("window_id", -1) >= 0 else None
 
 
 def match_windows(wins: list[dict], targets: list[str], fuzzy: bool = True) -> list[dict]:
@@ -105,10 +71,6 @@ def match_window(wins: list[dict], targets: list[str], fuzzy: bool = True) -> di
     """Première fenêtre dont l'app_id correspond à l'une des cibles (ordre des cibles)."""
     hit = match_windows(wins, targets, fuzzy)
     return hit[0] if hit else None
-
-
-def cyberrealm_find(targets: list[str]) -> dict | None:
-    return match_window(cyberrealm_windows(), targets)
 
 
 def _backend(cfg: dict | None = None):
@@ -140,23 +102,6 @@ def window_action(action: str, targets: list[str], cfg: dict, dry: bool = False)
             raise WindowError("ambiguous", f"{n} fenêtres correspondent à {targets[0]} : celle-ci n'a pas été fermée",
                               app=targets[0])
     b.act(action, w["wid"], dry)
-
-
-def _cyberrealm_input(kind: str, arg: str, dry: bool) -> bool:
-    """Envoie une touche/du texte par l'IPC CyberRealm (`cyberrealm-exec key|type`).
-
-    True si envoyé ; False si le jeu ne connaît pas encore la commande (repli sur wtype/ydotool).
-    """
-    argv = ["cyberrealm-exec", kind, arg]
-    if dry:
-        print("  [dry-run]", argv)
-        return True
-    r = subprocess.run(argv, capture_output=True, text=True, timeout=10)
-    if r.returncode == 0:
-        return True
-    if "unknown command" in r.stderr:
-        return False
-    raise WindowError("no_input", r.stderr.strip() or "cyberrealm-exec a échoué")
 
 
 # -- focus -----------------------------------------------------------------
@@ -245,7 +190,8 @@ def _key_argv(tool: str, mods: list[str], key: str, cfg: dict | None = None) -> 
 
 def keys(combo: str, cfg: dict, dry: bool = False) -> None:
     mods, key = parse_combo(combo)
-    if cyberrealm_available() and _cyberrealm_input("key", combo, dry):
+    b = _backend(cfg)
+    if b and b.send_keys(combo, dry):   # le bureau a sa propre saisie
         return
     for tool in _input_tools():  # le premier qui réussit (wtype échoue sur KDE/GNOME : on passe à ydotool)
         argv = _key_argv(tool, mods, key, cfg)
@@ -286,15 +232,16 @@ def type_text(text: str, cfg: dict, dry: bool = False) -> None:
     """
     if "\n" in text and shutil.which("wl-copy") and _paste(text, cfg, dry):
         return   # collé : tapé touche par touche, chaque retour à la ligne serait un « Entrée »
-    if cyberrealm_available():
+    b = _backend(cfg)
+    if b:   # le bureau a sa propre saisie ; False : il ne l'a pas, on continue avec les outils du système
         try:
-            if _cyberrealm_input("type", text, dry):
+            if b.send_text(text, dry):
                 return
         except WindowError as e:   # un caractère absent du clavier : rien n'a été tapé
             plain = text.translate(_PLAIN)
             if plain != text:
                 try:
-                    if _cyberrealm_input("type", plain, dry):
+                    if b.send_text(plain, dry):
                         return
                 except WindowError:
                     pass
@@ -379,7 +326,7 @@ def _elide(text: str) -> str:
 def type_prefix(text: str, cfg: dict, dry: bool = False) -> None:
     """Comme type_text, mais si un caractère n'est pas tapable avec le layout, tape ce qui le précède.
 
-    (CyberRealm refuse tout le texte avant d'envoyer la moindre touche, donc pas de saisie partielle.)
+    (Le bureau qui signale un caractère « non tapable » n'a encore rien envoyé : pas de saisie partielle.)
     """
     for _ in range(8):
         try:

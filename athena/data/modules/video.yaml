@@ -1,0 +1,23 @@
+title: {fr: "Vidéo", en: "Video"}
+description: {fr: "Lecture, avance et plein écran des vidéos.", en: "Video playback."}
+commands:
+
+- id: video.next
+  steps: [{keys: "shift+n"}]
+  when:
+    youtube: {fr: ["suivant", "vidéo suivante", "passe à la suivante"], en: ["next", "next video"]}
+
+# --- Pendant une vidéo ---
+- id: video.skip_forward
+  builtin: video_forward
+  when: {watching: {fr: ["avance", "avance un peu"], en: ["forward", "skip ahead"]}}
+  phrases:
+    fr: ["avance un peu la vidéo"]
+    en: ["skip ahead a bit"]
+
+- id: video.skip_back
+  builtin: video_back
+  when: {watching: {fr: ["recule", "recule un peu", "reviens en arrière"], en: ["back up", "go back a bit"]}}
+  phrases:
+    fr: ["recule un peu la vidéo"]
+    en: ["rewind a bit"]

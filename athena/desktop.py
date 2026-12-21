@@ -3,7 +3,6 @@
 Chaque backend normalise ses fenêtres en {"wid", "app_id", "title", "hidden"}.
 Détection automatique (config `desktop: auto`) ou forcée (`desktop: sway`, etc.) :
 
-  cyberrealm  IPC cyberrealm-exec (complet : focus, fermer, épingler, cacher)
   sway        swaymsg -t get_tree                          (JSON documenté)
   hyprland    hyprctl clients -j                           (JSON documenté)
   x11         wmctrl -lx + xdotool/xprop                   (X11 : i3, GNOME/KDE sur X11, etc.)
@@ -59,35 +58,25 @@ class Backend:
     def argv(self, action: str, wid) -> list[str] | None:
         return None
 
+    # saisie propre au bureau : False = passer par wtype / ydotool / xdotool
+    focus_is_fullscreen = False
+    key_command: list[str] | None = None
+
+    def send_keys(self, combo: str, dry: bool) -> bool:
+        return False
+
+    def send_text(self, text: str, dry: bool) -> bool:
+        return False
+
+    def click(self, wid, x: float, y: float, button: str, dry: bool) -> bool:
+        return False
+
     def act(self, action: str, wid, dry: bool = False) -> None:
         argv = self.argv(action, wid) if action in self.caps else None
         if argv is None:
             raise windows.WindowError("no_focus", f"'{action}' n'est pas disponible avec le bureau « {self.name} »")
         if windows._run(argv, dry):
             raise windows.WindowError("no_focus", f"{argv[0]} {action} a échoué")
-
-
-class CyberRealm(Backend):
-    name = "cyberrealm"
-    caps = ("focus", "close", "pin", "hide")
-
-    def available(self):
-        return windows.cyberrealm_available()
-
-    def windows(self):
-        return windows.cyberrealm_windows()
-
-    def active_id(self):
-        return windows.cyberrealm_focus_id()
-
-    def find(self, targets):
-        return windows.cyberrealm_find(targets)
-
-    def find_all(self, targets):
-        return windows.match_windows(windows.cyberrealm_windows(), targets)
-
-    def argv(self, action, wid):
-        return ["cyberrealm-exec", action, str(wid)]
 
 
 class Sway(Backend):
@@ -245,7 +234,7 @@ class Gnome(Backend):
         return {"focus": self._call("Activate", f"uint32:{wid}"), "close": self._call("Close", f"uint32:{wid}")}.get(action)
 
 
-BACKENDS = [CyberRealm, Sway, Hyprland, Kde, Gnome, X11]
+BACKENDS = [Sway, Hyprland, Kde, Gnome, X11]
 
 
 def get(cfg: dict | None = None) -> Backend | None:

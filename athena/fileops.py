@@ -542,7 +542,7 @@ class _Op:
             found = [p for p in files.search(" ".join(name), where, limit=50) if p.suffix.lower() in extensions]
             if found:
                 return self.pick(found, self.open_file)
-        # nom écorché (« cyber rime » pour CyberRealm) : le plus ressemblant du dossier habituel
+        # nom écorché (entendu à peu près) : le plus ressemblant du dossier habituel
         said, folder = "".join(name), xdg_dirs()[key]
         close = [(SequenceMatcher(None, said, "".join(files._name_tokens(p.stem))).ratio(), p)
                  for p in (folder.rglob("*") if folder.is_dir() else []) if p.suffix.lower() in extensions]

@@ -1,16 +1,27 @@
-"""Catalogue de commandes : YAML livré + ~/.config/athena/commands.d/*.yaml (l'id surcharge)."""
+"""Catalogue de commandes : des modules livrés (data/modules/) et vos commandes (~/.config/athena/commands.d/).
+
+- un module ou une commande se désactive dans ~/.config/athena/modules.yaml (géré par `athena ui`) ;
+- un fichier de commands.d/ est une liste de commandes ; un `id` identique remplace une commande livrée ;
+- commands.d/ui.yaml est écrit par `athena ui` et lu en dernier.
+"""
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
 import yaml
 
-from .config import config_dir
+from . import extensions
+from .config import aliases_path, config_dir, people_path
 
 SLOT_RE = re.compile(r"\{(\w+)\}")
+# l'ordre départage deux commandes à score égal
+MODULES = ("apps", "web", "sound", "video", "system", "windows", "discord", "files", "editing")
+USER = "user"   # module d'une commande venant de commands.d/
+_which = shutil.which
 
 
 @dataclass
@@ -28,13 +39,14 @@ class Command:
     wait: bool = False
     engine: str = "default"
     when: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # nature de fenêtre -> phrases (situation.py)
+    module: str = USER
 
 
-def _parse(entry: dict) -> Command:
+def _parse(entry: dict, module: str = USER) -> Command:
     cmd = Command(
         id=entry["id"],
-        phrases=entry.get("phrases", {}),
-        slots=entry.get("slots", {}) or {},
+        phrases={k: list(v) for k, v in (entry.get("phrases") or {}).items()},
+        slots=dict(entry.get("slots") or {}),
         exec=entry.get("exec"),
         before=entry.get("before") or [],
         builtin=entry.get("builtin"),
@@ -45,6 +57,7 @@ def _parse(entry: dict) -> Command:
         wait=bool(entry.get("wait", False)),
         engine=entry.get("engine", "default"),
         when=entry.get("when") or {},
+        module=module,
     )
     if not (cmd.exec or cmd.builtin or cmd.steps):
         raise ValueError(f"commande {cmd.id!r} : 'exec', 'steps' ou 'builtin' requis")
@@ -55,15 +68,95 @@ def _parse(entry: dict) -> Command:
     return cmd
 
 
-def load_commands(extra_dirs: list[Path] | None = None) -> list[Command]:
-    sources = [resources.files("athena").joinpath("data/commands.yaml").read_text()]
+# -- modules et réglages ---------------------------------------------
+def modules() -> list[dict]:
+    """[{id, title, description, requires, missing, commands: [entrées YAML]}], dans l'ordre de chargement."""
+    out = []
+    files = [(n, resources.files("athena").joinpath(f"data/modules/{n}.yaml")) for n in MODULES]
+    files += [(n, d / "module.yaml") for n, d in extensions.load().items() if (d / "module.yaml").is_file()]
+    for name, file in files:
+        try:
+            data = yaml.safe_load(file.read_text())
+        except (OSError, yaml.YAMLError) as e:
+            print(f"  ! module {name} ignoré : {e}")
+            continue
+        requires = data.get("requires") or []
+        out.append({**data, "id": name, "requires": requires, "missing": [p for p in requires if not _which(p)]})
+    return out
+
+
+def settings_path() -> Path:
+    return config_dir() / "modules.yaml"
+
+
+def user_path() -> Path:
+    return config_dir() / "commands.d" / "ui.yaml"
+
+
+def read_settings() -> dict:
+    """{disabled_modules: [...], disabled_commands: [...], phrases: {id: {langue: [...]}}}"""
+    path = settings_path()
+    try:
+        data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
+        return {"disabled_modules": list(data.get("disabled_modules") or []),
+                "disabled_commands": list(data.get("disabled_commands") or []),
+                "phrases": dict(data.get("phrases") or {})}
+    except (OSError, yaml.YAMLError, AttributeError, TypeError, ValueError) as e:
+        print(f"  ! {path} illisible : {e}")
+        return {"disabled_modules": [], "disabled_commands": [], "phrases": {}}
+
+
+def write_yaml(path: Path, head: str, data) -> None:
+    """Écriture d'un coup : Athena peut relire le fichier à tout moment."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(f"# {head}\n" + yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=110))
+    tmp.replace(path)
+
+
+def write_settings(settings: dict) -> None:
+    write_yaml(settings_path(), "Modules et commandes désactivés, phrases ajoutées (géré par `athena ui`)", settings)
+
+
+# -- chargement -------------------------------------------------------
+def user_files(extra_dirs: list[Path] | None = None) -> list[Path]:
     dirs = [config_dir() / "commands.d"] + (extra_dirs or [])
-    for d in dirs:
-        if d.is_dir():
-            sources += [f.read_text() for f in sorted(d.glob("*.yaml"))]
+    files = [f for d in dirs if d.is_dir() for f in sorted(d.glob("*.yaml"))]
+    return sorted(files, key=lambda f: f == user_path())
+
+
+def load_commands(extra_dirs: list[Path] | None = None) -> list[Command]:
+    settings = read_settings()
+    off = set(settings["disabled_commands"])
     by_id: dict[str, Command] = {}
-    for src in sources:
-        for entry in yaml.safe_load(src) or []:
-            cmd = _parse(entry)
-            by_id[cmd.id] = cmd
-    return list(by_id.values())
+    for module in modules():
+        if module["id"] in settings["disabled_modules"] or module["missing"]:
+            continue
+        for entry in module["commands"]:
+            by_id[entry["id"]] = _parse(entry, module["id"])
+    for path in user_files(extra_dirs):   # une erreur dans vos fichiers ne doit pas empêcher Athena de démarrer
+        try:
+            for entry in yaml.safe_load(path.read_text()) or []:
+                try:
+                    by_id[entry["id"]] = _parse(entry)
+                except (KeyError, TypeError, AttributeError, ValueError) as e:
+                    print(f"  ! {path.name} : commande ignorée ({e})")
+        except (OSError, yaml.YAMLError, TypeError) as e:
+            print(f"  ! {path.name} ignoré : {e}")
+    for cid, extra in settings["phrases"].items():   # vos formulations en plus
+        if cmd := by_id.get(cid):
+            for lang, phrases in extra.items():
+                known = cmd.phrases.get(lang, [])
+                cmd.phrases[lang] = known + [p for p in phrases if set(SLOT_RE.findall(p)) <= set(cmd.slots)]
+    return [c for c in by_id.values() if c.id not in off]
+
+
+def stamp() -> tuple:
+    """Change quand vos commandes, vos réglages ou vos contacts changent."""
+    out = []
+    for path in [settings_path(), people_path(), aliases_path(), *user_files()]:
+        try:
+            out.append((str(path), path.stat().st_mtime_ns))
+        except OSError:
+            pass
+    return tuple(out)

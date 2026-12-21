@@ -1,0 +1,313 @@
+title: {fr: "Navigateur et web", en: "Browser and web"}
+description: {fr: "Onglets, recherches, marque-pages et clics dans les pages.", en: "Tabs, searches, bookmarks and page clicks."}
+commands:
+
+- id: web.browser
+  builtin: browser
+  say: {fr: "J'ouvre le navigateur", en: "Opening the browser"}
+  phrases:
+    fr: ["ouvre le navigateur", "lance le navigateur", "ouvre le navigateur web", "ouvre internet"]
+    en: ["open the browser", "open the web browser", "launch the browser", "open the internet"]
+
+- id: web.search
+  slots: {query: {type: text, joined: true}}
+  builtin: web_search
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query}", "recherche {query} sur internet", "cherche {query} sur le web"]
+    en: ["search for {query}", "search the web for {query}", "google {query}", "look up {query}"]
+
+# {browser} : un nom de navigateur (Firefox, Brave, Chrome…) ou « le navigateur ».
+- id: browser.newtab
+  steps: [{browser_open: tab}]
+  say: {fr: "Nouvel onglet", en: "New tab"}
+  phrases:
+    fr: ["ouvre un nouvel onglet dans {browser}", "nouvel onglet {browser}", "ouvre un onglet dans {browser}"]
+    en: ["open a new tab in {browser}", "new tab in {browser}", "{browser} new tab"]
+
+- id: browser.newwindow
+  steps: [{browser_open: window}]
+  say: {fr: "Nouvelle fenêtre", en: "New window"}
+  phrases:
+    fr: ["ouvre une nouvelle fenêtre dans {browser}", "nouvelle fenêtre {browser}"]
+    en: ["open a new window in {browser}", "{browser} new window"]
+
+- id: browser.private
+  steps: [{browser_open: private}]
+  say: {fr: "Navigation privée", en: "Private window"}
+  phrases:
+    fr: ["ouvre une fenêtre privée dans {browser}", "navigation privée {browser}"]
+    en: ["open a private window in {browser}", "{browser} private window"]
+
+- id: browser.tab.goto
+  slots: {tab: {type: text, resolve: browser_tab}}
+  steps:
+    - focus: "@browser"
+    - wait: 0.5
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
+    - expect_title: "{tab}"
+  say: {fr: "Voilà", en: "There you go"}
+  phrases:
+    fr: ["va sur l'onglet {tab}", "affiche l'onglet {tab}", "va à l'onglet {tab}", "passe sur l'onglet {tab}"]
+    en: ["go to the {tab} tab", "switch to the {tab} tab", "show the {tab} tab", "go to tab {tab}"]
+
+- id: browser.tab.close
+  slots: {tab: {type: text, resolve: browser_tab}}
+  steps:
+    - focus: "@browser"
+    - wait: 0.5
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
+    - expect_title: "{tab}"       # on ne ferme que si c'est bien le bon onglet
+    - keys: ctrl+w
+  say: {fr: "Onglet fermé", en: "Tab closed"}
+  phrases:
+    fr: ["ferme l'onglet {tab}", "supprime l'onglet {tab}"]
+    en: ["close the {tab} tab", "close tab {tab}"]
+
+- id: browser.tab.mute_named
+  slots: {tab: {type: text, resolve: browser_tab}}
+  steps:
+    - focus: "@browser"
+    - wait: 0.5
+    - switch_tab: "{tab}"        # position, puis recherche d'onglets ou parcours en secours ; titre toujours vérifié
+    - expect_title: "{tab}"
+    - mute_tab: true
+  say: {fr: "Son de l'onglet basculé", en: "Tab sound toggled"}
+  phrases:
+    fr: ["coupe le son de l'onglet {tab}", "remets le son de l'onglet {tab}", "mute l'onglet {tab}"]
+    en: ["mute the {tab} tab", "unmute the {tab} tab", "toggle the sound of the {tab} tab"]
+
+- id: browser.tab.mute_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {mute_tab: true}]
+  say: {fr: "Son de la page basculé", en: "Page sound toggled"}
+  phrases:
+    fr: ["coupe le son de la page", "coupe le son de cet onglet", "remets le son de la page", "mute la page",
+         "coupe le son de l'onglet actif", "coupe le son de l'onglet courant", "remets le son de l'onglet actif"]
+    en: ["mute this tab", "unmute this tab", "mute the page", "toggle the page sound",
+         "mute the active tab", "mute the current tab", "unmute the active tab"]
+
+# « l'onglet actif » = celui qui est affiché dans le navigateur : pas besoin de le nommer.
+- id: browser.tab.close_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: ctrl+w}]
+  say: {fr: "Onglet fermé", en: "Tab closed"}
+  phrases:
+    fr: ["ferme l'onglet actif de {browser}", "ferme l'onglet actif", "ferme l'onglet courant", "ferme l'onglet actuel",
+         "ferme l'onglet en cours"]
+    en: ["close the active tab in {browser}", "close the active tab", "close the current tab in {browser}",
+         "close the current tab"]
+
+- id: browser.tab.reload_current
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: F5}]
+  say: {fr: "Page rechargée", en: "Page reloaded"}
+  phrases:
+    fr: ["recharge l'onglet actif", "recharge l'onglet courant", "recharge la page de {browser}", "actualise l'onglet actif"]
+    en: ["reload the active tab", "reload the current tab", "refresh the active tab"]
+
+- id: browser.tab.number
+  slots: {n: {type: int, min: 1, max: 8}}
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: "{tabmod}+{n}"}]
+  phrases:
+    fr: ["va à l'onglet {n}", "affiche l'onglet numéro {n}", "onglet numéro {n}"]
+    en: ["go to tab {n}", "switch to tab number {n}", "tab number {n}"]
+
+- id: browser.tab.last
+  steps: [{focus: "@browser"}, {wait: 0.3}, {keys: "{tabmod}+9"}]
+  phrases:
+    fr: ["va au dernier onglet", "affiche le dernier onglet"]
+    en: ["go to the last tab", "show the last tab"]
+
+# --- Recherches : navigateur et fichiers ---
+# Moteurs réglables dans config.yaml (search_engines). Recherche de fichiers : par NOM, dans search_roots ;
+# les résultats sont numérotés (console + notification) pour « ouvre le deuxième ».
+
+- id: web.search.browser
+  builtin: web_search
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query} dans le navigateur", "recherche {query} dans le navigateur", "fais une recherche sur {query}", "cherche {query} sur firefox", "cherche {query} sur chrome", "cherche {query} sur brave"]
+    en: ["search {query} in the browser", "search for {query} in the browser", "do a search for {query}"]
+
+- id: web.search.youtube
+  when:
+    youtube: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
+  builtin: web_search
+  engine: youtube
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query} sur YouTube", en: "Searching YouTube for {query}"}
+  phrases:
+    fr: ["cherche {query} sur youtube", "recherche {query} sur youtube"]
+    en: ["search youtube for {query}", "search {query} on youtube", "look up {query} on youtube"]
+
+- id: web.search.wikipedia
+  when:
+    wikipedia: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
+  builtin: web_search
+  engine: wikipedia
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query} sur Wikipédia", en: "Searching Wikipedia for {query}"}
+  phrases:
+    fr: ["cherche {query} sur wikipédia", "recherche {query} sur wikipédia"]
+    en: ["search wikipedia for {query}", "search {query} on wikipedia"]
+
+- id: web.search.maps
+  when:
+    maps: {fr: ["cherche {query}", "recherche {query}"], en: ["search {query}", "search for {query}"]}
+  builtin: web_search
+  engine: maps
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query} sur la carte", en: "Looking for {query} on the map"}
+  phrases:
+    fr: ["cherche {query} sur la carte", "montre {query} sur la carte"]
+    en: ["search {query} on the map", "show {query} on the map"]
+
+# --- Marque-pages (lecture seule) ---
+# Après une recherche ou une liste, « ouvre le deuxième » ouvre le résultat.
+- id: bookmarks.open
+  builtin: bookmark_open
+  slots: {name: {type: text, joined: true}}
+  say: {fr: "J'ouvre {first}", en: "Opening {first}"}
+  phrases:
+    fr: ["ouvre le marque page {name}", "ouvre mon marque page {name}", "ouvre le favori {name}", "ouvre mon favori {name}",
+         "va sur le marque page {name}", "affiche le marque page {name}"]
+    en: ["open the bookmark {name}", "open my {name} bookmark", "open bookmark {name}", "go to the bookmark {name}"]
+
+- id: bookmarks.search
+  builtin: bookmark_search
+  slots: {name: {type: text, joined: true}}
+  say: {fr: "{count} résultats. Le premier : {first}", en: "{count} results. The first one: {first}"}
+  phrases:
+    fr: ["cherche {name} dans mes marque pages", "cherche le marque page {name}", "cherche {name} dans mes favoris",
+         "trouve le marque page {name}"]
+    en: ["search my bookmarks for {name}", "find {name} in my bookmarks", "find the bookmark {name}"]
+
+- id: bookmarks.manager
+  steps: [{browser_ensure: true}, {focus: "@browser"}, {wait: 0.3}, {keys: ctrl+shift+o}]
+  say: {fr: "Voici vos marque-pages", en: "Here are your bookmarks"}
+  phrases:
+    fr: ["ouvre mes marque pages", "ouvre les marque pages", "affiche mes marque pages", "ouvre mes favoris",
+         "ouvre le gestionnaire de marque pages"]
+    en: ["open my bookmarks", "open the bookmarks", "open the bookmark manager"]
+
+- id: bookmarks.list
+  builtin: bookmark_list
+  say: {fr: "{count} marque-pages. Voici les derniers ajoutés", en: "{count} bookmarks. Here are the latest"}
+  phrases:
+    fr: ["liste mes marque pages", "quels sont mes marque pages", "montre mes marque pages", "liste mes favoris"]
+    en: ["list my bookmarks", "what are my bookmarks", "show my bookmarks"]
+
+- id: page.click
+  builtin: page_click
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}"]
+    en: ["click on {what}", "click {what}"]
+
+- id: page.mail
+  builtin: page_mail
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre le mail {what}", "ouvre le message {what}"]
+    en: ["open the email {what}", "open the mail {what}"]
+
+- id: page.mail_nth           # « ouvre le premier mail »
+  when:
+    mail: {fr: ["ouvre {what}", "affiche {what}", "lis {what}"], en: ["open {what}", "read {what}"]}
+  builtin: page_mail
+  slots: {what: {type: rest, ordinal: true, joined: true}}
+  phrases:
+    fr: ["ouvre {what} mail", "ouvre {what} message", "affiche {what} mail"]
+    en: ["open {what} mail", "open {what} email"]
+
+- id: page.down
+  when:
+    browser: {fr: ["descends", "plus bas"], en: ["down", "lower"]}
+  builtin: page_down
+  phrases:
+    fr: ["descends la page", "fais défiler la page", "descends dans la page"]
+    en: ["scroll down", "scroll down the page"]
+
+- id: page.up
+  when:
+    browser: {fr: ["remonte", "plus haut"], en: ["up", "higher"]}
+  builtin: page_up
+  phrases:
+    fr: ["remonte la page", "remonte dans la page"]
+    en: ["scroll up", "scroll up the page"]
+
+- id: page.top
+  when:
+    browser: {fr: ["tout en haut"], en: ["to the top"]}
+  builtin: page_top
+  phrases:
+    fr: ["tout en haut de la page", "haut de la page"]
+    en: ["scroll to the top", "top of the page"]
+
+- id: page.bottom
+  when:
+    browser: {fr: ["tout en bas"], en: ["to the bottom"]}
+  builtin: page_bottom
+  phrases:
+    fr: ["tout en bas de la page", "bas de la page"]
+    en: ["scroll to the bottom", "bottom of the page"]
+
+- id: page.back
+  builtin: page_back
+  phrases:
+    fr: ["page précédente", "reviens à la page précédente"]
+    en: ["previous page", "go back a page"]
+
+- id: page.go_back            # dans un navigateur : page précédente ; ailleurs : morceau précédent
+  builtin: page_goback
+  phrases:
+    fr: ["reviens en arrière", "retourne en arrière", "retour"]
+    en: ["go back"]
+
+- id: web.site                # « va sur le site web de X » : une page dont l'adresse porte ce nom
+  builtin: site
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["va sur le site web de {what}", "va sur le site de {what}", "va sur le site {what}",
+         "ouvre le site web de {what}", "ouvre le site de {what}", "affiche le site de {what}"]
+    en: ["go to the {what} website", "open the {what} website", "show the {what} website"]
+
+- id: web.channel             # « ouvre le stream de ZeratoR sur Twitch »
+  builtin: channel
+  slots: {what: {type: rest, joined: true}}
+  say: {fr: "J'ouvre le stream de {channel}", en: "Opening {channel}'s stream"}
+  phrases:
+    fr: ["ouvre le stream de {what} sur twitch", "lance le stream de {what} sur twitch", "va sur le stream de {what} sur twitch",
+         "ouvre le live de {what} sur twitch", "ouvre la chaîne de {what} sur twitch", "va sur la chaîne de {what} sur twitch"]
+    en: ["open {what} stream on twitch", "open the stream of {what} on twitch", "open the {what} channel on twitch"]
+
+- id: page.right_click        # vraie souris si le bureau sait, sinon Maj+F10
+  builtin: right_click
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["fais un clic droit sur {what}", "fais clic droit sur {what}", "clic droit sur {what}",
+         "fait un clic droit sur {what}", "fait clic droit sur {what}"]
+    en: ["right click on {what}", "right click {what}"]
+
+- id: page.right_click_here
+  builtin: right_click
+  phrases:
+    fr: ["fais un clic droit", "clic droit", "ouvre le menu contextuel"]
+    en: ["right click", "open the context menu"]
+
+# --- Selon la situation (voir situation.py : `when` = phrases valables devant un type de fenêtre) ---
+
+- id: page.search                # le champ de recherche de la page affichée
+  builtin: site_search
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query} sur la page", "recherche {query} sur la page", "cherche {query} dans la page",
+         "recherche {query} dans la page", "cherche {query} sur ce site", "recherche {query} sur ce site"]
+    en: ["search {query} on this page", "search this page for {query}", "search this site for {query}"]
+
+- id: page.search_clear          # « retire la recherche » n'est pas une recherche du mot « retire »
+  builtin: search_clear
+  phrases:
+    fr: ["retire la recherche", "efface la recherche", "enlève la recherche", "supprime la recherche",
+         "ferme la recherche", "annule la recherche", "vide la recherche"]
+    en: ["clear the search", "remove the search", "close the search"]

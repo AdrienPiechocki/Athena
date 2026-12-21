@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import argparse
 
-from .commands import load_commands
-from .config import load_config
+from .commands import load_commands, stamp
+from .config import BOOKS, load_config
 from . import appui
 from .engine import Engine
 import os
@@ -33,7 +33,14 @@ def cmd_run(args, cfg, commands) -> int:
         appui.start_registry()   # les applications ouvertes ensuite se laissent lire (« clique sur … »)
     print(f"Athena écoute ({', '.join(paths)}). Dites « Athena » puis votre commande. Ctrl+C pour quitter.")
     try:
+        seen = stamp()
         for texts in listener:
+            if (now := stamp()) != seen:   # commandes modifiées dans l'interface : sans redémarrer
+                seen = now
+                fresh = load_config()
+                cfg.update({book: fresh.get(book) or {} for book in BOOKS})
+                engine.load(load_commands())
+                print("Commandes rechargées.")
             engine.on_utterance(texts)
     except KeyboardInterrupt:
         print()
@@ -46,6 +53,11 @@ def cmd_text(args, cfg, commands) -> int:
     engine = Engine(cfg, commands, args.dry_run, speaker=tts.speak if args.speak else None)
     engine.run_command({l: args.phrase for l in cfg["languages"]})
     return 0
+
+
+def cmd_ui(args, cfg, commands) -> int:
+    from . import ui
+    return ui.serve(cfg, args.port, open_browser=not args.no_browser)
 
 
 def cmd_commands(args, cfg, commands) -> int:
@@ -146,6 +158,8 @@ def cmd_browser(args, cfg, commands) -> int:
     → envoyez {archive}, puis ouvrez le fichier .xpi signé dans Firefox.
 
 Vérifiez ensuite avec : athena browser status""")
+    for archive, source in web.companion_archives():
+        print(f"\nExtension d'appoint, à ajouter de la même façon :\n  essai : {source / 'manifest.json'}\n  à signer : {archive}")
     return 0
 
 
@@ -241,6 +255,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("commands", help="lister les commandes")
     p.add_argument("--lang", choices=["fr", "en"])
     p.set_defaults(fn=cmd_commands)
+    p = sub.add_parser("ui", help="interface : créer des commandes, activer les modules")
+    p.add_argument("--port", type=int, default=8737)
+    p.add_argument("--no-browser", action="store_true", help="affiche l'adresse sans ouvrir le navigateur")
+    p.set_defaults(fn=cmd_ui)
     p = sub.add_parser("doctor", help="diagnostic : bureau détecté, outils de saisie, modèles")
     p.set_defaults(fn=cmd_doctor)
     p = sub.add_parser("context", help="afficher le contexte vu par Athena (fenêtres, active, onglets)")

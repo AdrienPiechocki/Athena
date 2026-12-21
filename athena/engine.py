@@ -10,6 +10,7 @@ from typing import Callable
 
 from . import appui, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web, windows
 from .commands import SLOT_RE, Command
+from .config import BOOKS
 from .executor import execute
 from .retrieval import Match, Retriever
 from .text import STOP, is_number_token, similar, strip_accents, tokenize
@@ -24,26 +25,25 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
-DICTATED = ("web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write", "mail_write", "mail_compose", "select_text")
+DICTATED = {"web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write",
+            "select_text"}
+ACCEPT: list = []     # accroches des extensions : f(id de commande, texte) -> False pour écarter
+REWRITES: list = []   # f(texte, cfg) -> demande reformulée
+SELECTION_BOOKS = [("contacts", "écris à {} la sélection")]   # à qui « envoie la sélection à X »
 # noms de boutons courants : entendus tels quels, on ne les échange pas contre un nom de la page
 UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "precedente", "fermer", "retour", "valider",
             "annuler", "supprimer", "enregistrer", "telecharger", "partager", "accueil", "menu", "parametres", "connexion",
             "reply", "send", "next", "previous", "close", "back", "save", "download", "share", "home", "settings"}
 WRITE = re.compile(r"^(?:écri[stv]\w*|write)\b", re.I)
-# « envoie un MAIL à … message … » : le mot « message » ne doit pas en faire un message Discord
-NEW_MAIL = re.compile(r"^\S+ (?:un|a|an) (?:nouveau |new )?(?:mail|courriel|e-?mail)\b", re.I)
 COPIED = re.compile(r"\bcopie\b", re.I)
 FORWARD = re.compile(r"(?P<send>)\benvoie(?:-| )?(?P<what>le message|un message|la s[ée]lection|le texte|ça|cela|le|la)? (?:à|a) "
                      r"(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
 _FILE = r"(?:fichier|document|photo|image|vid[ée]o|pdf)\b.*?"
-MAIL_WITH = re.compile(r"^(?P<mail>(?:envoie|écri[st]|prépare|rédige)\b.*?\b(?:mail|courriel)\b.*?) (?:avec|et joins) "
-                       r"(?:le |la |l['’ ] ?|mon |ma )?(?P<thing>" + _FILE + r")(?: en pi[èe]ce[ -]jointe)?$", re.I)
 SEND_FILE = re.compile(r"^envoie (?:le |la |l['’ ] ?|mon |ma )(?P<thing>" + _FILE + r")(?P<by_mail> par (?:mail|courriel))? "
                        r"(?:à|a) (?P<name>[\w' -]+?)(?: sur discord)?(?P<by_mail2> par (?:mail|courriel))?$", re.I)
 # « envoie-la à » entendu « envolée », « en voilà à » : après une copie de la sélection, ce ne peut être qu'un envoi
 GARBLED_SEND = re.compile(r"^copie (?:la s[ée]lection|ça|cela|le texte) (?:et|puis) "
                           r"(?P<send>en\w*(?: voil[àa])?(?: (?:à|a))? )(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
-AS_SUBJECT = re.compile(r"\b(?:en|comme) objet\b|\bsubject\b", re.I)   # sinon « … objet x » est un nouveau mail
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
 ADDRESSED = re.compile(r"\b(?:écri[st]|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
@@ -53,7 +53,6 @@ CANCEL = {"annule", "cancel"}
 NO_DELAY = {"fr": "Je ne sais pas différer cette commande", "en": "I can't delay that command"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
-         (re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud"),   # noms coupés en deux
          (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets "),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
@@ -74,8 +73,7 @@ class Engine:
                  speaker: Callable[[str, str], None] | None = None):
         self.cfg, self.dry_run, self.speaker = cfg, dry_run, speaker
         memory.simulate(dry_run)
-        self.registry = {c.id: c for c in commands}
-        self.retrievers = {l: r for l in cfg["languages"] if (r := Retriever(commands, l))}
+        self.load(commands)
         self.wakes = [strip_accents(w.lower()) for w in cfg["wakewords"]]
         self.armed_until = 0.0
         self.followup_until = 0.0              # « maintenant, ouvre-le » sans redire « Athena »
@@ -86,6 +84,12 @@ class Engine:
         self.lock = threading.RLock()          # une action différée ne doit pas en croiser une autre
         self.timers: list[threading.Timer] = []
         self.searched_at = float("-inf")       # « ouvre le premier » après une recherche : ses résultats
+
+    def load(self, commands: list[Command]) -> None:
+        """(Re)charge le catalogue sans perdre l'état de la conversation."""
+        cfg = self.cfg
+        self.registry = {c.id: c for c in commands}
+        self.retrievers = {l: r for l in cfg["languages"] if (r := Retriever(commands, l))}
         self.situated: dict[tuple[str, str], Retriever] = {}   # (langue, nature de fenêtre) -> phrases propres
         for lang in cfg["languages"]:
             for kind in dict.fromkeys(k for c in commands for k in c.when):
@@ -126,8 +130,7 @@ class Engine:
         if not r or not text:
             return None
         ok = self.cfg["threshold"]
-        found = [m for m in r.search(text) if (m.command.id != "mail.subject" or AS_SUBJECT.search(text))
-                 and not (m.command.id.startswith("discord.") and NEW_MAIL.search(text))]
+        found = [m for m in r.search(text) if all(ok_for(m.command.id, text) for ok_for in ACCEPT)]
         general = replace(found[0], kinds=kinds) if found and found[0].score >= ok else None
         for kind in kinds:
             if kind == "mail" and time.monotonic() - self.searched_at < self.cfg["followup_seconds"]:
@@ -296,7 +299,7 @@ class Engine:
         videos = sorted((p for p in folder.glob("*") if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".avi", ".mov")),
                         key=lambda p: p.stat().st_mtime, reverse=True)[:15] if folder.is_dir() else []
         marks += [p.stem for p in videos]
-        contacts = [*(self.cfg.get("contacts") or {}), *(self.cfg.get("emails") or {})]
+        contacts = [name for book, spec in BOOKS.items() if not spec.get("tab") for name in self.cfg.get(book) or {}]
         return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
 
     @staticmethod
@@ -529,7 +532,7 @@ class Engine:
         head, what, name = text[:found.start("send")], found.groupdict().get("what"), found["name"].strip()
         if found.re is FORWARD and what in (None, "le message", "un message") and not COPIED.search(head):
             return text   # « envoie le message » sans rien avoir copié : un autre sens
-        for book, order in (("contacts", "écris à {} la sélection"), ("emails", "envoie un mail à {} message la sélection")):
+        for book, order in SELECTION_BOOKS:
             known, rest = windows.split_contact(name, self.cfg.get(book) or {})
             if known and not rest:
                 # « puis » : ce qui suit est une demande à part, pas la suite du texte
@@ -537,25 +540,18 @@ class Engine:
         return text
 
     def _attachments(self, text: str) -> str:
-        """« envoie le fichier X à Thibaut », « envoie un mail à maman avec le fichier X » : préparer PUIS joindre."""
-        found = MAIL_WITH.match(text)
-        if found:
-            return f"{found['mail']} puis joins le {found['thing']} au mail"
+        """« envoie le fichier X à Thibaut » : joindre à sa conversation."""
+        for rewrite in REWRITES:
+            if (new := rewrite(text, self.cfg)) != text:
+                return new
         found = SEND_FILE.match(text)
-        if not found:
+        if not found or found["by_mail"] or found["by_mail2"]:   # « par mail » : jamais sur Discord à la place
             return text
-        name, said_mail = found["name"].strip(), bool(found["by_mail"] or found["by_mail2"])
-        for book, by_mail in (("contacts", False), ("emails", True)):
-            if said_mail and not by_mail:
-                continue
-            known, rest = windows.split_contact(name, self.cfg.get(book) or {})
-            if known and not rest:
-                return (f"envoie un mail à {name} puis joins le {found['thing']} au mail" if by_mail
-                        else f"joins le {found['thing']} à {name}")
-        return text
+        known, rest = windows.split_contact(found["name"].strip(), self.cfg.get("contacts") or {})
+        return f"joins le {found['thing']} à {found['name'].strip()}" if known and not rest else text
 
     def _complete(self, text: str, match: Match) -> Match:
-        if match.command.id != "cyberrealm.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:
+        if match.command.id != "window.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:
             return match
         return Match(self.registry["apps.quit"], match.lang, match.slots, match.score, match.phrase)
 
