@@ -376,3 +376,25 @@ def test_a_contact_followed_by_the_place(said, monkeypatch, capsys):
     e = Engine(dict(DEFAULTS, contacts={"thibaut": "kh"}), CMDS, dry_run=True)
     execute(e.best_match({"fr": said}), e.cfg, True, env("discord"))
     assert typed[0] == "kh"
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("supprime le message", "discord.clear"), ("efface le brouillon", "discord.clear"),
+    ("supprime le fichier message", "fs.trash"), ("envoie le message", "discord.send"),
+])
+def test_delete_the_message_is_not_a_file(text, cmd):
+    for scene in ("discord", "konsole"):
+        assert ids(scene, text) == [cmd]
+
+
+def test_clearing_a_draft_never_sends_and_leaves_mails_alone(monkeypatch):
+    from athena import windows
+    keys = []
+    monkeypatch.setattr(windows, "focus", lambda *a: None)
+    monkeypatch.setattr(windows, "keys", lambda combo, *a: keys.append(combo))
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    m = e.best_match({"fr": "supprime le message"})
+    execute(m, e.cfg, True, env("discord"))
+    assert keys == ["ctrl+a", "Delete"]
+    execute(m, e.cfg, True, env("mail"))
+    assert keys == ["ctrl+a", "Delete"]

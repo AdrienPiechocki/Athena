@@ -31,7 +31,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -47,7 +47,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -127,6 +127,18 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "site_search":
         return _site_search(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "clear_draft":
+        if env and env.active and "mail" in (env.kinds or situation.kinds(env)):   # devant un mail : pas Discord
+            return msgs["no_draft"]
+        try:   # seulement ce qui est dans la zone de saisie : un message envoyé n'est pas touché
+            windows.focus(windows.expand_targets("discord", cfg), cfg, dry_run)
+            windows.keys("ctrl+a", cfg, dry_run)
+            windows.keys("Delete", cfg, dry_run)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            return _err_msg(e, msgs)
+        return cmd.say[lang]
 
     if cmd.builtin == "search_clear":
         return _clear_search(lang, cfg, dry_run, msgs)
