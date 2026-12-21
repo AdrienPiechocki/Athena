@@ -106,3 +106,12 @@ def test_and_put_heard_as_aimer():   # phrase réellement entendue
     plan = engine.plan_compound({"fr": text})
     assert plan and [m.command.id for m in plan] == ["stream.unmute", "media.pause"], (text, plan)
     assert normalize("je voudrais aimer la vie") == "je voudrais aimer la vie"
+
+
+def test_mute_heard_as_mieux_que():   # phrase réellement entendue
+    from athena.engine import normalize
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    for said, source in (("mieux que le stream", "stream"), ("mute le stream", "stream"), ("mi-août le stream", "stream"), ("mute twitch", "twitch")):
+        match = engine.best_match({"fr": normalize(said)})
+        assert match and (match.command.id, match.slots) == ("stream.mute", {"source": source}), (said, match)
+    assert normalize("c'est mieux que le stream d'hier") == "c'est mieux que le stream d'hier"

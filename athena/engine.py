@@ -66,6 +66,9 @@ HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « ap
          (re.compile(r"\bmais (?=(?:l['’] ?audio|la vid[ée]o) à )", re.I), "mets "),
          (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets "),
          (re.compile(r"\bun nul\b", re.I), "annule"),
+         # « mute le stream » : le mot anglais est entendu « mieux que », « mi-août » (en tête de demande seulement)
+         (re.compile(r"(^(?:ath\w+ )?|\b(?:puis|et) )(?:mute[rsz]?|mieux que|mi[- ]ao[uû]t) (?:le |la )?(?=(?:stream|live|twitch|youtube|discord)\b)", re.I),
+          r"\1coupe le son du "),
          (re.compile(r"\b(?:aimer|aimait|émet) (?=(?:la |le |l['’] ?)?\w+.*\ben (?:pause|son)\b)", re.I), "et mets "),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
