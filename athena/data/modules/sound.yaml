@@ -95,14 +95,16 @@ commands:
   exec: [playerctl, next]
   phrases:
     fr: ["morceau suivant", "piste suivante", "passe au suivant", "musique suivante", "chanson suivante",
-         "mets la musique suivante", "mets la chanson suivante", "mets le morceau suivant"]
+         "mets la musique suivante", "mets la chanson suivante", "mets le morceau suivant",
+         "passe à la musique suivante", "passe à la chanson suivante", "passe au morceau suivant", "passe à la piste suivante"]
     en: ["next track", "next song", "skip this song", "skip", "play the next song"]
 
 - id: media.previous
   exec: [playerctl, previous]
   phrases:
     fr: ["morceau précédent", "piste précédente", "musique précédente", "chanson précédente",
-         "mets la musique précédente", "remets la musique précédente", "mets la chanson précédente", "mets le morceau précédent"]
+         "mets la musique précédente", "remets la musique précédente", "mets la chanson précédente", "mets le morceau précédent",
+         "passe à la musique précédente", "passe à la chanson précédente", "reviens à la musique précédente"]
     en: ["previous track", "previous song", "play the previous song"]
 
 - id: media.video_play        # la vidéo affichée dans le navigateur

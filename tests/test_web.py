@@ -429,3 +429,11 @@ def test_button_named_by_its_own_verb(text, app, found):
     env.active = env.windows[0]
     match = engine._button_said({"fr": text}, env)
     assert bool(match) == found and (not found or match.command.id == "page.click")
+
+
+@pytest.mark.parametrize("text,cmd", [("passe à la musique suivante", "media.next"),   # phrase réellement entendue
+                                      ("passe au morceau suivant", "media.next"),
+                                      ("passe à la chanson précédente", "media.previous"),
+                                      ("passe sur firefox", "window.focus")])
+def test_skip_to_the_next_track(text, cmd):
+    assert R["fr"].search(text)[0].command.id == cmd
