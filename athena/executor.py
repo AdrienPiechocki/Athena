@@ -62,7 +62,9 @@ TERMINALS = ["kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal
 DESKTOP_TERMINALS = {"KDE": ["konsole"], "GNOME": ["ptyxis", "gnome-terminal", "kgx"], "XFCE": ["xfce4-terminal"]}
 _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et console », « firefox, konsole »
 # ce qu'est la chose, pas son nom
-_SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "document", "film", "morceau", "page"}
+_SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "document", "film", "morceau", "page",
+          "stream", "live", "direct", "chaine", "channel"}
+_STREAM = re.compile(r"^(?:l[ea] |the )?(?:stream|live|cha[iî]ne|channel) (?:de |d |of )?(.+)", re.I)
 _PLAYERS = {"mpv", "vlc", "haruna", "dragonplayer", "totem", "celluloid", "showtime", "clapper"}
 _LOCAL = re.compile(r"\s*(?:(?:de|sur) (?:l ordinateur|mon ordinateur|la machine)|en local|on (?:my|the) computer)$")
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
@@ -1127,6 +1129,11 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
                     said = _on_page(spoken, cfg, env, match.lang) if not dry else None
                     if said is not None:
                         return said
+                    live = _STREAM.match(spoken)   # « le stream de X » non affiché : sa chaîne, si Twitch est ouvert
+                    if live and "web.channel" in env.commands \
+                            and any("twitch.tv" in str(t.get("url", "")) for t in env.tabs):
+                        sub = Match(env.commands["web.channel"], match.lang, {"what": live[1]}, 1.0, match.phrase)
+                        return execute(sub, cfg, dry, env)
                     return _goto_bookmark(match, spoken, cfg, dry, env, msgs)
                 sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": spoken}, 1.0, match.phrase)
                 return execute(sub, cfg, dry, env)

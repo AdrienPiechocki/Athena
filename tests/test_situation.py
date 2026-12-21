@@ -276,3 +276,29 @@ def test_minimize_never_shows_a_hidden_window(desk, hidden, acted):
     e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
     execute(e.best_match({"fr": "minimise discorde"}), e.cfg, True, here)
     assert desk == acted
+
+
+def twitch(page):
+    here = env("youtube")
+    here.active["title"] = "Suivis - Twitch — Mozilla Firefox"
+    here.tabs = [{"title": "Suivis - Twitch", "url": "https://www.twitch.tv/directory/following", "pos": 1,
+                  "window": 0, "browser": "firefox"}]
+    here.page = page
+    here.commands = {c.id: c for c in CMDS}
+    return here
+
+
+def test_go_to_the_stream_shown_on_the_page(desk, monkeypatch):
+    from athena import web
+    clicked = []
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "Voilà")
+    page = [{"i": 0, "kind": "", "label": "GALINO⭐ KAIZO NOIR 2 Ironmon"}, {"i": 1, "kind": "", "label": "Mynthos"}]
+    e = Engine(dict(DEFAULTS), CMDS)
+    assert execute(e.best_match({"fr": "va sur le stream de galino"}), e.cfg, False, twitch(page)) == "Voilà"
+    assert clicked == ["GALINO⭐ KAIZO NOIR 2 Ironmon"]
+
+
+def test_go_to_a_stream_that_is_not_shown(desk, capsys):
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    said = execute(e.best_match({"fr": "va sur le stream de galino"}), e.cfg, True, twitch([]))
+    assert "galino" in said and "twitch.tv/galino" in capsys.readouterr().out
