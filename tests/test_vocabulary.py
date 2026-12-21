@@ -22,7 +22,7 @@ def test_pronounce(name, ways):
 
 def test_names_and_priority():
     assert "France Travail" in vocabulary.names_in("France Travail — votre dossier")
-    out = vocabulary.collect({"ANFR": ""}, [], ["Proton " + " ".join(f"Nom{i}" for i in range(200))], ["Athena"])
+    out = vocabulary.collect({"ANFR": ""}, [], ["Proton " + " ".join(f"Nom{i}" for i in range(600))], ["Athena"])
     assert next(iter(out)) == "ANFR" and len(out) == vocabulary.MAX_NAMES and "Athena" not in out
 
 
@@ -47,7 +47,7 @@ class Ear:
 @pytest.fixture
 def engine(monkeypatch):
     e = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
-    monkeypatch.setattr(e, "known_names", lambda: {"ANFR": ""})
+    monkeypatch.setattr(e, "known_names", lambda *a: {"ANFR": ""})
     return e
 
 
@@ -169,7 +169,7 @@ def test_french_is_not_reheard_in_english(engine):            # phrase réelleme
 ])
 def test_second_listen_does_not_damage_a_sentence(engine, monkeypatch, free, heard):
     names = {"Steam": "", "Athena": "", "bernard": "", "Mon Agenda": "", "Twitch": ""}
-    monkeypatch.setattr(engine, "known_names", lambda: names)
+    monkeypatch.setattr(engine, "known_names", lambda *a: names)
 
     class Loud(Ear):
         def known(self, lang, word):
@@ -192,7 +192,7 @@ def test_twitch_channel(engine, capsys, monkeypatch):
 
 
 def test_second_listen_can_fix_a_misheard_app(engine, monkeypatch):
-    monkeypatch.setattr(engine, "known_names", lambda: {"Steam": ""})
+    monkeypatch.setattr(engine, "known_names", lambda *a: {"Steam": ""})
 
     class Loud(Ear):
         def known(self, lang, word):
@@ -230,3 +230,24 @@ def test_twitch_goes_through_the_open_tab(monkeypatch, shown, clicked, loaded):
 def test_fullscreen(engine, capsys, heard):
     engine.run_command({"fr": normalize(heard)})
     assert "-> window.fullscreen" in capsys.readouterr().out
+
+
+def test_every_name_on_the_page_is_offered_to_the_recogniser(monkeypatch):
+    from athena import context, web
+    from athena.commands import load_commands
+    from athena.config import DEFAULTS
+    from athena.engine import Engine
+    page = [{"i": i, "kind": "", "label": f"Chaine{i} en direct"} for i in range(200)] + [{"i": 200, "kind": "", "label": "Mynthos"}]
+    monkeypatch.setattr(context, "gather", lambda cfg, reg=None: context.Context(page=page))
+    monkeypatch.setattr(web, "labels", lambda: [])
+    names = Engine(dict(DEFAULTS), load_commands(), dry_run=True).known_names()
+    assert "Mynthos" in names and "Chaine150" in names
+
+
+def test_unknown_names_get_an_approximate_pronunciation():
+    from athena.vocabulary import pronounce
+    known = {"min", "tos", "jean", "baptiste", "show", "next", "cloud"}.__contains__
+    assert pronounce("Mynthos", known) == ["min tos"]
+    assert pronounce("JeanBaptisteShow", known) == ["jean baptiste show"]
+    assert pronounce("Nextcloud", known) == ["next cloud"]
+    assert pronounce("Zzzzz", known) == []

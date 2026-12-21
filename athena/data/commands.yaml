@@ -283,10 +283,10 @@
 
 - id: window.reload
   when:
-    browser: {fr: ["recharge", "actualise"], en: ["reload", "refresh"]}
+    browser: {fr: ["recharge", "actualise", "rafraîchis", "rafraîchit"], en: ["reload", "refresh"]}
   steps: [{keys: "F5"}]
   phrases:
-    fr: ["recharge la page", "actualise la page"]
+    fr: ["recharge la page", "actualise la page", "rafraîchis la page", "rafraîchit la page"]
     en: ["reload the page", "refresh the page"]
 
 - id: discord.conversation

@@ -14,7 +14,7 @@ import yaml
 from .config import config_dir
 from .text import STOP, strip_accents, tokenize
 
-MAX_NAMES = 60          # au-delà les noms se gênent : avec 150, « Ubisoft » devenait « editor »
+MAX_NAMES = 400         # une page entière : sur le banc d'essai, mieux que de n'en garder que 60 ou 150
 MIN_CONFIDENCE = 0.85   # mesuré : ≥ 0,92 sur les noms justes, 0,64 sur une phrase sans rapport
 
 TEMPLATES = {
@@ -22,7 +22,8 @@ TEMPLATES = {
            "clique sur le mail de {}", "ouvre le mail de {}", "ouvre le message de {}", "va sur l'onglet {}",
            "ferme l'onglet {}", "écris à {}",
            "va sur le site de {}", "va sur le site web de {}", "ouvre le site de {}", "ouvre le site web de {}",
-           "ferme {} complètement", "quitte {}", "ouvre la vidéo de {}", "ouvre le stream de {} sur twitch", "va sur la chaîne de {} sur twitch", "lance la vidéo de {}", "ouvre la vidéo {}", "lance la vidéo {}", "ouvre ma conversation avec {}", "cherche {}"],
+           "ferme {} complètement", "va sur le stream de {}", "clique sur le stream de {}", "clique sur la vidéo de {}",
+           "clique sur la chaîne de {}", "minimise {}", "ouvre la vidéo de {}", "ouvre le stream de {} sur twitch", "va sur la chaîne de {} sur twitch", "lance la vidéo de {}", "ouvre la vidéo {}", "lance la vidéo {}", "ouvre ma conversation avec {}", "cherche {}"],
     "en": ["open {}", "launch {}", "go to {}", "show {}", "close {}", "quit {}", "click on {}",
            "click on the email from {}", "open the mail from {}", "open the email from {}", "go to the {} tab",
            "close the {} tab", "write to {}",
@@ -55,17 +56,49 @@ def pronounce(name: str, known: Callable[[str], bool]) -> list[str]:
         if len(words[0]) >= 4 and words[0][0] == "A":   # « de ANFR » : le « a » se fond dans le mot d'avant
             out.append(" ".join(words[0][1:].lower()))
     parts: list[str] = []
-    for w in (w.lower() for w in words):
+    for word in words:
+        w = word.lower()
         if known(w):
             parts.append(w)
             continue
-        split = next(((w[:i], w[i:]) for i in range(len(w) - 3, 2, -1) if known(w[:i]) and known(w[i:])), None)
-        if not split:                                   # « nextcloud » -> « next cloud » ; sinon on renonce
+        split = next(([w[:i], w[i:]] for i in range(len(w) - 3, 2, -1) if known(w[:i]) and known(w[i:])), None)
+        humps = [h.lower() for h in re.findall(r"[A-ZÀ-Ý]?[a-zß-ÿ]+|[A-ZÀ-Ý]+(?![a-zß-ÿ])|\d+", word)]
+        if not split and len(humps) > 1 and all(map(known, humps)):   # « JeanBaptisteShow »
+            split = humps
+        split = split or approximate(w, known)          # « nextcloud » -> « next cloud » ; sinon à peu près
+        if not split:
             return out
         parts += split
     if parts:
         out.append(" ".join(parts))
     return out
+
+
+def _respellings(word: str):
+    """Le même mot écrit à la française, pour les noms que le modèle ignore (« mynthos » -> « mintos »)."""
+    seen = [word]
+    for old, new in (("0", "o"), ("y", "i"), ("ph", "f"), ("th", "t"), ("ee", "i"), ("oo", "ou"), ("w", "ou"),
+                     ("k", "c"), ("ai", "a ï")):
+        seen += [w.replace(old, new) for w in seen if old in w]
+    return dict.fromkeys(w for w in seen if " " not in w)
+
+
+def _pieces(word: str, known: Callable[[str], bool], most: int = 3) -> list[str]:
+    """Découpe en le moins possible de mots connus (2 lettres au moins chacun) ; [] si impossible."""
+    if known(word):
+        return [word]
+    if most < 2:
+        return []
+    found = [[word[:i], *rest] for i in range(len(word) - 2, 1, -1)
+             if known(word[:i]) and (rest := _pieces(word[i:], known, most - 1))]
+    return min(found, key=lambda p: (len(p), -min(map(len, p))), default=[])
+
+
+def approximate(word: str, known: Callable[[str], bool]) -> list[str]:
+    if len(word) < 4:
+        return []
+    tries = [p for w in _respellings(word) if (p := _pieces(w, known))]
+    return min(tries, key=lambda p: (len(p), -min(map(len, p))), default=[])
 
 
 def names_in(label: str) -> list[str]:
@@ -80,7 +113,7 @@ def names_in(label: str) -> list[str]:
 
 
 def collect(user: dict[str, str], contacts: list[str], seen: list[str], apps: list[str]) -> dict[str, str]:
-    """Candidats, les plus utiles d'abord : ajoutés (jamais coupés), contacts, affichés à l'écran, applications."""
+    """Tout ce que l'on a sous les yeux, ajouté le temps de la phrase comme le ferait `athena word add`."""
     out = dict(user)
     have = {n.lower() for n in out}
     for name in [*contacts, *(n for label in seen for n in names_in(label)), *apps]:

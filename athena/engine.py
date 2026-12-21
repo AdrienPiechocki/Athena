@@ -24,6 +24,11 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
+DICTATED = ("web_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write")
+# noms de boutons courants : entendus tels quels, on ne les échange pas contre un nom de la page
+UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "precedente", "fermer", "retour", "valider",
+            "annuler", "supprimer", "enregistrer", "telecharger", "partager", "accueil", "menu", "parametres", "connexion",
+            "reply", "send", "next", "previous", "close", "back", "save", "download", "share", "home", "settings"}
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
 ADDRESSED = re.compile(r"\b(?:écris|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
@@ -251,14 +256,14 @@ class Engine:
         return best[1] if best else None
 
     # -- noms propres : seconde écoute --------------------------------------
-    def known_names(self) -> dict[str, str]:
+    def known_names(self, page: bool = True) -> dict[str, str]:
         env = context.gather(self.cfg, self.registry)
         if env.active and browser.named(env.active_app) is None:   # devant une application : ses boutons, pas la page derrière
             buttons = [b["label"] for b in appui.items(env.active, env.active_app)]
             if buttons:
                 running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
-                return dict.fromkeys([*vocabulary.read(), *buttons[:vocabulary.MAX_NAMES], *running], "") | vocabulary.read()
-        seen = web.labels() + [t["title"] for t in env.tabs]
+                return vocabulary.collect(vocabulary.read(), [], [], buttons + running)
+        seen = web.labels() + [t["title"] for t in env.tabs] + [x["label"] for x in env.page if page]
         running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
         marks = [n for m in bookmarks.load()[-20:] for n in vocabulary.names_in(m["title"])]
         folder = fileops.xdg_dirs()["VIDEOS"]
@@ -267,6 +272,13 @@ class Engine:
         marks += [p.stem for p in videos]
         contacts = list(self.cfg.get("contacts") or {})
         return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
+
+    @staticmethod
+    def _on_screen(match: Match, env: context.Context) -> bool:
+        """Les mots de la demande sont tous dans un élément de la page : rien à deviner."""
+        value = next((v for v in match.slots.values() if isinstance(v, str)), "")
+        words = [w for w in tokenize(value)[1] if w not in STOP and w not in ("bouton", "button", "lien", "link")]
+        return bool(words) and (bool(UI_WORDS & set(words)) or any(web.likeness(words, x["label"]) == 3 for x in env.page))
 
     def _plausible(self, free: str, heard: str, said: dict[str, str]) -> bool:
         """Une bonne réécoute remplace des mots incompris par UN nom ; elle n'en sème pas et n'allonge pas la phrase."""
@@ -295,11 +307,15 @@ class Engine:
         rest = {l: (r if woke else t) for l, t in texts.items() for woke, r in [self.split_wake(t)] if woke or armed}
         if not any(rest.values()):   # pas pour Athena
             return texts
-        kinds = situation.kinds(context.gather(self.cfg, self.registry))
+        env = context.gather(self.cfg, self.registry)
+        kinds = situation.kinds(env)
         free = self.best_match(rest, kinds)
         if free and not free.slots:  # commande sans valeur (« monte le volume ») : déjà comprise
             return texts
-        names = self.known_names()
+        if free and self._on_screen(free, env):   # « clique sur le bouton répondre » : déjà écrit devant vous
+            return texts
+        # ce que l'on dicte (recherche, saisie, message) n'est pas un élément de la page : ne pas l'y ramener
+        names = self.known_names(not (free and str(free.command.builtin or free.command.id) in DICTATED))
         squeeze = lambda t: "".join(w for w in tokenize(t)[1] if w not in STOP)
         value = next((v for v in free.slots.values() if isinstance(v, str)), "") if free else ""
         if value and squeeze(value) in {squeeze(n) for n in names}:   # « steam complètement » : le nom est déjà là

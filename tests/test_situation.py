@@ -302,3 +302,8 @@ def test_go_to_a_stream_that_is_not_shown(desk, capsys):
     e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
     said = execute(e.best_match({"fr": "va sur le stream de galino"}), e.cfg, True, twitch([]))
     assert "galino" in said and "twitch.tv/galino" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["rafraîchit la page", "rafraichis la page", "rafraîchir la page", "rafraîchis"])
+def test_refresh_the_page(text):
+    assert ids("youtube", text) == ["window.reload"]

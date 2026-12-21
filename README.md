@@ -45,13 +45,16 @@ pytest
 
 La reconnaissance remplace souvent « ANFR » ou « Proton » par des mots sans rapport. Quand une commande porte sur un
 nom, Athena **réécoute la même phrase** en sachant quels noms sont possibles : ceux ajoutés à la main, vos contacts,
-les expéditeurs et boutons affichés, les onglets, les applications ouvertes, les derniers marque-pages (60 au plus).
+les noms affichés dans la page, les onglets, les applications ouvertes, les derniers marque-pages (400 au plus).
 
 ```bash
 athena word add ANFR                      # un sigle est épelé : « a n f r »
 athena word add Doctolib docteur libe     # sinon, écrivez la prononciation avec des mots courants
 athena word list
 ```
+
+Les noms affichés sur la page ouverte sont ajoutés de la même façon, le temps de la phrase : rien n'est écrit dans votre
+liste. Un mot que le modèle ignore reçoit une prononciation approchée (« Mynthos » → « min tos »).
 
 Un nom ajouté à la main est prioritaire. La console affiche `nom reconnu : …` quand la seconde écoute l'emporte.
 Elle peut se tromper de nom : les actions qui envoient ou suppriment demandent toujours confirmation.
