@@ -97,3 +97,12 @@ def test_stream_back_with_sound():   # phrase réellement entendue
     for text in ("remet le stream en son", "remets le stream en son"):
         match = engine.best_match({"fr": text})
         assert match and match.command.id == "stream.unmute", (text, match)
+
+
+def test_and_put_heard_as_aimer():   # phrase réellement entendue
+    from athena.engine import normalize
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    text = normalize("remet le son du stream aimer la musique en pause")
+    plan = engine.plan_compound({"fr": text})
+    assert plan and [m.command.id for m in plan] == ["stream.unmute", "media.pause"], (text, plan)
+    assert normalize("je voudrais aimer la vie") == "je voudrais aimer la vie"
