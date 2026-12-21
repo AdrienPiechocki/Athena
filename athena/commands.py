@@ -94,16 +94,17 @@ def user_path() -> Path:
 
 
 def read_settings() -> dict:
-    """{disabled_modules: [...], disabled_commands: [...], phrases: {id: {langue: [...]}}}"""
+    """{disabled_modules: [...], disabled_commands: [...], phrases: {id: {langue: [...]}}, confirm: {id: bool}}"""
     path = settings_path()
     try:
         data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
         return {"disabled_modules": list(data.get("disabled_modules") or []),
                 "disabled_commands": list(data.get("disabled_commands") or []),
-                "phrases": dict(data.get("phrases") or {})}
+                "phrases": dict(data.get("phrases") or {}),
+                "confirm": dict(data.get("confirm") or {})}
     except (OSError, yaml.YAMLError, AttributeError, TypeError, ValueError) as e:
         print(f"  ! {path} illisible : {e}")
-        return {"disabled_modules": [], "disabled_commands": [], "phrases": {}}
+        return {"disabled_modules": [], "disabled_commands": [], "phrases": {}, "confirm": {}}
 
 
 def write_yaml(path: Path, head: str, data) -> None:
@@ -115,7 +116,7 @@ def write_yaml(path: Path, head: str, data) -> None:
 
 
 def write_settings(settings: dict) -> None:
-    write_yaml(settings_path(), "Modules et commandes désactivés, phrases ajoutées (géré par `athena ui`)", settings)
+    write_yaml(settings_path(), "Modules et commandes désactivés, phrases ajoutées, confirmations (géré par `athena ui`)", settings)
 
 
 # -- chargement -------------------------------------------------------
@@ -148,6 +149,9 @@ def load_commands(extra_dirs: list[Path] | None = None) -> list[Command]:
             for lang, phrases in extra.items():
                 known = cmd.phrases.get(lang, [])
                 cmd.phrases[lang] = known + [p for p in phrases if set(SLOT_RE.findall(p)) <= set(cmd.slots)]
+    for cid, ask in settings["confirm"].items():   # vos choix pour les commandes des modules
+        if (cmd := by_id.get(cid)) and cmd.module != USER:   # les vôtres le disent elles-mêmes
+            cmd.confirm = bool(ask)
     return [c for c in by_id.values() if c.id not in off]
 
 

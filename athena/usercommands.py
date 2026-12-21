@@ -199,6 +199,18 @@ def toggle(kind: str, ident: str, enabled: bool) -> None:
     write_settings(settings)
 
 
+def set_confirm(cid: str, ask: bool) -> None:
+    """Demander « oui » avant une commande d'un module ; son réglage d'origine n'est pas noté."""
+    original = next((bool(e.get("confirm", False)) for m in modules() for e in m["commands"] if e["id"] == cid), None)
+    if original is None:
+        raise Invalid(f"commande inconnue : {cid}")
+    settings = read_settings()
+    settings["confirm"].pop(cid, None)
+    if ask != original:
+        settings["confirm"][cid] = ask
+    write_settings(settings)
+
+
 def set_phrases(cid: str, raw: dict) -> None:
     """Vos formulations en plus pour une commande livrée."""
     entry = next((e for m in modules() for e in m["commands"] if e["id"] == cid), None)

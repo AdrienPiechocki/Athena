@@ -30,7 +30,8 @@ def state(cfg: dict) -> dict:
     mods = [{"id": m["id"], "title": m["title"], "description": m["description"], "missing": m["missing"],
              "enabled": m["id"] not in settings["disabled_modules"],
              "commands": [{"id": e["id"], "phrases": e.get("phrases") or {}, "enabled": e["id"] not in off,
-                           "extra": settings["phrases"].get(e["id"], {})} for e in m["commands"]]}
+                           "extra": settings["phrases"].get(e["id"], {}),
+                           "confirm": bool(settings["confirm"].get(e["id"], e.get("confirm", False)))} for e in m["commands"]]}
             for m in commands.modules()]
     try:
         mine, problem = usercommands.read(), ""
@@ -58,6 +59,8 @@ def post(cfg: dict, path: str, body: dict) -> dict:
         usercommands.delete(str(body["id"]))
     elif path == "/api/toggle":
         usercommands.toggle(str(body["kind"]), str(body["id"]), bool(body["enabled"]))
+    elif path == "/api/confirm":
+        usercommands.set_confirm(str(body["id"]), bool(body["confirm"]))
     elif path == "/api/phrases":
         usercommands.set_phrases(str(body["id"]), body["phrases"])
     elif path == "/api/table":

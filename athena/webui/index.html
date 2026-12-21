@@ -165,10 +165,16 @@ function details(m) {
     el("summary", { textContent: `${m.commands.length} commande(s)` }),
     ...m.commands.map(c => el("div", { className: "card" },
       toggle("command", c.id, c.enabled, el("code", { textContent: c.id })),
+      confirmation(c),
       el("div", { className: "dim", textContent: state.languages.map(l => (c.phrases[l] || []).slice(0, 3).join(" · ")).filter(Boolean).join(" — ") }),
       extraPhrases(c))));
   node.ontoggle = () => node.open ? opened.add(m.id) : opened.delete(m.id);
   return node;
+}
+
+function confirmation(c) {
+  const box = el("input", { type: "checkbox", checked: c.confirm, onchange: () => act("/api/confirm", { id: c.id, confirm: box.checked }) });
+  return el("label", { className: "inline dim" }, box, "Demander « oui » avant d'exécuter");
 }
 
 function extraPhrases(c) {

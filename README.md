@@ -416,7 +416,8 @@ athena ui        # ouvre l'interface dans le navigateur (--no-browser pour n'aff
 - **Vocabulaire** : les mots mal entendus (comme `athena alias`), les noms propres et leur prononciation (comme
   `athena word`) et les surnoms d'applications (`app_aliases`).
 - **Modules** : activer ou désactiver un thème entier (fichiers, son, vidéo…)
-  ou une commande, et ajouter vos formulations à une commande livrée.
+  ou une commande, ajouter vos formulations à une commande livrée et choisir si elle demande « oui » avant d'agir
+  (les confirmations propres à une action — fichiers, boutons risqués d'une page — restent toujours demandées).
 - **Essayer une phrase** : quelle commande elle déclencherait, sans rien exécuter.
 
 `athena run` recharge les commandes à la phrase suivante, sans redémarrer.

@@ -388,3 +388,23 @@ def test_channel_name_written_in_one_word():
     assert [s["index"] for s in audio.select("stream de jimmy boy", found, dict(DEFAULTS))] == [1]
     assert audio.select("jimmy page", found, dict(DEFAULTS)) == []
 
+
+
+def confirmed(cid):
+    return next(c.confirm for c in commands.load_commands() if c.id == cid)
+
+
+def test_confirmation_is_chosen_per_command():
+    def shown(cid):
+        return next(c["confirm"] for m in ui.state(dict(DEFAULTS))["modules"] for c in m["commands"] if c["id"] == cid)
+
+    ui.post(dict(DEFAULTS), "/api/confirm", {"id": "volume.up", "confirm": True})
+    ui.post(dict(DEFAULTS), "/api/confirm", {"id": "system.poweroff", "confirm": False})
+    assert confirmed("volume.up") and not confirmed("system.poweroff")
+    assert shown("volume.up") and not shown("system.poweroff")
+    ui.post(dict(DEFAULTS), "/api/confirm", {"id": "volume.up", "confirm": False})   # retour à l'origine : rien à noter
+    assert commands.read_settings()["confirm"] == {"system.poweroff": False}
+    usercommands.toggle("module", "discord", False)   # un autre réglage ne l'efface pas
+    assert not confirmed("system.poweroff")
+    with pytest.raises(usercommands.Invalid):
+        usercommands.set_confirm("inconnue", True)
