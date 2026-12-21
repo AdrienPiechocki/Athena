@@ -1340,3 +1340,46 @@ def test_twitch_is_not_itch(monkeypatch):
                                                            {"title": "Discort", "url": "https://e.test/"}])
     execute(R["fr"].search("ouvre discort")[0], dict(DEFAULTS))            # la page exacte avant l'appli ressemblante
     assert spawned == [["xdg-open", "https://e.test/"]]
+
+
+def test_spoken_app_name_is_not_the_desktop_id(tmp_path, monkeypatch):
+    from athena import apps
+    from athena.executor import execute
+    (tmp_path / "io.itch.itch.desktop").write_text("[Desktop Entry]\nName=itch\n[Desktop Action x]\nName=Autre\n")
+    monkeypatch.setattr(apps, "_dirs", lambda: [tmp_path])
+    assert execute(R["fr"].search("ouvre itch")[0], dict(DEFAULTS), dry_run=True) == "J'ouvre itch"
+    assert apps.display_name("inconnu") == "inconnu"
+
+
+@pytest.mark.parametrize("title,blank", [
+    ("Mozilla Firefox", True), ("Nouvel onglet — Mozilla Firefox", True), ("New Tab - Brave", True),
+    ("Nouvel onglet - Personnel - Microsoft\u200b Edge", True), ("Radio DEV — Mozilla Firefox", False),
+    ("New Tab tricks - Blog — Mozilla Firefox", False), ("", False),
+])
+def test_blank_tab_title(title, blank):
+    from athena import browser
+    assert browser.is_blank_title(title) is blank
+
+
+@pytest.mark.parametrize("phrase", ["ouvre le marque page nextcloud", "cherche des chats dans le navigateur",
+                                    "ouvre nextcloud", "va sur nextcloud"])
+def test_page_replaces_blank_tab(monkeypatch, phrase):
+    from athena import bookmarks
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    spawned = []
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None, **k: None)
+    monkeypatch.setattr(bookmarks, "load", lambda key="": MARKS)
+    env = _env()
+    env.windows[0]["title"] = "Nouvel onglet — Mozilla Firefox"
+    execute(R["fr"].search(phrase)[0], dict(DEFAULTS), env=env)
+    keys = [c[1] for c in calls if c[0] == "keys"]
+    assert keys == ["ctrl+l", "Delete", "Return"] and not [a for a in spawned if a[0] != "notify-send"]
+    assert any(c[0] == "type" and c[1].startswith("https://") for c in calls)
+
+    env.windows[0]["title"] = "Radio — Mozilla Firefox"       # onglet occupé : nouvel onglet, comme avant
+    calls.clear()
+    execute(R["fr"].search(phrase)[0], dict(DEFAULTS), env=env)
+    assert not [c for c in calls if c[0] == "keys"] and spawned[-1][0] == "xdg-open"

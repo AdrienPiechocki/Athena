@@ -9,7 +9,7 @@ from datetime import datetime
 from urllib.parse import quote_plus
 
 from . import bookmarks, browser, context, files, windows
-from .apps import resolve_app
+from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import strip_accents
 
@@ -143,6 +143,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
                 return _err_msg(e, msgs)
             return msgs["focused"].format(app=context.pretty(w))
         argv = ["gtk-launch", app]
+        ctx["app"] = display_name(app)   # à l'oral, « itch » et non « io.itch.itch »
     elif cmd.builtin == "goto":
         return _goto(match, ctx, cfg, dry_run, env, msgs)
     elif cmd.builtin in ("describe_windows", "describe_active", "describe_tabs"):
@@ -229,6 +230,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         argv = [_fill(a, ctx) for a in cmd.exec]
     # builtin "say" (heure, date…) : rien à lancer
 
+    if argv and argv[-1].startswith(bookmarks.SCHEMES) \
+            and _into_blank_tab(argv[-1], browser.named(argv[0]), cfg, dry_run, env):
+        argv = None                     # chargée dans l'onglet vide : rien d'autre à ouvrir
     if argv:
         for pre in cmd.before:  # ex. « mets le volume à 30 » lève d'abord le mode muet
             pre = [_fill(a, ctx) for a in pre]
@@ -498,15 +502,48 @@ def _err_msg(e: windows.WindowError, msgs: dict) -> str:
     return m.format(app=e.app) if "{app}" in m else m
 
 
+def _into_blank_tab(url: str, wanted: str | None, cfg: dict, dry: bool, env: context.Context | None) -> bool:
+    """Si l'onglet affiché du navigateur visé est vide, y charge `url`. False : à ouvrir normalement."""
+    import time
+
+    found = env.target_browser(wanted or "") if env and env.windows else None
+    if not found or not browser.is_blank_title(found[1].get("title", "")):
+        return False
+    typing = False
+    try:
+        windows.window_action_wid("focus", found[1]["wid"], dry, cfg)
+        time.sleep(0 if dry else 0.3)
+        windows.keys("ctrl+l", cfg, dry)
+        typing = True
+        time.sleep(0 if dry else 0.2)
+        try:
+            windows.type_text(url, cfg, dry)
+        except windows.WindowError:           # caractère impossible à taper (AltGr) : presse-papiers
+            if not shutil.which("wl-copy") or not windows._paste(url, cfg, dry):
+                raise
+        time.sleep(0 if dry else 0.3)
+        windows.keys("Delete", cfg, dry)      # retire la complétion automatique proposée après l'adresse
+        windows.keys("Return", cfg, dry)
+        return True
+    except (windows.WindowError, OSError, subprocess.SubprocessError) as e:
+        print(f"  ! onglet vide non réutilisé : {e}")
+        if typing:
+            try:
+                windows.keys("Escape", cfg, dry)
+            except windows.WindowError:
+                pass
+        return False
+
+
 def _url_argv(url: str, wanted: str | None) -> list[str]:
     """Ouvre `url` dans le navigateur nommé, sinon dans le navigateur par défaut."""
     exe = next((x for x in browser.get(wanted).bins if shutil.which(x)), None) if wanted else None
     return [exe or "xdg-open", url]
 
 
-def _goto_bookmark(match: Match, spoken: str, dry: bool, msgs: dict) -> str:
+def _goto_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """« va sur X » sans fenêtre ni onglet : le marque-page qui contient TOUS les mots dits."""
-    return _open_bookmark(match, spoken, dry, None) or msgs["no_target"].format(target=spoken)
+    return _open_bookmark(match, spoken, cfg, dry, env) or msgs["no_target"].format(target=spoken)
 
 
 def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str | None:
@@ -517,18 +554,20 @@ def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Con
         if tab and score >= 1.0:
             sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
             return execute(sub, cfg, dry, env, tab=tab)
-    return _open_bookmark(match, spoken, dry, env.just_opened if env else None)
+    return _open_bookmark(match, spoken, cfg, dry, env)
 
 
-def _open_bookmark(match: Match, spoken: str, dry: bool, prefer: str | None) -> str | None:
+def _open_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None) -> str | None:
     """Ouvre le marque-page dans le navigateur nommé, sinon celui qu'on vient de lancer (`prefer`)."""
     name, wanted = browser.split_suffix(spoken)
-    wanted = wanted or prefer
+    wanted = wanted or (env.just_opened if env else None)
     marks = bookmarks.search(name, bookmarks.load(wanted or ""), limit=1, min_score=1.0)
     if not marks:
         return None
     argv = _url_argv(marks[0]["url"], wanted)
-    if dry:
+    if _into_blank_tab(marks[0]["url"], wanted, cfg, dry, env):
+        pass
+    elif dry:
         print("  [dry-run]", argv)
     else:
         subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -567,7 +606,7 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
                 wanted = browser.split_suffix(spoken)[1]
                 blind = {k for k, _ in env.browser_windows(wanted or "")} - {t.get("browser") for t in env.tabs}
                 if wanted is None or not blind or "browser.tab.goto" not in env.commands:
-                    return _goto_bookmark(match, spoken, dry, msgs)
+                    return _goto_bookmark(match, spoken, cfg, dry, env, msgs)
                 sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": spoken}, 1.0, match.phrase)
                 return execute(sub, cfg, dry, env)
             kind, obj = found

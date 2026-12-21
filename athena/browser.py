@@ -130,6 +130,19 @@ def default_key() -> str | None:
     return identify(r.stdout.strip().removesuffix(".desktop")) if r.returncode == 0 else None
 
 
+# -- onglet vide ---------------------------------------------------------------
+_BARE = {"mozilla firefox", "librewolf", "zen browser", "floorp", "waterfox"}   # titre d'une page vierge Gecko
+_APP_NAME = re.compile(r"\s+[-—–]\s+(mozilla firefox|google chrome|chromium|brave|vivaldi|opera|microsoft\W*edge"
+                       r"|librewolf|zen browser|floorp|waterfox|web)$")
+_BLANK = re.compile(r"(nouvel onglet|new tab|speed dial|page de demarrage|start page)( - .*)?")
+
+
+def is_blank_title(title: str) -> bool:
+    """La fenêtre affiche-t-elle un onglet vide ? (le fichier de session, en retard, ne peut pas le dire)"""
+    t = strip_accents(str(title).lower().replace("\u200b", "")).strip()
+    return t in _BARE or bool(_BLANK.fullmatch(_APP_NAME.sub("", t)))
+
+
 # -- raccourcis ----------------------------------------------------------------
 def tab_modifier(key: str) -> str:
     """Modificateur de « aller à l'onglet n »."""

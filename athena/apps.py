@@ -42,6 +42,22 @@ def desktop_entries() -> dict[str, list[str]]:
     return out
 
 
+def display_name(app_id: str) -> str:
+    """Nom à prononcer (« io.itch.itch » -> « itch ») : la ligne Name= du .desktop, sinon l'identifiant."""
+    for d in _dirs():
+        try:
+            lines = (d / f"{app_id}.desktop").read_text(errors="ignore").splitlines()
+        except OSError:
+            continue
+        in_entry = False
+        for line in lines:
+            if line.startswith("["):
+                in_entry = line.strip() == "[Desktop Entry]"
+            elif in_entry and line.startswith("Name="):
+                return line[5:].strip() or app_id
+    return app_id
+
+
 def _norm(s: str) -> str:
     return strip_accents(s.lower()).strip()
 

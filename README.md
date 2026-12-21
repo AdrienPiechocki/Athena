@@ -185,6 +185,9 @@ Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app
 - Si un Chromium n'écrit plus que ses sessions chiffrées, Athena repasse au parcours.
 - Les chiffres dans une combinaison (`alt+3`) désignent la touche physique de la rangée des chiffres.
 
+Recherche ou marque-page : si l'onglet affiché est vide (nouvel onglet), la page s'y charge au lieu d'en ouvrir un
+autre.
+
 ## Marque-pages
 
 « ouvre youtube » : faute d'application de ce nom, Athena affiche l'onglet, sinon ouvre le marque-page, qui contient
