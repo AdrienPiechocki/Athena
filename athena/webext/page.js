@@ -223,12 +223,14 @@ var athenaPage = (function () {
             continue;
           }
           const parent = node.parentElement;
-          if (!parent || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(parent.tagName) || !parent.checkVisibility()) continue;
+          if (!parent || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(parent.tagName) ||
+              !parent.checkVisibility({visibilityProperty: true, opacityProperty: true})) continue;   // menus fermés
           let box = parent;
           while (box.parentElement && view.getComputedStyle(box).display.startsWith("inline")) box = box.parentElement;
           if (box !== owner) {
             owner = box;
-            block = {doc, parts: [], text: "", caret: null, seen: shown && onScreen(box, view)};
+            block = {doc, parts: [], text: "", caret: null, seen: shown && onScreen(box, view),
+                     para: !!box.closest("p, blockquote"), menu: !!box.closest("nav, header, footer, aside")};
             found.push(block);
           }
           if (selection.anchorNode === node) block.caret = block.text.length + selection.anchorOffset;
@@ -240,7 +242,8 @@ var athenaPage = (function () {
       scan(document, true);
     }
     window.athenaTexts = found.filter((b) => b.text.trim()).slice(0, 2000);
-    return {ok: true, blocks: window.athenaTexts.map((b) => ({text: b.text.slice(0, 5000), caret: b.caret, seen: b.seen}))};
+    return {ok: true, blocks: window.athenaTexts.map((b) => ({text: b.text.slice(0, 5000), caret: b.caret, seen: b.seen,
+                                                        para: b.para, menu: b.menu}))};
   }
 
   function onScreen(e, view) {

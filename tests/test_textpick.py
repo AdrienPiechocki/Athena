@@ -38,3 +38,17 @@ def test_at_the_cursor_and_lines():
 ])
 def test_phrases(text, cmd):
     assert ids("youtube", text) == [cmd]
+
+
+# comme un article d'encyclopédie : menu, titre, puis le texte
+ARTICLE = [{"text": "About Wikipedia", "menu": True}, {"text": "Tour Verrier"},
+           {"text": "Coordonnées, hauteur, architecte et autres renseignements pratiques sur le bâtiment."},
+           {"text": "La tour Verrier est un mécanisme d'horlogerie monumental installé au centre de la ville.", "para": True},
+           {"text": "Depuis, la tour Verrier se visite tous les jours de l'année, sauf le lundi matin en hiver.", "para": True}]
+
+
+@pytest.mark.parametrize("said,expected", [   # demandes réellement entendues
+    ("premier sur wikipédia", 3), ("qui commence par la tour est un mécanisme", 3), ("tour verrier", 3),
+])
+def test_an_article(said, expected):
+    assert textpick.pick(ARTICLE, "paragraph", said)[0] == expected
