@@ -6,7 +6,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import bookmarks, browser, context, fileops, memory, vocabulary, web
+from . import bookmarks, browser, context, correction, fileops, memory, vocabulary, web
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -46,6 +46,8 @@ class Engine:
         self.wakes = [strip_accents(w.lower()) for w in cfg["wakewords"]]
         self.armed_until = 0.0
         self.followup_until = 0.0              # « maintenant, ouvre-le » sans redire « Athena »
+        self.previous: correction.Request | None = None   # la dernière demande, pour « je voulais dire … »
+        self.previous_at = 0.0
         self.queued: list[Match] = []          # suite d'une phrase composée, en attente d'une réponse
         self.pending: tuple[Match, float, context.Context] | None = None
 
@@ -245,7 +247,8 @@ class Engine:
             if found:
                 woke_lang = woke_lang or lang
                 rest[lang] = remainder
-            elif armed or (now < self.followup_until and self._is_followup(text)):
+            elif armed or (now < self.followup_until and self._is_followup(text)) \
+                    or (now < self.previous_at + self.cfg["followup_seconds"] and correction.is_correction(text)):
                 rest[lang] = text
         if not rest:
             return "ignored"
@@ -300,6 +303,12 @@ class Engine:
 
     def run_command(self, texts: dict[str, str]) -> str:
         texts = {l: memory.refer(normalize(t)) for l, t in texts.items()}
+        for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée
+            fixed = correction.correct(text, self.previous)
+            if fixed:
+                print(f"  correction de « {self.previous.text} » : « {fixed} »")
+                texts = {lang: fixed}
+                break
         self.queued = []
         fileops.STATUS["failed"] = False
         plan = self.plan_compound(texts)
@@ -313,6 +322,7 @@ class Engine:
         env = context.gather(self.cfg, self.registry)  # contexte relevé à chaque demande
         print(f"  {env.summary()}")
         print(f"  -> {match.command.id} {match.slots} (score {match.score}, « {match.phrase} »)")
+        self._note(texts.get(match.lang, ""), match)
         if match.command.confirm and not self.dry_run:
             self.pending = (match, time.monotonic() + self.cfg["confirm_seconds"], env)
             self.say(TXT[match.lang]["sure"], match.lang)
@@ -321,6 +331,11 @@ class Engine:
         if str(match.command.builtin).startswith(("fs_", "file_")):
             self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
         return "executed"
+
+    def _note(self, text: str, match: Match) -> None:
+        value = next((v for v in match.slots.values() if isinstance(v, str)), "")
+        self.previous = correction.Request(text, self.head_verb(match.phrase), value)
+        self.previous_at = time.monotonic()
 
     @staticmethod
     def _opened_browser(m: Match) -> str | None:
@@ -339,6 +354,7 @@ class Engine:
             env.page_next = i + 1 < len(plan) and str(plan[i + 1].command.builtin).startswith("page_")
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
+            self._note(f"{self.head_verb(m.phrase)} {next((v for v in m.slots.values() if isinstance(v, str)), '')}", m)
             said.append(execute(m, self.cfg, self.dry_run, env))
             if fileops.pending():   # une question attend sa réponse : la suite attendra
                 self.queued = plan[i + 1:]

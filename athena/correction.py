@@ -1,0 +1,71 @@
+"""Corriger la demande précédente : « je voulais dire la vidéo, pas le dossier », « non, je parlais de CyberRealm ».
+
+On garde le verbe et le reste de la demande, et on remplace ce qui a été mal compris.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .text import STOP, tokenize
+
+MARKERS = [m.split() for m in (
+    "non je voulais dire", "non je parlais de", "je voulais dire", "je voulais parler de", "je parlais de",
+    "je parle de", "je veux dire", "je disais", "j ai dit", "no i meant", "i meant", "i said")]
+# ce qu'est la chose, pas son nom
+SORTS = {"dossier", "video", "photo", "image", "fichier", "document", "film", "musique", "morceau", "chanson",
+         "folder", "file", "song", "onglet", "mail", "tab"}
+
+
+@dataclass
+class Request:
+    text: str      # la demande, telle qu'entendue
+    verb: str      # premier mot de la phrase reconnue (« ouvre », « va »…)
+    value: str     # la valeur extraite (nom d'application, de dossier…)
+
+
+def _marker(norm: list[str], woke: bool) -> int:
+    """Nombre de mots de la formule de correction au début, 0 s'il n'y en a pas. « non … » exige « Athena »."""
+    for m in sorted(MARKERS, key=len, reverse=True):
+        if norm[:len(m)] == m:
+            return len(m)
+    return 1 if woke and len(norm) > 1 and norm[0] in ("non", "no") else 0
+
+
+def is_correction(text: str, woke: bool = False) -> bool:
+    return bool(_marker(tokenize(text)[1], woke))
+
+
+def core(value: str) -> str:
+    """Le nom seul : « la vidéo de cyber realm dans le dossier vidéo » -> « cyber realm »."""
+    raw, norm = tokenize(value)
+    while norm and (norm[0] in STOP or norm[0] in SORTS):
+        raw, norm = raw[1:], norm[1:]
+    for i in range(1, len(norm)):
+        if norm[i] in ("dans", "in", "sur") or (norm[i] in ("de", "du") and norm[i + 1:i + 2] == ["dossier"]):
+            raw = raw[:i]
+            break
+    return " ".join(raw)
+
+
+def correct(text: str, previous: Request | None) -> str | None:
+    """La demande précédente corrigée ; None si `text` n'est pas une correction."""
+    raw, norm = tokenize(text)
+    skip = _marker(norm, True)
+    if not previous or not skip:
+        return None
+    raw, norm = raw[skip:], norm[skip:]
+    if "pas" in norm[1:]:                       # « la vidéo, pas le dossier »
+        raw, norm = raw[:norm.index("pas", 1)], norm[:norm.index("pas", 1)]
+    while norm and norm[0] in STOP:
+        raw, norm = raw[1:], norm[1:]
+    if not norm:
+        return None
+    old = core(previous.value)
+    if norm[0] in SORTS:                        # la nature change : « le dossier » -> « la vidéo »
+        sort, name = raw[0], core(" ".join(raw)) or old
+        verb = previous.verb if previous.verb in ("ouvre", "lance", "open", "supprime", "copie") else "ouvre"
+        return f"{verb} {'le' if norm[0] in ('dossier', 'fichier', 'document', 'film') else 'la'} {sort} {name}"
+    name = " ".join(raw)
+    if old and old in previous.text:
+        return previous.text.replace(old, name)
+    return f"{previous.verb} {name}"

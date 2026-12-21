@@ -1,0 +1,43 @@
+"""Corriger la demande précédente (phrases réellement entendues)."""
+import pytest
+
+from athena import correction, memory
+from athena.correction import Request
+from athena.engine import Engine
+from athena.commands import load_commands
+from athena.config import DEFAULTS
+from test_fileops import engine, home, opened, say  # noqa: F401  (mêmes outils)
+
+
+@pytest.mark.parametrize("previous,heard,expected", [
+    (Request("ouvre le dossier cyber realm dans le dossier vidéo", "ouvre", "cyber realm dans le dossier vidéo"),
+     "je voulais dire la vidéo cyber rime pas le dossier", "ouvre la vidéo cyber rime"),
+    (Request("lance la vidéo de sibérie hlm", "lance", "vidéo de sibérie hlm"),
+     "je parlais de cyber realm", "lance la vidéo de cyber realm"),
+    (Request("ouvre le dossier cyber realm", "ouvre", "cyber realm"), "non la vidéo pas le dossier",
+     "ouvre la vidéo cyber realm"),
+    (Request("va sur twitch", "va", "twitch"), "non je voulais dire youtube", "va sur youtube"),
+])
+def test_correct(previous, heard, expected):
+    assert correction.correct(heard, previous) == expected
+
+
+def test_nothing_to_correct():
+    assert correction.correct("je voulais dire bonjour", None) is None
+    assert correction.correct("monte le volume", Request("ouvre x", "ouvre", "x")) is None
+    assert not correction.is_correction("non merci") and correction.is_correction("non merci", woke=True)
+
+
+def test_the_real_conversation(home, engine, opened, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: None)
+    (home / ".config/user-dirs.dirs").write_text('XDG_VIDEOS_DIR="$HOME/Vidéos"\n')
+    (home / "Vidéos").mkdir()
+    for n in ("CyberRealm.mp4", "CyberRealm.fr.srt"):
+        (home / "Vidéos" / n).write_text("x")
+    video = str(home / "Vidéos/CyberRealm.mp4")
+    say(engine, "athena ouvre le dossier cyber realm dans le dossier vidéo")
+    assert opened == [video]
+    say(engine, "je voulais dire la vidéo cyber rime pas le dossier athena")
+    assert say(engine, "je parlais de cyber realm") == "executed"      # sans « Athena »
+    assert opened == [video] * 3
+    assert say(engine, "non merci") == "ignored"

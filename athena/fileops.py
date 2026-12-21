@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import time
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable
 
@@ -505,6 +506,23 @@ class _Op:
         _run(["xdg-open", str(path)], self.dry)
         return ""
 
+    def open_folder(self, words: list[str]) -> str:
+        """Le dossier ; à défaut, le fichier de ce nom dans le dossier cité (« le dossier X dans Vidéos »)."""
+        try:
+            return self.open(self.folder(words))
+        except Problem:
+            what, source = _split_source(words, self.roots)
+            if not source:
+                raise
+            found = find_entries(what, source, self.roots)
+            videos = [p for p in found if p.suffix.lower() in _KINDS_OF_MEDIA[("video", "film")][1]]
+            return self.pick(videos if len(videos) == 1 else found, self.open_file)
+
+    def open_file(self, path: Path) -> str:
+        memory.remember(path)
+        self.open(path)
+        return self.say("opening", name=path.name)
+
     def open_recalled(self, words: list[str]) -> str:
         """« ouvre-le » ; « ouvre le CV que tu as copié » : le plus récent en mémoire qui porte ces mots."""
         words = _strip_lead(words)
@@ -523,12 +541,14 @@ class _Op:
         for where in ([str(xdg_dirs()[key])], self.roots):
             found = [p for p in files.search(" ".join(name), where, limit=50) if p.suffix.lower() in extensions]
             if found:
-                def act(path: Path) -> str:
-                    memory.remember(path)
-                    self.open(path)
-                    return self.say("opening", name=path.name)
-
-                return self.pick(found, act)
+                return self.pick(found, self.open_file)
+        # nom écorché (« cyber rime » pour CyberRealm) : le plus ressemblant du dossier habituel
+        said, folder = "".join(name), xdg_dirs()[key]
+        close = [(SequenceMatcher(None, said, "".join(files._name_tokens(p.stem))).ratio(), p)
+                 for p in (folder.rglob("*") if folder.is_dir() else []) if p.suffix.lower() in extensions]
+        score, best = max(close, key=lambda c: c[0], default=(0, None))
+        if best and len(said) >= 5 and score >= 0.7:
+            return self.open_file(best)
         raise Problem("no_file", name=" ".join(name))
 
     def system(self, what: str) -> str:
@@ -576,7 +596,7 @@ def run(builtin: str, spoken: str, cfg: dict, lang: str, dry: bool, show: Callab
         if name in ("mkdir", "touch"):
             return op.create(words, directory=name == "mkdir")
         if name == "open":
-            return op.open(op.folder(words))
+            return op.open_folder(words)
         if name == "last":
             return op.open_recalled(words)
         if name == "lastdir":
