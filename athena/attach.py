@@ -19,6 +19,24 @@ _AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an 
 # « le fichier sélectionné » : celui de l'explorateur de fichiers, pas un fichier qui s'appellerait « sélectionné »
 SELECTED = re.compile(r"\b(?:(?:le|la|les|mon|ma|mes|ce) )?(?:fichiers?|documents?|photos?|images?|vid[ée]os?|pdf) "
                       r"s[ée]lectionn[ée]e?s?\b|\b(?:(?:the|my) )?selected (?:files?|documents?|pictures?)\b", re.I)
+# devant l'explorateur, « ce fichier » (ou « le fichier », sans nom) est celui qui est sélectionné
+# seulement après un de ces verbes : « ouvre ce fichier » garde son sens (le dernier fichier manipulé)
+_THIS = re.compile(r"\b(?P<verb>copie|duplique|d[ée]place|transf[èe]re|renomme|supprime|jette|mets|joins|attache|ajoute|envoie|"
+                   r"copy|move|rename|delete|trash|attach|send) (?:(?:ce|cet|cette) (?:fichier|document|photo|image|vid[ée]o|pdf)\b|"
+                   r"this (?:file|document)\b|(?:le|the) (?:fichier|file)(?=$| (?:et|puis|vers|dans|and|then|to|into)\b))", re.I)
+
+
+def pointed(text: str, env) -> str:
+    if not env or env.active_app not in situation.APPS["files"]:
+        return text
+
+    def said(m):
+        english = m["verb"].lower() in ("copy", "move", "rename", "delete", "trash", "attach", "send")
+        return f"{m['verb']} " + ("the selected file" if english else "le fichier sélectionné")
+
+    return _THIS.sub(said, text)
+
+
 _SEND_IT = (r"(?:(?:je (?:veux|voudrais) que )?tu (?:peux )?)?"
             r"(?:l['’ ] ?envo(?:ie|ies|yer)|envoies?[- ](?:le|la|les)) (?:à|a) (?P<name>[\w' -]+?)$")
 _IT = re.compile("^" + _SEND_IT, re.I)

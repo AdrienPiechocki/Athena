@@ -479,7 +479,9 @@ class Engine:
         return None
 
     def run_command(self, texts: dict[str, str]) -> str:
-        texts = {l: memory.refer(self._forward(self._attachments(normalize(t)))) for l, t in texts.items()}
+        env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
+        texts = {l: memory.refer(self._forward(self._attachments(attach.pointed(normalize(t), env))))
+                 for l, t in texts.items()}
         for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée
             fixed = correction.correct(text, self.previous)
             if fixed:
@@ -495,7 +497,6 @@ class Engine:
             self.say(TXT.get(lang, TXT["fr"])["cancel"], lang)
             return "cancelled"
         fileops.STATUS["failed"] = False
-        env = context.gather(self.cfg, self.registry)   # relevé AVANT de choisir : il départage
         kinds = situation.kinds(env)
         plan = self.plan_compound(texts, kinds)
         if plan:

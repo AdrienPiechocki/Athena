@@ -31,3 +31,16 @@ def test_copy_selected(scene, capsys):
 def test_pronoun_needs_a_copied_file(scene):
     assert attach.pronoun("envoie le à antonin") == "envoie le à antonin"
     assert attach.pronoun("envoie le message à antonin") == "envoie le message à antonin"
+
+
+@pytest.mark.parametrize("said", ["copie ce fichier", "copie le fichier"])
+def test_this_file_in_the_file_manager(scene, said, capsys):
+    Engine(dict(DEFAULTS), load_commands(), dry_run=True).run_command({"fr": said})
+    out = capsys.readouterr().out
+    assert "J'ai copié rapport final.pdf" in out and "Vers quel dossier" not in out
+
+
+def test_this_file_elsewhere_is_left_alone():
+    assert attach.pointed("copie ce fichier", context.Context()) == "copie ce fichier"
+    dolphin = context.Context(active={"app_id": "org.kde.dolphin"})
+    assert attach.pointed("ouvre ce fichier", dolphin) == "ouvre ce fichier"
