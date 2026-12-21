@@ -71,6 +71,7 @@ _SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "do
 _STREAM = re.compile(r"^(?:l[ea] |the )?(?:stream|live|cha[iî]ne|channel) (?:de |d |of )?(.+)", re.I)
 _PLAYERS = context.PLAYERS
 _LOCAL = re.compile(r"\s*(?:(?:de|sur) (?:l ordinateur|mon ordinateur|la machine)|en local|on (?:my|the) computer)$")
+DICTATE_SECONDS = 30   # le temps d'entendre la question puis de dire son message
 BEFORE: list = []    # accroches des extensions : f(match, cfg, dry, env, msgs) -> réponse ou None
 VIEWERS: list = []   # titres de visionneuses intégrées à une page
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
@@ -354,7 +355,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             contact, message = windows.split_contact(str(ctx[name]), cfg.get(spec["split_contact"]) or {})
             if not contact:
                 return msgs["no_contact"]
-            if not message:
+            if not message:   # « Quel message ? » : la phrase suivante, sans « Athena », est ce message
+                said, slot = str(ctx[name]), name
+                fileops._ask("dictate", lang, DICTATE_SECONDS, run=lambda text: execute(
+                    replace(match, slots={**match.slots, slot: f"{said} {text}"}), cfg, dry_run, env))
                 return msgs["no_message"]
             ctx["contact"], ctx["message"] = contact, message
             continue

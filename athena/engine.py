@@ -456,6 +456,23 @@ class Engine:
         lang = question["lang"]
         replies = [self.split_wake(normalize(t)) for t in texts.values() if t]
         words = {w for _, t in replies for w in tokenize(t)[1]}
+        if question["kind"] == "dictate":   # tout ce qui est dit est le message, « non » compris
+            said = texts.get(self.cfg["languages"][0], "").strip()
+            woke, rest = self.split_wake(normalize(said))
+            if woke:                        # « Athena … » : une autre demande
+                fileops.clear()
+                return None
+            heard = set(tokenize(rest)[1])
+            if not heard:
+                return "ignored"
+            write = question["run"]
+            fileops.clear()                 # vide aussi `question`, qui est l'attente elle-même
+            if heard <= {"annule", "annuler", "non", "rien", "laisse", "tomber", "cancel"}:
+                self.say(TXT[lang]["cancel"], lang)
+                return "cancelled"
+            self.say(write(said), lang)
+            self._resume()
+            return "executed"
         if words & NO:
             fileops.clear()
             self.say(TXT[lang]["cancel"], lang)
