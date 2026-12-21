@@ -8,7 +8,7 @@ import subprocess
 import time
 from datetime import datetime
 from difflib import SequenceMatcher
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote, quote_plus, urlparse
 
 from . import appui, audio, bookmarks, browser, context, fileops, files, memory, situation, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
@@ -31,7 +31,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -47,7 +47,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -127,6 +127,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "site_search":
         return _site_search(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "search_clear":
+        return _clear_search(lang, cfg, dry_run, msgs)
 
     if cmd.builtin == "test_notification":
         if not shutil.which("notify-send"):
@@ -1033,40 +1036,67 @@ def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kin
     return web.click_item(hit, lang, cfg, safe=kind == "file") if hit else None
 
 
+def _open_url(url: str, dry: bool) -> None:
+    if dry:
+        print("  [dry-run]", ["xdg-open", url])
+    else:
+        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _nextcloud_search(match: Match, query: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """La recherche de Nextcloud Fichiers a sa propre adresse (version 32 et plus) : aucun champ à deviner."""
+    is_cloud = lambda p: "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()
+    tabs = [t for t in (env.tabs if env and env.windows else []) if is_cloud(t)]
+    urls = [str(p.get("url", "")) for p in [*tabs, *(m for m in bookmarks.load("") if is_cloud(m))]]
+    base = next((m[1] for u in urls if (m := re.match(r"(https?://.+?(?:/index\.php)?)/apps/", u))),
+                next((u.rstrip("/") for u in urls if u.startswith("http")), ""))
+    if not base:
+        return msgs["no_target"].format(target="Nextcloud")
+    url = f"{base}/apps/files/search?query={quote(query)}"
+    in_front = bool(env and env.active and "nextcloud" in situation.kinds(env))
+    if not in_front and tabs and "browser.tab.goto" in env.commands:
+        sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tabs[0]["title"]}, 1.0, match.phrase)
+        execute(sub, cfg, dry, env, tab=tabs[0])
+    if dry:
+        print("  [dry-run] adresse :", url)
+    elif not ((in_front or tabs) and web.navigate(url)):   # pas d'onglet, ou pas d'extension
+        _open_url(url, dry)
+    return _fill(match.command.say[match.lang], {"query": query})
+
+
 def _site_search(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
-    """Cherche dans la page affichée ; « sur nextcloud » : d'abord son onglet (ou son marque-page)."""
-    query, everywhere = str(match.slots["query"]), match.command.engine == "nextcloud"
-    on_it = bool(env and env.active and browser.named(env.active_app) is not None
-                 and (not everywhere or "nextcloud" in situation.kinds(env)))
-    opened = False
-    if everywhere and not on_it:
-        is_cloud = lambda p: "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()
-        tab = next((t for t in (env.tabs if env and env.windows else []) if is_cloud(t)), None)
-        mark = next((m for m in bookmarks.load("") if is_cloud(m)), None)
-        if tab and "browser.tab.goto" in env.commands:
-            sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
-            execute(sub, cfg, dry, env, tab=tab)
-        elif mark:
-            opened = True
-            argv = ["xdg-open", mark["url"]]
-            if dry:
-                print("  [dry-run]", argv)
-            else:
-                subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True)
-        else:
-            return msgs["no_target"].format(target="Nextcloud")
-    elif not everywhere and env and env.backend and not env.browser_windows():
+    """« … sur nextcloud » par son adresse ; « … sur la page » par le champ de recherche affiché."""
+    query = str(match.slots["query"])
+    if match.command.engine == "nextcloud":
+        return _nextcloud_search(match, query, cfg, dry, env, msgs)
+    if env and env.backend and not env.browser_windows():
         return msgs["no_browser"]
     said = _fill(match.command.say[match.lang], {"query": query})
     if dry:
         print("  [dry-run] recherche dans la page :", query)
         return said
-    end = time.monotonic() + (10 if opened else 3)   # une page qu'on vient d'ouvrir se charge
-    while (found := web.search(query, everywhere)) != "ok" and time.monotonic() < end:
-        time.sleep(0.5)
+    found = web.search(query)
     fileops.STATUS["failed"] = found != "ok"
     return said if found == "ok" else msgs["no_field" if found == "none" else "no_ext"]
+
+
+_CLEAR = re.compile(r"(?i)^(effacer|fermer) la recherche|^(clear|close) search")
+
+
+def _clear_search(lang: str, cfg: dict, dry: bool, msgs: dict) -> str:
+    """Le bouton « Effacer la recherche » de la page ; sinon la page d'avant, si elle montre des résultats."""
+    if dry:
+        print("  [dry-run] retirer la recherche")
+        return ""
+    button = next((x for x in web.items() if _CLEAR.search(x["label"])), None)
+    if button:
+        return web.click_item(button, lang, cfg)
+    title = str(web.request({"action": "scroll", "to": "none"})[1] or {})
+    if re.search(r"(?i)search|recherche|results\?|- youtube", title):
+        web.run("page_back", "", lang, dry, cfg)
+        return ""
+    return msgs["no_search"]
 
 
 def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:

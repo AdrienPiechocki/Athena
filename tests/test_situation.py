@@ -320,13 +320,31 @@ def test_search_a_site(scene, text, cmd, query):
     assert got == cmd and slots["query"].endswith(query)
 
 
-def test_search_on_nextcloud_goes_to_its_tab_first(desk, monkeypatch):
+def test_search_on_nextcloud_loads_its_search_address(desk, monkeypatch):
     from athena import web
     asked = []
-    monkeypatch.setattr(web, "search", lambda q, everywhere=False: asked.append((q, everywhere)) or "ok")
-    monkeypatch.setattr(web, "activate", lambda *a: True)
+    monkeypatch.setattr(web, "navigate", lambda url: asked.append(url) or True)
+    monkeypatch.setattr(web, "search", lambda *a: pytest.fail("aucun champ à deviner"))
     here = env("youtube")
     here.active["title"] = "Fichiers - Nextcloud — Mozilla Firefox"
+    here.tabs = [{"title": "Fichiers - Nextcloud", "url": "https://cloud.example/index.php/apps/files/files/62",
+                  "browser": "firefox", "pos": 1, "window": 0}]
     e = Engine(dict(DEFAULTS), CMDS)
-    assert "Nextcloud" in execute(e.best_match({"fr": "recherche rapport sur nextcloud"}), e.cfg, False, here)
-    assert asked == [("rapport", True)]
+    assert "Nextcloud" in execute(e.best_match({"fr": "recherche pancakes à la banane sur nextcloud"}), e.cfg, False, here)
+    assert asked == ["https://cloud.example/index.php/apps/files/search?query=pancakes%20%C3%A0%20la%20banane"]
+
+
+@pytest.mark.parametrize("text", ["retire la recherche", "efface la recherche", "supprime la recherche"])
+def test_clear_a_search_is_not_a_search(text):
+    for scene in ("youtube", "konsole"):
+        assert ids(scene, text) == ["page.search_clear"]
+
+
+def test_clear_search_clicks_the_button_of_the_page(monkeypatch):
+    from athena import web
+    clicked = []
+    monkeypatch.setattr(web, "items", lambda: [{"label": "Rechercher des contacts"}, {"label": "Effacer la recherche"}])
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "")
+    e = Engine(dict(DEFAULTS), CMDS)
+    execute(e.best_match({"fr": "retire la recherche"}), e.cfg, False, env("youtube"))
+    assert clicked == ["Effacer la recherche"]

@@ -139,7 +139,8 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 
 | Devant | Vous dites | Effet |
 |---|---|---|
-| Nextcloud | « cherche … » | la recherche de Nextcloud |
+| Nextcloud | « cherche … » | la recherche de Fichiers, partout (Nextcloud 32 ou plus) |
+| un navigateur | « retire la recherche » | le bouton « Effacer la recherche », sinon la page précédente |
 | YouTube | « cherche … », « suivant » | recherche sur YouTube, vidéo suivante |
 | Wikipédia, carte | « cherche … » | recherche sur ce site |
 | YouTube, Twitch, Netflix | « mets en pause », « lecture », « plein écran » | la vidéo, pas le lecteur du système |

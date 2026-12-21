@@ -190,9 +190,11 @@ var athenaPage = (function () {
     const isSearch = (i) => i.type === "search" || i.getAttribute("role") === "searchbox" || i.name === "q" ||
       norm([i.placeholder, i.getAttribute("aria-label"), i.name, i.id].join(" "))
         .some((w) => /^(search|recherch|cherch|filtr)/.test(w));
-    const fields = () => [...document.querySelectorAll("input, textarea")]
+    // le menu des contacts de Nextcloud (« Rechercher des contacts ») n'est pas la recherche de la page
+    const people = (e) => e.closest("#contactsmenu, .contactsmenu") || norm(label(e) + " " + e.placeholder).includes("contacts");
+    const fields = () => [...document.querySelectorAll("input, textarea")].filter((i) => !people(i))
       .filter((i) => !["password", "hidden", "checkbox", "radio", "email"].includes(i.type) && visible(i) && isSearch(i));
-    const open = [...document.querySelectorAll(OPEN)].find(visible);
+    const open = [...document.querySelectorAll(OPEN)].find((e) => visible(e) && !people(e));
     // la recherche globale d'abord : le champ d'un dossier ne filtre que ce dossier
     let field = !(req.global && open) && fields()[0];
     if (!field && open) {
