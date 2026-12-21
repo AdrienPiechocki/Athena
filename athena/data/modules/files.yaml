@@ -149,3 +149,24 @@ commands:
   steps: [{keys: "alt+Left"}]
   when:
     files: {fr: ["retour", "reviens en arrière"], en: ["go back", "back"]}
+
+# Devant l'explorateur : « le septième fichier » est celui du dossier affiché, rangé par nom.
+- id: fs.nth_file
+  builtin: file_nth
+  engine: file
+  slots: {what: {type: rest, ordinal: true, joined: true}}
+  when:
+    files: {fr: ["ouvre le {what} fichier", "lance le {what} fichier", "ouvre {what} fichier"], en: ["open the {what} file"]}
+  phrases:
+    fr: ["ouvre le {what} fichier du dossier"]
+    en: ["open the {what} file of the folder"]
+
+- id: fs.nth_dir
+  builtin: file_nth
+  engine: dir
+  slots: {what: {type: rest, ordinal: true, joined: true}}
+  when:
+    files: {fr: ["ouvre le {what} dossier", "va dans le {what} dossier", "ouvre {what} dossier"], en: ["open the {what} folder"]}
+  phrases:
+    fr: ["ouvre le {what} sous dossier"]
+    en: ["open the {what} subfolder"]

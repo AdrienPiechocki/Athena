@@ -33,7 +33,8 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}", "no_choice": "Je ne connais pas le choix {value}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_selection": "Rien n'est sélectionné", "one_file": "Sélectionnez un seul fichier", "copied_file": "J'ai copié {name}", "files": "{count} fichiers", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_selection": "Rien n'est sélectionné", "one_file": "Sélectionnez un seul fichier", "copied_file": "J'ai copié {name}", "files": "{count} fichiers", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_ext": "L'extension Athena de Firefox ne répond pas",
+           "opened": "J'ouvre {name}", "short_folder": "Il n'y en a pas autant dans ce dossier", "no_shown": "Je ne sais pas quel dossier est affiché"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -49,7 +50,8 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}", "no_choice": "I don't know the choice {value}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_selection": "Nothing is selected", "one_file": "Select a single file", "copied_file": "I copied {name}", "files": "{count} files", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_selection": "Nothing is selected", "one_file": "Select a single file", "copied_file": "I copied {name}", "files": "{count} files", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_ext": "The Athena extension in Firefox is not answering",
+           "opened": "Opening {name}", "short_folder": "There aren't that many in this folder", "no_shown": "I don't know which folder is shown"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -297,6 +299,15 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             if base and fileops.open_below(spoken, base, dry_run):
                 fileops.STATUS["failed"] = False
                 return ""
+
+    if cmd.builtin == "file_nth":
+        title = str(env.active.get("title", "")) if env and env.active and "files" in situation.kinds(env) else ""
+        base = fileops.shown_dir(re.split(r"\s[-—–]\s", title)[0].strip(), cfg["search_roots"]) if title else None
+        path = base and fileops.nth(base, str(match.slots["what"]), cmd.engine == "dir", dry_run)
+        fileops.STATUS["failed"] = not path
+        if not base:
+            return msgs["no_shown"]
+        return msgs["opened"].format(name=path.name) if path else msgs["short_folder"]
 
     if cmd.builtin == "file_open_named" and not dry_run:   # « ouvre le fichier X » : affiché devant vous ?
         said = _on_page(str(match.slots.get("query", "")), cfg, env, lang, "file")

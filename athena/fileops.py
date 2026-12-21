@@ -238,6 +238,27 @@ def open_below(spoken: str, base: Path, dry: bool) -> bool:
     return True
 
 
+def nth(base: Path, spoken: str, folders: bool, dry: bool) -> Path | None:
+    """Le Nième dossier ou fichier de `base`, rangés par nom comme l'explorateur les montre d'ordinaire."""
+    words = [w for w in tokenize(spoken)[1] if w not in LEAD]
+    last = words in (["dernier"], ["derniere"], ["last"])
+    n = None if last else spoken_number(spoken)
+    natural = lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", strip_accents(p.name.lower()))]
+    try:
+        shown = sorted((p for p in base.iterdir() if not p.name.startswith(".") and p.is_dir() == folders), key=natural)
+    except OSError:
+        return None
+    if not shown or not (last or n and n <= len(shown)):
+        return None
+    path = shown[-1 if last else n - 1]
+    if folders:
+        LAST_DIR[:] = [path]
+    else:
+        memory.remember(path)
+    _run(["xdg-open", str(path)], dry)
+    return path
+
+
 def find_dir(words: list[str], roots: list[str]) -> Path | None:
     """Dossier désigné : dossier XDG, dossier personnel, sinon un dossier portant exactement ces mots."""
     words = _strip_lead(words, FOLDER_WORDS)

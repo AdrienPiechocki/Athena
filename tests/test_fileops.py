@@ -296,3 +296,25 @@ def test_a_folder_of_the_music_in_the_explorer(engine, tmp_path, monkeypatch):  
     find = lambda text: fileops.find_dir(text.split(), [str(tmp_path)])
     assert find("playlist des musiques") == tmp_path / "Musique/Playlist"
     assert find("salle des fêtes") == tmp_path / "Salle des fêtes"   # « des » dans un nom reste un nom
+
+
+@pytest.mark.parametrize("said,cmd", [   # la première : réellement entendue
+    ("ouvre le septième fichier", "fs.nth_file"), ("ouvre le premier fichier", "fs.nth_file"),
+    ("ouvre le dernier fichier", "fs.last"), ("ouvre le troisième dossier", "fs.nth_dir"),   # « dernier » : inchangé
+    ("ouvre le fichier rapport", "files.open_named"), ("ouvre le dossier playlist", "fs.open"),
+    ("ouvre le deuxième", "files.open_nth"),
+])
+def test_nth_in_the_shown_folder(engine, said, cmd):
+    assert engine.best_match({"fr": said}, ("files", "window")).command.id == cmd
+
+
+def test_nth_is_counted_by_name(tmp_path, monkeypatch):
+    for name in ("piste 10.mp3", "Piste 2.mp3", "piste 1.mp3", ".cache"):
+        (tmp_path / name).write_text("")
+    (tmp_path / "Album").mkdir()
+    monkeypatch.setattr(fileops, "_run", lambda args, dry: None)
+    monkeypatch.setattr(fileops, "LAST_DIR", [])
+    assert fileops.nth(tmp_path, "deuxième", False, False).name == "Piste 2.mp3"
+    assert fileops.nth(tmp_path, "dernier", False, False).name == "piste 10.mp3"
+    assert fileops.nth(tmp_path, "premier", True, False).name == "Album"
+    assert fileops.nth(tmp_path, "septième", False, False) is None
