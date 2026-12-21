@@ -875,6 +875,7 @@
 - id: media.video_play        # la vidéo affichée dans le navigateur
   when:
     video: {fr: ["lecture", "joue", "reprends"], en: ["play", "resume"]}
+    watching: {fr: ["lecture", "joue", "reprends"], en: ["play", "resume"]}
   builtin: video_play
   phrases:
     fr: ["joue la vidéo", "lance la vidéo", "lis la vidéo", "démarre la vidéo", "mets la vidéo", "reprends la vidéo",
@@ -886,6 +887,7 @@
 - id: media.video_pause
   when:
     video: {fr: ["pause", "mets pause", "mets en pause", "arrête"], en: ["pause", "stop"]}
+    watching: {fr: ["pause", "mets pause", "mets en pause", "arrête"], en: ["pause", "stop"]}
   builtin: video_pause
   phrases:
     fr: ["mets la vidéo en pause", "pause la vidéo", "arrête la vidéo", "stoppe la vidéo"]
@@ -1053,7 +1055,8 @@
   say: {fr: "Mail prêt pour {address}. Dites envoie le mail pour l'envoyer", en: "Email ready for {address}. Say send the email to send it"}
   phrases:
     fr: ["envoie un mail à {text}", "écris un mail à {text}", "prépare un mail pour {text}", "rédige un mail à {text}",
-         "envoie un mail de {text}", "écris un mail de {text}", "envoie un courriel à {text}"]
+         "envoie un mail de {text}", "écris un mail de {text}", "envoie un courriel à {text}",
+         "prépare un nouveau mail pour {text}", "écris un nouveau mail à {text}", "nouveau mail pour {text}"]
     en: ["send an email to {text}", "write an email to {text}", "draft an email to {text}", "compose an email to {text}"]
 
 - id: mail.send
@@ -1061,3 +1064,176 @@
   phrases:
     fr: ["envoie le mail", "envoie ce mail", "envoie mon mail", "envoie le courriel"]
     en: ["send the email", "send this email", "send my email"]
+
+- id: mail.subject
+  builtin: mail_compose
+  engine: subject
+  slots: {text: {type: text, joined: true}}
+  say: {fr: "Objet ajouté", en: "Subject set"}
+  phrases:
+    fr: ["mets {text} en objet", "mets {text} en objet du mail", "écris {text} en objet", "écris {text} en objet du mail",
+         "ajoute {text} en objet"]
+    en: ["set the subject to {text}"]
+
+- id: mail.trim                  # ce qui suit le curseur dans le brouillon (souvent la signature)
+  builtin: mail_compose
+  engine: rest
+  say: {fr: "C'est effacé", en: "Removed"}
+  phrases:
+    fr: ["supprime le reste du mail", "efface le reste du mail", "supprime la suite du mail", "efface la suite du mail",
+         "supprime le reste", "efface le reste"]
+    en: ["delete the rest of the email", "remove the rest of the email"]
+
+- id: mail.signature
+  builtin: mail_compose
+  engine: signature
+  say: {fr: "Signature effacée", en: "Signature removed"}
+  phrases:
+    fr: ["supprime la signature", "efface la signature", "enlève la signature", "retire la signature"]
+    en: ["remove the signature", "delete the signature"]
+
+# --- Pendant une vidéo ---
+- id: video.skip_forward
+  builtin: video_forward
+  when: {watching: {fr: ["avance", "avance un peu"], en: ["forward", "skip ahead"]}}
+  phrases:
+    fr: ["avance un peu la vidéo"]
+    en: ["skip ahead a bit"]
+
+- id: video.skip_back
+  builtin: video_back
+  when: {watching: {fr: ["recule", "recule un peu", "reviens en arrière"], en: ["back up", "go back a bit"]}}
+  phrases:
+    fr: ["recule un peu la vidéo"]
+    en: ["rewind a bit"]
+
+# --- Pendant une rédaction (le curseur est dans un texte) ---
+- id: writing.newline        # maj+Entrée : va à la ligne sans envoyer le message
+  steps: [{keys: "shift+Return"}]
+  when: {writing: {fr: ["à la ligne", "nouvelle ligne", "retour à la ligne", "va à la ligne"], en: ["new line"]}}
+  phrases:
+    fr: ["reviens à la ligne"]
+    en: ["start a new line"]
+
+- id: writing.paragraph
+  steps: [{keys: "shift+Return"}, {keys: "shift+Return"}]
+  when: {writing: {fr: ["nouveau paragraphe", "saute une ligne"], en: ["new paragraph"]}}
+  phrases:
+    fr: ["commence un nouveau paragraphe"]
+    en: ["start a new paragraph"]
+
+- id: writing.delete_word
+  steps: [{keys: "ctrl+BackSpace"}]
+  when: {writing: {fr: ["efface le mot", "efface le dernier mot", "supprime le dernier mot", "supprime le mot"], en: ["delete the last word", "delete word"]}}
+  phrases:
+    fr: ["efface le dernier mot tapé"]
+    en: ["delete the last typed word"]
+
+- id: writing.undo
+  steps: [{keys: "ctrl+z"}]
+  when: {writing: {fr: ["annule ça", "défais ça", "annule la frappe"], en: ["undo", "undo that"]}}
+  phrases:
+    fr: ["annule la dernière frappe"]
+    en: ["undo the typing"]
+
+# --- La sélection et le presse-papiers ---
+- id: selection.copy
+  builtin: selection_copy
+  say: {fr: "Copié", en: "Copied"}
+  phrases:
+    fr: ["copie", "copie ça", "copie la sélection", "copie le texte", "copie le texte sélectionné", "copie ma sélection"]
+    en: ["copy", "copy this", "copy that", "copy the selection", "copy the selected text"]
+
+- id: selection.read
+  builtin: selection_read
+  phrases:
+    fr: ["lis la sélection", "lis ça", "lis-moi ça", "lis le texte sélectionné", "lis-moi la sélection"]
+    en: ["read the selection", "read this", "read me the selected text"]
+
+- id: selection.paste
+  steps: [{keys: "ctrl+v"}]
+  by_app: {konsole: [{keys: "ctrl+shift+v"}], kitty: [{keys: "ctrl+shift+v"}], alacritty: [{keys: "ctrl+shift+v"}], foot: [{keys: "ctrl+shift+v"}], wezterm: [{keys: "ctrl+shift+v"}], ghostty: [{keys: "ctrl+shift+v"}], ptyxis: [{keys: "ctrl+shift+v"}], kgx: [{keys: "ctrl+shift+v"}]}
+  phrases:
+    fr: ["colle", "colle ça", "colle ici", "colle le texte"]
+    en: ["paste", "paste it", "paste here"]
+
+- id: selection.cut
+  steps: [{keys: "ctrl+x"}]
+  phrases:
+    fr: ["coupe la sélection", "coupe le texte sélectionné"]
+    en: ["cut the selection", "cut the selected text"]
+
+- id: selection.all
+  steps: [{keys: "ctrl+a"}]
+  by_app: {konsole: [{keys: "ctrl+shift+a"}], kitty: [{keys: "ctrl+shift+a"}], alacritty: [{keys: "ctrl+shift+a"}], foot: [{keys: "ctrl+shift+a"}], wezterm: [{keys: "ctrl+shift+a"}], ghostty: [{keys: "ctrl+shift+a"}], ptyxis: [{keys: "ctrl+shift+a"}], kgx: [{keys: "ctrl+shift+a"}]}
+  phrases:
+    fr: ["sélectionne tout", "tout sélectionner", "sélectionne tout le texte"]
+    en: ["select all", "select everything"]
+
+# --- Sélectionner un mot, une phrase, un paragraphe ---
+- id: select.word
+  builtin: select_text
+  engine: word
+  phrases:
+    fr: ["sélectionne le mot"]
+    en: ["select the word"]
+
+- id: select.word_which
+  builtin: select_text
+  engine: word
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne le mot {what}", "sélectionne le {what} mot", "surligne le mot {what}"]
+    en: ["select the word {what}", "select the {what} word", "highlight the word {what}"]
+
+- id: select.sentence
+  builtin: select_text
+  engine: sentence
+  phrases:
+    fr: ["sélectionne la phrase"]
+    en: ["select the sentence"]
+
+- id: select.sentence_which
+  builtin: select_text
+  engine: sentence
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne la phrase {what}", "sélectionne la {what} phrase", "surligne la phrase {what}"]
+    en: ["select the sentence {what}", "select the {what} sentence", "highlight the sentence {what}"]
+
+- id: select.paragraph
+  builtin: select_text
+  engine: paragraph
+  phrases:
+    fr: ["sélectionne le paragraphe"]
+    en: ["select the paragraph"]
+
+- id: select.paragraph_which
+  builtin: select_text
+  engine: paragraph
+  slots: {what: {type: text, joined: true}}
+  phrases:
+    fr: ["sélectionne le paragraphe {what}", "sélectionne le {what} paragraphe", "surligne le paragraphe {what}"]
+    en: ["select the paragraph {what}", "select the {what} paragraph", "highlight the paragraph {what}"]
+
+# --- Le volume de la musique, par le contrôleur multimédia (sans « {source} ») ---
+- id: music.volume.set
+  builtin: stream_set
+  slots: {level: {type: int, min: 0, max: 100}}
+  say: {fr: "Musique à {level} pour cent", en: "Music at {level} percent"}
+  phrases:
+    fr: ["mets la musique à {level}", "musique à {level}", "règle la musique sur {level}", "monte la musique à {level}",
+         "baisse la musique à {level}"]
+    en: ["set the music to {level}", "music at {level}"]
+
+- id: music.volume.up
+  builtin: stream_up
+  phrases:
+    fr: ["monte la musique", "augmente la musique", "monte un peu la musique", "musique plus fort"]
+    en: ["turn up the music", "music louder"]
+
+- id: music.volume.down
+  builtin: stream_down
+  phrases:
+    fr: ["baisse la musique", "diminue la musique", "baisse un peu la musique", "musique moins fort"]
+    en: ["turn down the music", "music quieter"]

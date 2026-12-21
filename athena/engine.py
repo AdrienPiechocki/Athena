@@ -8,7 +8,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import appui, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web
+from . import appui, bookmarks, browser, context, correction, delay, fileops, memory, situation, vocabulary, web, windows
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -24,13 +24,17 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
-DICTATED = ("web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write", "mail_write")
+DICTATED = ("web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write", "mail_write", "mail_compose", "select_text")
 # noms de boutons courants : entendus tels quels, on ne les échange pas contre un nom de la page
 UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "precedente", "fermer", "retour", "valider",
             "annuler", "supprimer", "enregistrer", "telecharger", "partager", "accueil", "menu", "parametres", "connexion",
             "reply", "send", "next", "previous", "close", "back", "save", "download", "share", "home", "settings"}
+WRITE = re.compile(r"^(?:écri[stv]\w*|write)\b", re.I)
+# « envoie un MAIL à … message … » : le mot « message » ne doit pas en faire un message Discord
+NEW_MAIL = re.compile(r"^\S+ (?:un|a|an) (?:nouveau |new )?(?:mail|courriel|e-?mail)\b", re.I)
+AS_SUBJECT = re.compile(r"\b(?:en|comme) objet\b|\bsubject\b", re.I)   # sinon « … objet x » est un nouveau mail
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
-ADDRESSED = re.compile(r"\b(?:écris|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
+ADDRESSED = re.compile(r"\b(?:écri[st]|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
 CLOSE_IT = (["ferme"], ["ferme", "la"], ["ferme", "le"], ["ferme", "les"], ["ferme", "ca"], ["close", "it"])
@@ -111,7 +115,8 @@ class Engine:
         if not r or not text:
             return None
         ok = self.cfg["threshold"]
-        found = r.search(text)
+        found = [m for m in r.search(text) if (m.command.id != "mail.subject" or AS_SUBJECT.search(text))
+                 and not (m.command.id.startswith("discord.") and NEW_MAIL.search(text))]
         general = replace(found[0], kinds=kinds) if found and found[0].score >= ok else None
         for kind in kinds:
             if kind == "mail" and time.monotonic() - self.searched_at < self.cfg["followup_seconds"]:
@@ -125,7 +130,17 @@ class Engine:
                 continue
             if not general or (m.score, m.matched) >= (general.score, general.matched):
                 return replace(m, kinds=kinds)
-        return general
+        return self._dictation(general, text)
+
+    def _dictation(self, match: Match | None, text: str) -> Match | None:
+        """« écris coucou » : ni « à », ni contact connu — ce n'est pas un message pour « coucou », mais une saisie."""
+        if not match or match.command.id != "discord.write" or not WRITE.search(text) or ADDRESSED.search(text) \
+                or "window.type" not in self.registry:
+            return match
+        value = str(match.slots.get("text", ""))
+        if windows.split_contact(value, self.cfg.get("contacts") or {})[0]:
+            return match
+        return replace(match, command=self.registry["window.type"], slots={"text": value})
 
     def best_match(self, texts: dict[str, str], kinds: tuple[str, ...] = ()) -> Match | None:
         found = [m for lang, text in texts.items() if (m := self.interpret(lang, text, kinds))]
@@ -480,10 +495,20 @@ class Engine:
             self.pending = (match, time.monotonic() + self.cfg["confirm_seconds"], env)
             self.say(TXT[match.lang]["sure"], match.lang)
             return "confirm"
-        self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
+        said = execute(match, self.cfg, self.dry_run, env)
+        if said and self._hushed(match, env):
+            print(f"  Athena (sans le dire, vous regardez une vidéo) : {said}")
+        else:
+            self.say(said, match.lang)
         if str(match.command.builtin).startswith(("fs_", "file_")):
             self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
         return "executed"
+
+    @staticmethod
+    def _hushed(match: Match, env: context.Context) -> bool:
+        """Pendant une vidéo, on ne parle pas par-dessus pour confirmer ce qui se voit ou s'entend déjà."""
+        return ("watching" in env.activity and not fileops.STATUS["failed"] and not fileops.pending()
+                and match.command.id.startswith(("media.", "video.", "audio.", "window.", "page.", "stream.")))
 
     def _complete(self, text: str, match: Match) -> Match:
         if match.command.id != "cyberrealm.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:

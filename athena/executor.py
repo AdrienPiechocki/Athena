@@ -6,11 +6,12 @@ import re
 import shutil
 import subprocess
 import time
+from dataclasses import replace
 from datetime import datetime
 from difflib import SequenceMatcher
 from urllib.parse import quote, quote_plus, urlparse
 
-from . import appui, audio, bookmarks, browser, context, fileops, files, mail, memory, situation, tray, vocabulary, web, windows
+from . import appui, audio, bookmarks, browser, context, fileops, files, mail, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -31,7 +32,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_compose": "Je ne vois rien de tel dans un brouillon", "no_cursor": "Cliquez d'abord dans le texte du mail", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -47,7 +48,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "unreadable": "I can't read the text of this window", "no_compose": "I don't see that in a draft", "no_cursor": "Click in the email text first", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -65,7 +66,7 @@ _SPLIT_TARGETS = re.compile(r"\s+(?:et|and)\s+|\s*,\s*")  # « firefox et consol
 _SORTS = {"dossier", "folder", "fichier", "file", "video", "photo", "image", "document", "film", "morceau", "page",
           "stream", "live", "direct", "chaine", "channel"}
 _STREAM = re.compile(r"^(?:l[ea] |the )?(?:stream|live|cha[iî]ne|channel) (?:de |d |of )?(.+)", re.I)
-_PLAYERS = {"mpv", "vlc", "haruna", "dragonplayer", "totem", "celluloid", "showtime", "clapper"}
+_PLAYERS = context.PLAYERS
 _LOCAL = re.compile(r"\s*(?:(?:de|sur) (?:l ordinateur|mon ordinateur|la machine)|en local|on (?:my|the) computer)$")
 _VAR = re.compile(r"\{(\w+)(?:\|(\w+))?\}")
 
@@ -99,7 +100,18 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     """
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
+    slots = _with_selection(match, env)
+    if slots is None:
+        fileops.STATUS["failed"] = True
+        return msgs["no_selection"]
+    match = replace(match, slots=slots)
     ctx = {**_context(lang), **match.slots}
+
+    if cmd.builtin == "select_text":
+        return _select_text(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin in ("selection_copy", "selection_read"):
+        return _selection(cmd.builtin, lang, dry_run, msgs, cmd)
 
     if cmd.builtin == "nextcloud":
         return _nextcloud_folder(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
@@ -130,6 +142,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "mail_write":
         return _mail_write(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "mail_compose":
+        return _mail_compose(match, dry_run, msgs)
 
     in_mail = bool(env and env.active) and "mail" in situation.kinds(env)
     if cmd.builtin == "mail_send" or (cmd.id == "discord.send" and in_mail):   # « envoie-le » devant un mail
@@ -208,7 +223,8 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         # pas de lecteur sur la page : le lecteur du système, comme d'habitude
 
     if str(cmd.builtin).startswith("video_"):
-        seconds = parse_duration(tokenize(str(match.slots.get("what", "")))[1]) or 0
+        # « avance », sans durée, pendant une vidéo : 10 secondes
+        seconds = parse_duration(tokenize(str(match.slots.get("what", "")))[1]) or (0 if "what" in match.slots else 10)
         return _video(cmd.builtin.removeprefix("video_"), seconds, cfg, dry_run, env, msgs)
 
     # devant une application (Ludodex…), « clique sur X » et « l'onglet X » visent ses boutons, pas la page derrière
@@ -323,6 +339,15 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return msgs["focused"].format(app=context.pretty(w))
         argv = ["gtk-launch", app]
         ctx["app"] = display_name(app)   # à l'oral, « itch » et non « io.itch.itch »
+    elif str(cmd.builtin).startswith("stream_") and \
+            set(tokenize(str(ctx.get("source", "musique")))[1]) & player.MUSIC:
+        found = player.music(player.players())
+        if not found:
+            fileops.STATUS["failed"] = True
+            return msgs["no_stream"]
+        if not player.volume(cmd.builtin.removeprefix("stream_"), found, int(ctx.get("level", 0)), dry_run):
+            fileops.STATUS["failed"] = True
+            return msgs["failed"]
     elif str(cmd.builtin).startswith("stream_"):
         title = str((env.active or {}).get("title", "")) if env else ""
         found = audio.select(str(ctx["source"]), audio.streams(), cfg, title)
@@ -1056,6 +1081,92 @@ def _on_page(spoken: str, cfg: dict, env: context.Context | None, lang: str, kin
     return web.click_item(hit, lang, cfg, safe=kind == "file") if hit else None
 
 
+# les commandes où « la sélection » désigne un TEXTE (jamais un fichier à déplacer ou à supprimer)
+_TAKES_TEXT = ("web_search", "site_search", "content_search", "type_text", "mail_write", "mail_compose")
+
+
+def _with_selection(match: Match, env: context.Context | None) -> dict | None:
+    """Les valeurs, « la sélection » remplacée par le texte sélectionné ; None s'il n'y en a pas."""
+    cmd, slots = match.command, dict(match.slots)
+    if cmd.builtin not in _TAKES_TEXT and not cmd.id.startswith(("web.search", "discord.write")):
+        return slots
+    for name, value in slots.items():
+        if not isinstance(value, str):
+            continue
+        searched = "search" in f"{cmd.id} {cmd.builtin}" and value.strip().lower() in selection.THIS
+        searched = searched or value.strip().lower() in selection.BARE
+        if not searched and not selection.NAMED.search(value):
+            continue
+        text = selection.get()
+        if not text:
+            return None
+        if env and env.active_app in situation.APPS["terminal"] or cmd.builtin != "type_text":
+            text = " ".join(text.split())   # un retour à la ligne validerait la commande ou enverrait le message
+        slots[name] = text if searched else selection.NAMED.sub(lambda _: text, value)
+    return slots
+
+
+def _selection(builtin: str, lang: str, dry: bool, msgs: dict, cmd) -> str:
+    text = selection.get()
+    if not text:
+        fileops.STATUS["failed"] = True
+        return msgs["no_selection"]
+    if builtin == "selection_read":
+        return text[:600]
+    if dry:
+        print(f"  [dry-run] copie de {len(text)} caractères")
+    elif not selection.copy(text):
+        fileops.STATUS["failed"] = True
+        return msgs["missing"].format(prog="wl-copy")
+    return cmd.say[lang]
+
+
+# sans moyen de lire le texte : les touches, à partir du curseur
+_AT_CURSOR = {"word": ("ctrl+Left", "ctrl+shift+Right"), "paragraph": ("ctrl+Up", "ctrl+shift+Down")}
+
+
+def _select_text(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """Sélectionne le mot, la phrase ou le paragraphe désigné : page (extension), application (accessibilité), touches."""
+    unit, spoken = match.command.engine, str(match.slots.get("what", ""))
+    if not env or not env.active:
+        return msgs["no_active"]
+    app = env.active_app
+    in_page = browser.named(app) is not None
+    blocks = web.texts() if in_page else appui.texts(env.active, app)
+    if in_page and blocks is None:
+        fileops.STATUS["failed"] = True
+        return msgs["no_ext"]
+    if blocks:
+        found = textpick.pick(blocks, unit, spoken)
+        if not found:
+            fileops.STATUS["failed"] = True
+            return msgs["no_text"]
+        i, start, end = found
+        text = blocks[i]["text"][start:end]
+        print(f"  sélection : « {text[:60]} »" + ("…" if len(text) > 60 else ""))
+        if dry:
+            return ""
+        if in_page:
+            text = web.select_text(blocks[i], i, start, end)
+        elif not appui.select_text(env.active, app, i, start, end, text):
+            text = ""
+        if not text:
+            fileops.STATUS["failed"] = True
+            return msgs["no_text"]
+        selection.show(text)
+        return ""
+    if spoken or unit not in _AT_CURSOR or app in situation.APPS["terminal"]:
+        fileops.STATUS["failed"] = True
+        return msgs["unreadable"]
+    try:
+        for combo in _AT_CURSOR[unit]:
+            windows.keys(combo, cfg, dry)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return _err_msg(e, msgs)
+    return ""
+
+
 def _mail_write(match: Match, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     emails = cfg.get("emails") or {}
     address, subject, body = mail.parse(str(match.slots["text"]), emails)
@@ -1068,6 +1179,20 @@ def _mail_write(match: Match, cfg: dict, dry: bool, env: context.Context | None,
         template = template.replace("/u/0/", f"/u/{account}/")
     _open_url(mail.draft_url(address, subject, body, template), dry)
     return _fill(match.command.say[match.lang], {"address": address})
+
+
+def _mail_compose(match: Match, dry: bool, msgs: dict) -> str:
+    """Objet, fin du texte ou signature du brouillon : par l'extension, jamais au clavier à l'aveugle."""
+    op, text = match.command.engine, str(match.slots.get("text", ""))
+    text = text[:1].upper() + text[1:]
+    if dry:
+        print("  [dry-run] brouillon :", op, text)
+        return match.command.say[match.lang]
+    found = web.compose(op, text)
+    fileops.STATUS["failed"] = found != "ok"
+    if found == "ok":
+        return match.command.say[match.lang]
+    return msgs[{"none": "no_compose", "nocursor": "no_cursor"}.get(found, "no_ext")]
 
 
 def _mail_send(lang: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:

@@ -279,6 +279,8 @@ def type_text(text: str, cfg: dict, dry: bool = False) -> None:
     le presse-papiers (wl-copy + Ctrl+V), ou on refuse : mieux vaut ne rien taper que taper n'importe quoi.
     `type_via_clipboard: true` force le presse-papiers.
     """
+    if "\n" in text and shutil.which("wl-copy") and _paste(text, cfg, dry):
+        return   # collé : tapé touche par touche, chaque retour à la ligne serait un « Entrée »
     if cyberrealm_available() and _cyberrealm_input("type", text, dry):
         return
     lay = layout.current(cfg)

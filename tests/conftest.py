@@ -49,6 +49,22 @@ def _no_real_browser_extension(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_selection(monkeypatch):
+    """Les tests ne lisent ni n'écrivent la sélection et le presse-papiers de la machine."""
+    from athena import selection
+    monkeypatch.setattr(selection, "get", lambda: "")
+    monkeypatch.setattr(selection, "copy", lambda text: True)
+    monkeypatch.setattr(selection, "show", lambda text: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_player(monkeypatch):
+    """Les tests ne touchent jamais aux lecteurs de la machine."""
+    from athena import player
+    monkeypatch.setattr(player, "_run", lambda *a: "")
+
+
+@pytest.fixture(autouse=True)
 def _no_accessibility(monkeypatch):
     """Ni registre d'accessibilité ni lecture des vraies applications pendant les tests."""
     from athena import appui

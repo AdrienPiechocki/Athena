@@ -1,6 +1,8 @@
 """Lit et clique les boutons d'une application par AT-SPI. Lancé par le Python du système (il a `gi`).
 
 usage : appui_helper.py list  TITRE APP            -> [{"i": 0, "label": "Succès"}, …]
+        appui_helper.py texts TITRE APP            -> [{"text": …, "caret": …}]
+        appui_helper.py select TITRE APP BLOC DÉBUT FIN TEXTE -> "ok" ou "gone"
         appui_helper.py click TITRE APP INDICE NOM -> "ok" ou "gone"
         appui_helper.py press TITRE APP INDICE NOM TOUCHE… -> "ok" ou "gone"  (ligne de liste : au clavier)
 
@@ -62,6 +64,26 @@ def clickable(root):
     return found
 
 
+def texts(root):
+    """[(nœud, texte, position du curseur ou None)] pour les textes affichés."""
+    found = []
+    for node in walk(root):
+        if not node.get_state_set().contains(Atspi.StateType.SHOWING) or not node.get_text_iface():
+            continue
+        text = Atspi.Text.get_text(node, 0, min(Atspi.Text.get_character_count(node), 20000))
+        if text.strip("\ufffc \n"):
+            focused_here = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+            found.append((node, text, Atspi.Text.get_caret_offset(node) if focused_here else None))
+    return found
+
+
+def select(node, start, end):
+    text = node.get_text_iface()
+    done = (Atspi.Text.set_selection(node, 0, start, end) if Atspi.Text.get_n_selections(node)
+            else Atspi.Text.add_selection(node, start, end))
+    return bool(text and done)
+
+
 def center(node):
     """Le milieu de l'élément, depuis le coin de sa fenêtre ; None s'il n'a pas de place à l'écran."""
     place = node.get_component_iface()
@@ -101,6 +123,14 @@ def press(root, row, keys, steps=60):
 def main(argv):
     command, title, app = argv[:3]
     root = window(title, app)
+    if command in ("texts", "select"):
+        read = texts(root) if root else []
+        if command == "texts":
+            print(json.dumps([{"text": text, "caret": caret, "seen": True} for _, text, caret in read]))
+            return
+        i, start, end = map(int, argv[3:6])
+        print("ok" if i < len(read) and read[i][1][start:end] == argv[6] and select(read[i][0], start, end) else "gone")
+        return
     found = clickable(root) if root else []
     if command == "list":
         print(json.dumps([{"i": i, "label": label, "row": k is None, "at": center(node)}

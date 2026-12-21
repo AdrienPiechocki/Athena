@@ -16,6 +16,10 @@ _BODY = re.compile(r"\s+(?:(?:et\s+)?(?:message|texte|body)|qui dit|disant|sayin
 _SAYS = re.compile(r"\s*\b(?:qui dit|disant|saying)\b\s*", re.I)   # annonce le texte même sans objet
 
 
+# « prépare un NOUVEAU mail POUR maman » : le mot qui précède le destinataire n'en fait pas partie
+_NEW = re.compile(r"^(?:(?:nouveau|nouvel|new)\s+)?(?:(?:mail|courriel|email)\s+)?(?:(?:pour|à|a|to|for)\s+)?(?=\S)", re.I)
+
+
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -23,6 +27,8 @@ def _capital(text: str) -> str:
 def parse(spoken: str, emails: dict[str, str]) -> tuple[str, str, str]:
     """(adresse, objet, texte) ; adresse vide si le contact n'est pas connu."""
     subject, extra = "", ""
+    if re.match(r"(?:nouveau|nouvel|new)\b", spoken, re.I):
+        spoken = _NEW.sub("", spoken)
     head, *rest = _SUBJECT.split(spoken, maxsplit=1)
     if rest:
         subject, *body = _BODY.split(rest[0], maxsplit=1)

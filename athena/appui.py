@@ -75,6 +75,18 @@ def items(window: dict, app: str) -> list[dict]:
         return []
 
 
+def texts(window: dict, app: str) -> list[dict]:
+    start_registry()
+    try:
+        return json.loads(_helper("texts", str(window.get("title", "")), app) or "[]")
+    except ValueError:
+        return []
+
+
+def select_text(window: dict, app: str, index: int, start: int, end: int, expected: str) -> bool:
+    return _helper("select", str(window.get("title", "")), app, str(index), str(start), str(end), expected) == "ok"
+
+
 def find(spoken: str, found: list[dict]) -> dict | None:
     """« le bouton succès de l'ue de dax » : le nom, avec ou sans la fin « de <application> » (souvent écorchée)."""
     norm = tokenize(spoken)[1]

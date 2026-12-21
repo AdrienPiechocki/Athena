@@ -66,3 +66,23 @@ def test_sending_asks_first_and_clicks_only_the_send_button(monkeypatch, said):
         assert clicked[0] == {"action": "pick", "i": 1}
     finally:
         fileops.clear()
+
+
+@pytest.mark.parametrize("said", [
+    "prépare un nouveau mail pour maman",   # phrase réellement entendue
+    "écris un nouveau mail à maman", "nouveau mail pour maman", "prépare un mail pour maman",
+])
+def test_a_new_mail_for_someone(said, capsys):
+    e = Engine(dict(DEFAULTS, emails={"maman": "m@example.org"}), CMDS, dry_run=True)
+    said_back = execute(e.best_match({"fr": said}), e.cfg, True, env("konsole"))
+    assert "m@example.org" in said_back and "xdg-open" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("mais tests en objet du mail", "mail.subject"), ("écris réunion en objet", "mail.subject"),
+    ("supprime le reste du mail", "mail.trim"), ("efface la signature", "mail.signature"),   # phrases entendues
+    ("supprime le fichier signature", "fs.trash"), ("écris coucou", "window.type"),
+    ("écris un mail à thibaut objet essai", "mail.write"), ("envoie un mail à thibaut objet du mail essai", "mail.write"),
+])
+def test_editing_a_draft(text, cmd):
+    assert ids("mail", text) == [cmd]

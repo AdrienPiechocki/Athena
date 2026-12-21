@@ -90,6 +90,32 @@ def search(query: str, everywhere: bool = False) -> str:
     return "ok" if reply.get("ok") else "none" if reply.get("error") == "none" else ""
 
 
+def texts() -> list[dict] | None:
+    """Les textes de l'onglet affiché ; None sans l'extension."""
+    path, reply = request({"action": "texts"})
+    if not reply or not reply.get("ok"):
+        return None
+    return [{**x, "host": path} for x in reply.get("blocks", [])]
+
+
+def select_text(block: dict, index: int, start: int, end: int) -> str:
+    """Sélectionne dans la page ; renvoie le texte sélectionné ("" si elle a changé)."""
+    reply = _call(block["host"], {"action": "select", "block": index, "start": start, "end": end})
+    return str(reply.get("text", "")) if reply and reply.get("ok") else ""
+
+
+def activity() -> tuple[str, ...]:
+    """("writing", "watching") d'après l'onglet affiché ; vide sans l'extension."""
+    reply = request({"action": "state"})[1] or {}
+    return tuple(name for name in ("writing", "watching") if reply.get(name))
+
+
+def compose(op: str, text: str = "") -> str:
+    """Retouche le brouillon affiché. "ok" ; "none" : pas de brouillon ; "nocursor" ; "" : pas d'extension."""
+    reply = request({"action": "compose", "op": op, "text": text})[1] or {}
+    return "ok" if reply.get("ok") else str(reply.get("error", "")) if reply.get("error") in ("none", "nocursor") else ""
+
+
 def play() -> str:
     """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
     "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""

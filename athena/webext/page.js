@@ -183,6 +183,126 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
+  // Ce que vous faites dans la page : le curseur est-il dans un texte ? une vidéo occupe-t-elle l'écran ?
+  function state() {
+    let e = document.activeElement;
+    try {   // l'éditeur d'un mail vit dans une iframe
+      while (e && e.tagName === "IFRAME" && e.contentDocument) e = e.contentDocument.activeElement;
+    } catch (_) {}
+    const writing = !!e && (e.isContentEditable || e.tagName === "TEXTAREA" ||
+      (e.tagName === "INPUT" && ["text", "email", "url"].includes(e.type) && e.getAttribute("role") !== "combobox"));
+    // grande et entamée : ni les vignettes animées d'une liste, ni une vidéo jamais lancée
+    const watching = [...document.querySelectorAll("video")].some((v) => {
+      const r = v.getBoundingClientRect();
+      return visible(v) && r.width >= innerWidth * 0.4 && r.bottom > 0 && r.top < innerHeight &&
+        v.currentTime > 0 && !v.ended && !(v.muted && v.loop);
+    });
+    return {ok: true, writing, watching};
+  }
+
+  // Les textes à l'écran, pour sélectionner un mot, une phrase ou un paragraphe (le choix est fait par Athena).
+  function texts() {
+    const found = [];
+    let focused = document.activeElement;
+    try {
+      while (focused && focused.tagName === "IFRAME" && focused.contentDocument) focused = focused.contentDocument.activeElement;
+    } catch (_) {}
+    if (focused && (focused.tagName === "TEXTAREA" || (focused.tagName === "INPUT" && typeof focused.selectionStart === "number"))) {
+      found.push({field: focused, text: focused.value, caret: focused.selectionStart, seen: true});
+    } else {
+      const scan = (doc, shown) => {
+        const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        const selection = doc.getSelection(), view = doc.defaultView;
+        let block = null, owner = null;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.nodeType === 1) {
+            if (node.tagName === "BR" && block) block.text += "\n";
+            if (node.tagName === "IFRAME") {
+              try { if (node.contentDocument && visible(node)) scan(node.contentDocument, shown && onScreen(node, window)); } catch (_) {}
+            }
+            continue;
+          }
+          const parent = node.parentElement;
+          if (!parent || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(parent.tagName) || !parent.checkVisibility()) continue;
+          let box = parent;
+          while (box.parentElement && view.getComputedStyle(box).display.startsWith("inline")) box = box.parentElement;
+          if (box !== owner) {
+            owner = box;
+            block = {doc, parts: [], text: "", caret: null, seen: shown && onScreen(box, view)};
+            found.push(block);
+          }
+          if (selection.anchorNode === node) block.caret = block.text.length + selection.anchorOffset;
+          block.parts.push({node, at: block.text.length});
+          // les retours à la ligne du code source ne se voient pas
+          block.text += view.getComputedStyle(parent).whiteSpace.startsWith("pre") ? node.data : node.data.replace(/[\n\r\t]/g, " ");
+        }
+      };
+      scan(document, true);
+    }
+    window.athenaTexts = found.filter((b) => b.text.trim()).slice(0, 2000);
+    return {ok: true, blocks: window.athenaTexts.map((b) => ({text: b.text.slice(0, 5000), caret: b.caret, seen: b.seen}))};
+  }
+
+  function onScreen(e, view) {
+    const r = e.getBoundingClientRect();
+    return r.bottom > 0 && r.right > 0 && r.top < view.innerHeight && r.left < view.innerWidth;
+  }
+
+  function select(req) {
+    const block = (window.athenaTexts || [])[req.block];
+    if (!block) return {error: "gone"};
+    if (block.field) {
+      block.field.focus();
+      block.field.setSelectionRange(req.start, req.end);
+      return {ok: true, text: block.field.value.slice(req.start, req.end)};
+    }
+    const locate = (at) => {   // position dans le bloc -> (nœud de texte, position dans ce nœud)
+      const part = block.parts.filter((p) => p.at <= at).pop();
+      return [part.node, Math.min(at - part.at, part.node.data.length)];
+    };
+    if (!block.parts.every((p) => p.node.isConnected)) return {error: "gone"};
+    const range = block.doc.createRange(), selection = block.doc.getSelection();
+    range.setStart(...locate(req.start));
+    range.setEnd(...locate(req.end));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const element = range.startContainer.parentElement;
+    element.scrollIntoView({block: "nearest"});
+    return {ok: true, text: selection.toString()};
+  }
+
+  // Retoucher le brouillon Proton : objet, fin du texte, signature. Rien n'est touché hors du brouillon.
+  function compose(req) {
+    const frame = document.querySelector('iframe[data-testid="rooster-iframe"]');
+    const subject = document.querySelector('[data-testid="composer:subject"]');
+    if (req.op === "subject") {
+      if (!subject) return {error: "none"};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(subject, req.text);
+      subject.dispatchEvent(new Event("input", {bubbles: true}));
+      return {ok: true};
+    }
+    const doc = frame && frame.contentDocument, editor = doc && doc.getElementById("rooster-editor");
+    if (!editor) return {error: "none"};
+    const selection = doc.getSelection(), range = doc.createRange();
+    const signature = editor.querySelector(".protonmail_signature_block");
+    const inside = selection.rangeCount && editor.contains(selection.anchorNode);
+    if (req.op === "rest" && inside) {   // tout ce qui suit le curseur, sauf le message auquel on répond
+      const quote = editor.querySelector(".protonmail_quote");
+      range.setStart(selection.focusNode, selection.focusOffset);
+      if (quote) range.setEndBefore(quote);
+      else range.setEnd(editor, editor.childNodes.length);
+    } else {                             // sans curseur dans le texte : la signature seulement, rien au hasard
+      if (!signature) return {error: inside ? "none" : "nocursor"};
+      range.selectNode(signature);
+    }
+    if (range.collapsed) return {ok: true};
+    selection.removeAllRanges();
+    selection.addRange(range);
+    doc.execCommand("delete");
+    editor.dispatchEvent(new Event("input", {bubbles: true}));
+    return {ok: true};
+  }
+
   // La recherche du site : son champ, ou le bouton qui l'ouvre (recherche globale de Nextcloud).
   async function search(req) {
     const OPEN = '.unified-search-menu button, .unified-search__button, #unified-search button, ' +
@@ -264,5 +384,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, items, pick}[req.action])(req);
+  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, compose, state, texts, select, items, pick}[req.action])(req);
 })();

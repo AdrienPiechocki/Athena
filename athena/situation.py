@@ -2,7 +2,7 @@
 
 Une commande peut déclarer `when: {nature: {fr: [...], en: [...]}}` : des phrases courtes qui n'ont de sens que
 devant ce type de fenêtre (« descends », « cherche … » devant YouTube). Natures, de la plus précise à la plus
-générale : youtube, wikipedia, maps, nextcloud, mail, video, chat, terminal, files, browser, window.
+générale : writing, watching (activité en cours), youtube, wikipedia, maps, nextcloud, mail, video, chat, terminal, files, browser, window.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def kinds(env) -> tuple[str, ...]:
     """Les natures de la fenêtre active, de la plus précise à la plus générale."""
     if not env or not env.active:
         return ()
-    found: list[str] = []
+    found: list[str] = list(env.activity)   # ce que vous êtes en train de faire passe avant le site
     app = env.active_app
     if browser.named(app) is not None:
         page = browser.page_title(str(env.active.get("title", "")))

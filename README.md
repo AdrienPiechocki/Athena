@@ -148,7 +148,7 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 | une messagerie web | « ouvre le premier » | le premier mail (sauf juste après une recherche de fichiers) |
 | Dolphin, Nautilus… | « crée un dossier X », « liste les fichiers », « copie … ici », « retour » | le dossier affiché |
 | Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
-| toute fenêtre | « tape … », « plein écran », « ferme » | la fenêtre active |
+| toute fenêtre | « tape … » ou « écris … » (sans « à »), « plein écran », « ferme » | la fenêtre active |
 | un navigateur | « cherche … sur la page » (ou « sur ce site ») | écrit dans le champ de recherche de la page |
 | une vidéo | « ferme la vidéo » | le lecteur, la visionneuse Nextcloud, ou l'onglet YouTube / Twitch |
 
@@ -179,11 +179,38 @@ when:
   youtube: {fr: ["passe la pub"]}   # youtube, wikipedia, maps, mail, video, chat, terminal, files, browser, window
 ```
 
+## Sélection et presse-papiers
+
+- « copie », « colle », « coupe la sélection », « sélectionne tout », « lis la sélection ».
+- « la sélection » vaut le texte sélectionné : « cherche la sélection sur wikipédia » (ou « cherche ça »),
+  « écris à Thibaut la sélection », « mets la sélection en objet ».
+
+La sélection n'est lue que si vous la demandez.
+
+## Sélectionner du texte
+
+- « sélectionne le mot liberté », « sélectionne le mot » (sous le curseur)
+- « sélectionne la phrase qui contient budget », « sélectionne la phrase qui commence par en résumé »
+- « sélectionne le deuxième paragraphe », « sélectionne le dernier paragraphe », « sélectionne le paragraphe »
+
+Dans Firefox (extension) et dans les applications lisibles par l'accessibilité ; ailleurs, seulement le mot ou le
+paragraphe sous le curseur. Ensuite : « copie », « lis la sélection »…
+
+## Activité en cours
+
+Athena relève à chaque demande ce que vous faites (ligne `activité=` du journal) :
+
+- **Rédaction** (curseur dans un texte de la page, ou éditeur ou Discord devant) : « à la ligne », « nouveau paragraphe »,
+  « efface le dernier mot », « annule ça ».
+- **Visionnage** (grande vidéo affichée, ou lecteur vidéo devant) : « pause », « reprends », « avance », « recule »
+  (10 s). Les confirmations sont écrites mais pas dites, pour ne pas couvrir la vidéo.
+
 ## Mails
 
 - « envoie un mail à Thibaut objet réunion message on se voit demain »
 - « écris un mail de bonne année à Thibaut », « envoie un mail à Thibaut »
 - « envoie le mail » : clique sur « Envoyer » **après confirmation**.
+- « mets réunion en objet », « supprime le reste du mail » (ce qui suit le curseur), « supprime la signature ».
 
 Le brouillon s'ouvre prérempli dans Proton Mail ; rien ne part sans vous. Le destinataire doit être connu :
 
@@ -192,6 +219,12 @@ emails:
   thibaut: t.martin@example.org     # prononcé: adresse
 mail_compose: ""                    # "mailto" pour la messagerie du système
 ```
+
+## Volume de la musique
+
+« baisse la musique », « monte le volume de la musique », « mets la musique à 40 », « coupe le son de la musique » :
+par le contrôleur multimédia (MPRIS, `playerctl`), c'est le lecteur qui règle son volume. « baisse le volume » (sans
+préciser) reste le volume général.
 
 ## Volume d'une vidéo ou d'une application
 

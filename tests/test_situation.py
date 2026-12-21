@@ -398,3 +398,43 @@ def test_clearing_a_draft_never_sends_and_leaves_mails_alone(monkeypatch):
     assert keys == ["ctrl+a", "Delete"]
     execute(m, e.cfg, True, env("mail"))
     assert keys == ["ctrl+a", "Delete"]
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("écrit coucou ceci est un test", "window.type"),   # phrase réellement entendue
+    ("écris bonjour à tous", "window.type"), ("écris thibaut salut", "discord.write"),
+    ("écris à zorglub salut", "discord.write"), ("écrit à thibaut salut", "discord.write"),
+])
+def test_write_without_a_recipient_is_typing(text, cmd):
+    e = Engine(dict(DEFAULTS, contacts={"thibaut": "kh"}), CMDS, dry_run=True)
+    for scene in ("youtube", "mail", "konsole"):
+        assert e.best_match({"fr": text}, situation.kinds(env(scene))).command.id == cmd
+
+
+def doing(scene, *activity):
+    e = env(scene)
+    e.activity = activity
+    return situation.kinds(e)
+
+
+@pytest.mark.parametrize("activity,text,cmd", [
+    ("writing", "à la ligne", "writing.newline"), ("writing", "efface le dernier mot", "writing.delete_word"),
+    ("writing", "annule ça", "writing.undo"), ("writing", "nouveau paragraphe", "writing.paragraph"),
+    ("watching", "pause", "media.video_pause"), ("watching", "reprends", "media.video_play"),
+    ("watching", "avance", "video.skip_forward"), ("watching", "recule", "video.skip_back"),
+    ("watching", "avance de 30 secondes", "media.video_forward"),
+])
+def test_what_you_are_doing_comes_first(activity, text, cmd):
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    assert e.best_match({"fr": text}, doing("youtube", activity)).command.id == cmd
+
+
+@pytest.mark.parametrize("activity,aloud", [((), True), (("watching",), False)])
+def test_no_talking_over_a_video(activity, aloud, monkeypatch):
+    spoken = []
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True, speaker=lambda *a: spoken.append(a))
+    scene = env("mpv")
+    scene.activity = activity
+    monkeypatch.setattr(context, "gather", lambda *a: scene)
+    e.run_command({"fr": "plein écran"})
+    assert bool(spoken) is aloud

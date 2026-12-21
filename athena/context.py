@@ -14,6 +14,12 @@ from . import browser, desktop, tray, windows, web
 from .text import STOP, tokenize
 
 
+EDITORS = {"kate", "kwrite", "gedit", "texteditor", "gnome-text-editor", "writer", "libreoffice-writer", "code", "codium",
+           "vscodium", "zed", "obsidian", "ghostwriter", "marktext",
+           "discord", "vesktop", "legcord"}
+PLAYERS = {"mpv", "vlc", "haruna", "dragonplayer", "totem", "celluloid", "showtime", "clapper"}
+
+
 def app_key(w: dict | None) -> str:
     """'org.kde.konsole' -> 'konsole' (minuscules)."""
     return str((w or {}).get("app_id", "")).split(".")[-1].lower()
@@ -35,6 +41,7 @@ class Context:
     page_next: bool = False                            # la commande suivante de la phrase agit dans une page
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
     tray: list[dict] = field(default_factory=list)     # icônes de la barre système
+    activity: tuple = ()                              # ce que vous faites : writing, watching
     kinds: tuple = ()                                 # nature attendue de la fenêtre (phrase enchaînée)
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 
@@ -75,7 +82,9 @@ class Context:
         if not self.windows:
             return f"contexte [{self.backend or 'aucun bureau reconnu'}] : (aucune fenêtre connue)"
         names = ", ".join(pretty(w) for w in self.visible)
+        doing = "+".join({"writing": "rédaction", "watching": "visionnage"}[a] for a in self.activity)
         return (f"contexte [{self.backend}] : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
+                + (f"activité={doing} ; " if doing else "") +
                 f"onglets={len(self.tabs)}" + (f" ; page={len(self.page)} éléments" if self.page else "")
                 + (f" ; arrière-plan=[{', '.join(i['name'] for i in self.background)}]" if self.background else ""))
 
@@ -94,7 +103,20 @@ def gather(cfg: dict, commands: dict | None = None) -> Context:
         ctx.tabs = browser.open_tabs(keys)
     if ctx.browser_windows():
         ctx.page = web.items()
+    ctx.activity = activity(ctx)
     return ctx
+
+
+def activity(env: Context) -> tuple[str, ...]:
+    """Rédaction, visionnage : ce que l'application ou la page devant vous permet de le savoir."""
+    app = env.active_app
+    if not env.active:
+        return ()
+    if browser.named(app) is not None:
+        return web.activity()
+    if app in EDITORS:
+        return ("writing",)
+    return ("watching",) if app in PLAYERS else ()
 
 
 def wait_browser(cfg: dict, key: str = "", timeout: float = 10.0) -> Context:
