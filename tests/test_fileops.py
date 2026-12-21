@@ -239,3 +239,13 @@ def test_local_video_by_name(home, engine, opened, monkeypatch, text):
     say(engine, f"athena {text}")
     assert opened == [str(home / "Videos/CyberRealm.mp4")] and engine.said[-1] == "J'ouvre CyberRealm.mp4"
     assert memory.last() == home / "Videos/CyberRealm.mp4"
+
+
+@pytest.mark.parametrize("said", ["un nul athéna", "athéna un nul"])   # « annule », entendu en vrai
+def test_a_misheard_cancel_is_not_the_first_choice(said):
+    from athena import fileops
+    from athena.engine import Engine
+    chosen = []
+    fileops._ask("choice", "fr", 30, options=["a", "b"], then=chosen.append)
+    assert Engine(dict(DEFAULTS), [], dry_run=True).on_utterance({"fr": said}) == "cancelled"
+    assert not chosen and not fileops.pending()

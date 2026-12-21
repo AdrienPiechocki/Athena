@@ -54,6 +54,7 @@ NO_DELAY = {"fr": "Je ne sais pas différer cette commande", "en": "I can't dela
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
          (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets "),
+         (re.compile(r"\bun nul\b", re.I), "annule"),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
 
@@ -115,7 +116,8 @@ class Engine:
         for i, t in enumerate(norm):
             if self._is_wake(t):
                 return True, " ".join(raw[:i] + raw[i + 1:])
-            if i + 1 < len(norm) and self._is_wake(t + norm[i + 1]):  # "a tena" -> "atena"
+            # « a tena » -> « atena » ; mais pas « nul athena », qui avalerait le « nul » de « un nul »
+            if i + 1 < len(norm) and norm[i + 1] not in self.wakes and self._is_wake(t + norm[i + 1]):
                 return True, " ".join(raw[:i] + raw[i + 2:])
         return False, text
 
@@ -444,7 +446,7 @@ class Engine:
         """Réponse à « Déplacer … ? » ou « Lequel ? » ; None si la phrase n'en est pas une."""
         question = fileops.pending()
         lang = question["lang"]
-        replies = [self.split_wake(t) for t in texts.values() if t]
+        replies = [self.split_wake(normalize(t)) for t in texts.values() if t]
         words = {w for _, t in replies for w in tokenize(t)[1]}
         if words & NO:
             fileops.clear()
