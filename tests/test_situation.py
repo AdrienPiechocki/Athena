@@ -377,3 +377,10 @@ def test_no_talking_over_a_video(activity, aloud, monkeypatch):
     monkeypatch.setattr(context, "gather", lambda *a: scene)
     e.run_command({"fr": "plein écran"})
     assert bool(spoken) is aloud
+
+
+def test_playerctl_aims_at_the_right_player():   # « mets la musique en pause » devant Haruna : réellement entendue
+    from athena.executor import _for_player
+    assert _for_player(["playerctl", "pause"], env("konsole")) == ["playerctl", "-a", "pause"]
+    assert _for_player(["playerctl", "play"], env("mpv")) == ["playerctl", "-p", "mpv,%any", "play"]
+    assert _for_player(["playerctl", "next"], env("konsole")) == ["playerctl", "next"]

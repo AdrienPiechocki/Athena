@@ -543,7 +543,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         desktop = r.stdout.strip() if r and r.returncode == 0 else ""
         argv = ["gtk-launch", desktop.removesuffix(".desktop")] if desktop else ["xdg-open", "https://duckduckgo.com"]
     elif cmd.exec:
-        argv = [_fill(a, ctx) for a in cmd.exec]
+        argv = _for_player([_fill(a, ctx) for a in cmd.exec], env)
     # builtin "say" (heure, date…) : rien à lancer
 
     if argv and argv[-1].startswith(bookmarks.SCHEMES) \
@@ -1084,6 +1084,17 @@ def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Con
     return f"J'ouvre {title}" if match.lang == "fr" else f"Opening {title}"
 
 
+def _for_player(argv: list[str], env: context.Context | None) -> list[str]:
+    """Sans précision, playerctl vise le premier lecteur venu (souvent un Firefox déjà en pause). La pause vaut
+    pour tous ; le reste vise le lecteur affiché, s'il y en a un."""
+    if argv[:1] != ["playerctl"]:
+        return argv
+    if argv[1:] == ["pause"]:
+        return ["playerctl", "-a", "pause"]
+    app = env.active_app.lower().split(".")[-1] if env and env.active_app else ""
+    return ["playerctl", "-p", f"{app},%any", *argv[1:]] if app in _PLAYERS else argv
+
+
 def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """La vidéo de la page ; sans page, le lecteur du système. action : play, pause, start, to, forward, back."""
     pause = action == "pause"
@@ -1093,6 +1104,7 @@ def _video(action: str, seconds: int, cfg: dict, dry: bool, env: context.Context
         argv = ["playerctl", action]
     else:
         argv = ["playerctl", "position", str(to) if to is not None else f"{abs(by)}{'+' if by > 0 else '-'}"]
+    argv = _for_player(argv, env)
     found = env.target_browser("") if env and env.windows else None
     if env and env.active_app.lower().split(".")[-1] in _PLAYERS:
         found = None   # vous regardez un lecteur vidéo : ne pas commander la page derrière
