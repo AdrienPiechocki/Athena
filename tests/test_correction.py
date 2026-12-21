@@ -122,6 +122,10 @@ def test_correction_stays_on_bookmarks():
     assert correction.correct("je parle de guitare", previous) == "ouvre le marque page guitare"
 
 
+def test_melodie_heard_for_audio():
+    assert normalize("athéna mélodie en pause et ouvre github") == "athéna mets l'audio en pause et ouvre github"
+
+
 def test_melodieux_en_pause_then_bookmark():
     said = normalize("mélodieux en pause et ouvre le marque-page github")
     plan = Engine(DEFAULTS, load_commands(), dry_run=True).plan_compound({"fr": said})
