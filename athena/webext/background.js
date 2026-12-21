@@ -39,6 +39,17 @@ async function unmute(req, active) {
   return {error: "none"};
 }
 
+// Couper ou rétablir le son d'UN onglet. Le système, lui, retient « muet » pour tout Firefox.
+async function sound(req) {
+  const tabs = await browser.tabs.query({});
+  const bare = (t) => (t || "").replace(/^\s*\(\d+\+?\)\s*/, "");
+  const named = (t) => !req.words.length || req.words.some((w) => `${t.title} ${t.url}`.toLowerCase().includes(w));
+  const hits = req.mute ? tabs.filter((t) => bare(t.title) === bare(req.tab))
+                        : tabs.filter((t) => t.mutedInfo && t.mutedInfo.muted && named(t));
+  for (const t of hits) await browser.tabs.update(t.id, {muted: req.mute});
+  return hits.length ? {ok: true} : {error: "none"};
+}
+
 // Extensions compagnes (nommées par Athena) : elles ajoutent des repères de sites et des actions que celle-ci
 // ne connaît pas. Absente ou muette : on continue sans.
 const PAGE_ACTIONS = ["find", "click", "point", "focus", "scroll", "labels", "play", "video", "unmute", "search",
@@ -77,6 +88,8 @@ async function handle(req) {
     } else if (req.action === "navigate" && /^https?:/.test(req.url)) {
       await browser.tabs.update(tab.id, {url: req.url});
       reply = {ok: true};
+    } else if (req.action === "sound") {
+      reply = await sound(req);
     } else if (req.action === "unmute") {
       reply = await unmute(req, tab);
     } else if (req.action === "back") {

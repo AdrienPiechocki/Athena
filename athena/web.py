@@ -89,6 +89,13 @@ def unmute(site: str = "") -> bool:
     return bool(reply and reply.get("ok"))
 
 
+def tab_sound(mute: bool, title: str = "", words: list[str] | None = None) -> bool:
+    """Couper le son de l'onglet `title`, ou rétablir les onglets coupés que `words` désigne (vide : tous).
+    False sans onglet trouvé, ou sans l'extension à jour."""
+    reply = request({"action": "sound", "mute": mute, "tab": title, "words": words or []})[1]
+    return bool(reply and reply.get("ok"))
+
+
 def search(query: str, everywhere: bool = False) -> str:
     """Écrit dans la recherche de la page. "ok" ; "none" : pas de champ ; "" : pas d'extension."""
     reply = request({"action": "search", "query": query, "global": everywhere})[1] or {}

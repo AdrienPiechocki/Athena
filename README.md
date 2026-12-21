@@ -317,6 +317,7 @@ athena browser status
 - Sur une page à lecteur audio (radio, podcasts), « mets la musique » lance ce lecteur ; ailleurs, celui du système.
 - « joue la vidéo », « appuie sur play », « mets la vidéo en pause » : la vidéo affichée dans le navigateur.
 - « remets la vidéo au début », « mets la vidéo à cinq minutes », « avance de trente secondes », « recule de une minute ».
+- « coupe le son du stream » coupe l'onglet, pas le flux du système : celui-ci retiendrait « muet » pour tout Firefox.
 - L'extension change aussi d'onglet elle-même (« va dans mes mails »), sans simuler de touches.
 - L'extension a accès à toutes les pages (mails compris), mais ne lit rien sans une demande d'Athena et n'envoie rien
   sur le réseau : elle parle à Athena par le « native messaging » de Firefox et un socket réservé à votre utilisateur.

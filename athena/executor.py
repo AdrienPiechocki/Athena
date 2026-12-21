@@ -455,7 +455,24 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
                     print("  [dry-run] son du lecteur de la page", site)
                 else:
                     in_page = web.unmute(site)
-        if not found and not in_page:
+        tabbed = False
+        if cmd.builtin == "stream_unmute" and not dry_run:
+            words = set(tokenize(str(ctx["source"]))[1]) - STOP - audio.GENERIC - {"page", "onglet"}
+            tabbed = web.tab_sound(False, words=sorted(w for w in words if not browser.identify(w)))
+        elif cmd.builtin == "stream_mute":
+            # le système retient « muet » par application : couper le flux d'un onglet couperait tout Firefox
+            for stream in list(found):
+                key = browser.identify(stream["binary"]) or browser.identify(stream["app"])
+                if not key or browser.get(key).engine != "gecko":
+                    continue
+                if dry_run:
+                    print("  [dry-run] son de l'onglet coupé :", stream["title"])
+                elif not web.tab_sound(True, title=stream["title"]):
+                    print("  ! onglet non coupé seul (extension Athena à recharger ?) : tout Firefox le sera")
+                    continue
+                found.remove(stream)
+                tabbed = True
+        if not found and not in_page and not tabbed:
             tab = _tab_named(str(ctx["source"]), env.tabs) if env and cmd.id == "stream.mute" else None
             if tab and "browser.tab.mute_named" in env.commands:   # le flux ne porte pas ce nom, mais l'onglet si
                 other = replace(match, command=env.commands["browser.tab.mute_named"], slots={"tab": tab["title"]})

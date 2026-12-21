@@ -378,7 +378,7 @@ def test_stream_named_after_a_window(monkeypatch, capsys):
     engine = Engine(dict(DEFAULTS), commands.load_commands(), dry_run=True)
     env = Context(windows=[{"wid": 3, "app_id": "firefox", "title": "JimmyBoyyy - Twitch — Mozilla Firefox"}])
     said = execute(engine.best_match({"fr": "coupe le son du stream de jimmy boy"}), engine.cfg, True, env)
-    assert "'7', 'toggle'" in capsys.readouterr().out and "rien" not in said
+    assert "son de l'onglet coupé : Radio DEV" in capsys.readouterr().out and "rien" not in said
 
 
 def test_channel_name_written_in_one_word():

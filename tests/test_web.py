@@ -492,3 +492,18 @@ def test_the_chat_field(monkeypatch):
     fields = ["Afficher les résultats de la recherche", "Envoyer un message"]
     monkeypatch.setattr(web, "items", lambda: [{"i": i, "kind": "field", "label": l} for i, l in enumerate(fields)])
     assert web.field("chat")["label"] == "Envoyer un message"
+
+
+def test_muting_the_stream_spares_the_rest_of_firefox(monkeypatch):   # signalé : tout Firefox était coupé
+    from athena import audio, context, executor
+    stream = {"index": 1, "playing": True, "app": "Firefox", "binary": "firefox", "title": "Sundae - Twitch"}
+    cut, applied = [], []
+    monkeypatch.setattr(audio, "streams", lambda: [dict(stream)])
+    monkeypatch.setattr(audio, "apply", lambda action, found, *a: applied.extend(found) or True)
+    monkeypatch.setattr(web, "tab_sound", lambda mute, title="", words=None: cut.append((mute, title, words)) or True)
+    env = context.Context(windows=[{"wid": 1, "app_id": "firefox", "title": "x"}], backend="fakedesk")
+    env.active = env.windows[0]
+    executor.execute(R["fr"].search("coupe le son du stream")[0], DEFAULTS, False, env)
+    assert cut == [(True, "Sundae - Twitch", None)] and not applied
+    executor.execute(R["fr"].search("remets le son de twitch")[0], DEFAULTS, False, env)
+    assert cut[-1] == (False, "", ["twitch"]) and applied      # le flux aussi : « muet » a pu être retenu
