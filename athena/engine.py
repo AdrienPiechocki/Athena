@@ -10,7 +10,7 @@ from . import bookmarks, browser, context, correction, fileops, memory, vocabula
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
-from .text import is_number_token, strip_accents, tokenize
+from .text import STOP, is_number_token, strip_accents, tokenize
 
 TXT = {
     "fr": {"listening": "Oui ?", "unknown": "Je n'ai pas compris", "sure": "Êtes-vous sûr ?", "cancel": "Annulé"},
@@ -32,6 +32,7 @@ def normalize(text: str) -> str:
     return text
 
 
+COMPLETELY = re.compile(r"\b(?:compl[eè]tement|enti[eè]rement|completely|entirely)\b", re.I)
 YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
 
@@ -98,6 +99,17 @@ class Engine:
         return [" ".join(c) for c in clauses if c]
 
     @staticmethod
+    def _opens_two_things(whole: Match, clauses: list[str]) -> bool:
+        """« ouvre le dossier vidéo ET LA VIDÉO x » : un article et une nature de chose, pas la suite d'un nom."""
+        if any(sp.get("joined") and sp.get("type") == "text" for sp in whole.command.slots.values()):
+            return False   # recherche, message dicté : tout est du texte
+        later = [tokenize(c)[1] for c in clauses[1:]]
+        if any(len(w) > 1 and w[0] in HEADS and w[1] in AFTER_HEAD for w in later):   # « et OUVRE LA vidéo »
+            return True
+        return whole.command.builtin in ("fs_open", "app_open") and any(
+            len(w) > 1 and w[0] in ("le", "la", "l", "the") and w[1] in correction.SORTS for w in later)
+
+    @staticmethod
     def split_verbs(clause: str) -> list[str]:
         """Coupe là où un nouvel ordre commence sans « et »."""
         raw, norm = tokenize(clause)
@@ -154,7 +166,8 @@ class Engine:
             if whole and whole[0].score >= self.cfg["threshold"] and any(
                     sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
                     for name, sp in whole[0].command.slots.items()) \
-                    and memory.REF not in tokenize(clauses[-1])[1]:   # « … et ouvre-le » est une 2e commande
+                    and memory.REF not in tokenize(clauses[-1])[1] \
+                    and not self._opens_two_things(whole[0], clauses):
                 continue   # le « et » est DANS la valeur (« Tom et Jerry »)
             plan, head = [], ""
             for c in clauses:
@@ -176,8 +189,24 @@ class Engine:
         seen = web.labels() + [t["title"] for t in env.tabs]
         running = [context.pretty(w) for w in env.windows] + [i["name"] for i in env.background]
         marks = [n for m in bookmarks.load()[-20:] for n in vocabulary.names_in(m["title"])]
+        folder = fileops.xdg_dirs()["VIDEOS"]
+        videos = sorted((p for p in folder.glob("*") if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".avi", ".mov")),
+                        key=lambda p: p.stat().st_mtime, reverse=True)[:15] if folder.is_dir() else []
+        marks += [p.stem for p in videos]
         contacts = list(self.cfg.get("contacts") or {})
         return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
+
+    def _plausible(self, free: str, heard: str, said: dict[str, str]) -> bool:
+        """Une bonne réécoute remplace des mots incompris par UN nom ; elle n'en sème pas et n'allonge pas la phrase."""
+        before = set(tokenize(free)[1])
+        new, rest = set(), heard
+        for p in sorted(said, key=len, reverse=True):
+            rest, n = re.subn(rf"(?<!\w){re.escape(p)}(?!\w)", " ", rest)
+            if n and not set(tokenize(p)[1]) <= before:
+                new.add(said[p])
+        content = lambda t: len([w for w in tokenize(t)[1] if w not in STOP and not self._is_wake(w)])
+        shorter_names = content(rest) + len(new)          # un sigle épelé compte pour un seul mot
+        return len(new) <= 1 and shorter_names <= content(free) and sum(map(self._is_wake, tokenize(heard)[1])) <= 1
 
     def _lost_words(self, lang: str, free: str, fixed: str) -> set[str]:
         """Mots de commande entendus la première fois et disparus : la seconde écoute a forcé autre chose."""
@@ -198,6 +227,10 @@ class Engine:
         if free and not free.slots:  # commande sans valeur (« monte le volume ») : déjà comprise
             return texts
         names = self.known_names()
+        squeeze = lambda t: "".join(w for w in tokenize(t)[1] if w not in STOP)
+        value = next((v for v in free.slots.values() if isinstance(v, str)), "") if free else ""
+        if value and squeeze(value) in {squeeze(n) for n in names}:   # « steam complètement » : le nom est déjà là
+            return texts
         for lang in texts:   # la première langue qui convient : écoutée en anglais, du français donne du charabia sûr de lui
             # une langue secondaire n'est réécoutée que si sa 1re écoute avait déjà un verbe de commande :
             # sinon une phrase française, « reconnue » en anglais, devient un ordre imaginaire
@@ -212,7 +245,7 @@ class Engine:
             fixed = vocabulary.restore(heard, said)
             if fixed and "[unk]" not in heard and confidence >= vocabulary.MIN_CONFIDENCE \
                     and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}) \
-                    and not self._lost_words(lang, texts[lang], fixed):
+                    and not self._lost_words(lang, texts[lang], fixed) and self._plausible(texts[lang], heard, said):
                 print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f}, première écoute : « {texts[lang]} »)")
                 return {lang: fixed}
         return texts
@@ -319,6 +352,7 @@ class Engine:
             lang = next(iter(texts), "fr")
             self.say(TXT.get(lang, TXT["fr"])["unknown"], lang)
             return "unknown"
+        match = self._complete(texts.get(match.lang, ""), match)
         env = context.gather(self.cfg, self.registry)  # contexte relevé à chaque demande
         print(f"  {env.summary()}")
         print(f"  -> {match.command.id} {match.slots} (score {match.score}, « {match.phrase} »)")
@@ -331,6 +365,11 @@ class Engine:
         if str(match.command.builtin).startswith(("fs_", "file_")):
             self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
         return "executed"
+
+    def _complete(self, text: str, match: Match) -> Match:
+        if match.command.id != "cyberrealm.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:
+            return match
+        return Match(self.registry["apps.quit"], match.lang, match.slots, match.score, match.phrase)
 
     def _note(self, text: str, match: Match) -> None:
         value = next((v for v in match.slots.values() if isinstance(v, str)), "")

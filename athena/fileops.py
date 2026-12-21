@@ -549,6 +549,10 @@ class _Op:
         score, best = max(close, key=lambda c: c[0], default=(0, None))
         if best and len(said) >= 5 and score >= 0.7:
             return self.open_file(best)
+        # un seul mot juste (« sébum realm ») : assez s'il ne désigne qu'un fichier
+        only = [p for _, p in close if any(len(w) >= 5 and w in "".join(files._name_tokens(p.stem)) for w in name)]
+        if len(only) == 1:
+            return self.open_file(only[0])
         raise Problem("no_file", name=" ".join(name))
 
     def system(self, what: str) -> str:

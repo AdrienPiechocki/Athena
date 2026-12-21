@@ -41,3 +41,26 @@ def test_the_real_conversation(home, engine, opened, monkeypatch):  # noqa: F811
     assert say(engine, "je parlais de cyber realm") == "executed"      # sans « Athena »
     assert opened == [video] * 3
     assert say(engine, "non merci") == "ignored"
+
+
+def test_open_folder_and_video(home, engine, opened, monkeypatch):  # noqa: F811  (phrase réellement entendue)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: None)
+    monkeypatch.setattr("athena.context.wait_browser", lambda *a, **k: None)
+    (home / ".config/user-dirs.dirs").write_text('XDG_VIDEOS_DIR="$HOME/Vidéos"\n')
+    (home / "Vidéos").mkdir()
+    (home / "Vidéos/CyberRealm.mp4").write_text("x")
+    say(engine, "athena ouvre le dossier vidéo et la vidéo cyber realm")
+    assert opened == [str(home / "Vidéos"), str(home / "Vidéos/CyberRealm.mp4")]
+
+
+def test_a_name_with_and_stays_whole(engine):  # noqa: F811
+    assert engine.plan_compound({"fr": "ouvre le dossier tom et jerry"}) is None
+
+
+def test_two_opens_with_a_misheard_name(home, engine, opened, monkeypatch):  # noqa: F811  (phrase réellement entendue)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda *a, **k: None)
+    (home / ".config/user-dirs.dirs").write_text('XDG_VIDEOS_DIR="$HOME/Vidéos"\n')
+    (home / "Vidéos").mkdir()
+    (home / "Vidéos/CyberRealm.mp4").write_text("x")
+    say(engine, "athena ouvre le dossier vidéo et ouvre la vidéo de sébum realm")
+    assert opened == [str(home / "Vidéos"), str(home / "Vidéos/CyberRealm.mp4")]

@@ -1,6 +1,8 @@
 """Noms propres : prononciation, candidats, seconde écoute (la reconnaissance est simulée)."""
 import pytest
 
+from athena.retrieval import Retriever
+
 from athena import vocabulary
 from athena.commands import load_commands
 from athena.config import DEFAULTS
@@ -156,3 +158,67 @@ def test_french_is_not_reheard_in_english(engine):            # phrase réelleme
 
     free = {"fr": "athena va dans le dossier machin", "en": "athena them to see you tube"}
     assert engine.refine(free, English("")) == free
+
+
+@pytest.mark.parametrize("free,heard", [       # phrases réellement entendues, que la seconde écoute abîmait
+    ("athéna ouvre le stream deux orateurs sur twitch", "athena ouvre le steam de athena sur twitch"),
+    ("athéna ferme steam complètement", "athena ferme steam l'onglet bernard"),
+    ("athéna ferme sting complètement", "athena ferme steam mon agenda"),
+])
+def test_second_listen_does_not_damage_a_sentence(engine, monkeypatch, free, heard):
+    names = {"Steam": "", "Athena": "", "bernard": "", "Mon Agenda": "", "Twitch": ""}
+    monkeypatch.setattr(engine, "known_names", lambda: names)
+
+    class Loud(Ear):
+        def known(self, lang, word):
+            return True
+
+    assert engine.refine({"fr": free}, Loud(heard)) == {"fr": free}
+
+
+def test_close_completely_quits(engine, capsys):
+    engine.run_command({"fr": "ferme steam complètement"})
+    assert "-> apps.quit" in capsys.readouterr().out
+    engine.run_command({"fr": "ferme steam"})
+    assert "-> cyberrealm.close" in capsys.readouterr().out
+
+
+def test_twitch_channel(engine, capsys, monkeypatch):
+    monkeypatch.setattr(vocabulary, "read", lambda: {"ZeratoR": "zéro tor"})
+    engine.run_command({"fr": "ouvre le stream de zerator sur twitch"})
+    assert "https://www.twitch.tv/zerator" in capsys.readouterr().out
+
+
+def test_second_listen_can_fix_a_misheard_app(engine, monkeypatch):
+    monkeypatch.setattr(engine, "known_names", lambda: {"Steam": ""})
+
+    class Loud(Ear):
+        def known(self, lang, word):
+            return True
+
+    assert engine.refine({"fr": "athéna ferme sting complètement"}, Loud("athena ferme steam complètement")) \
+        == {"fr": "athena ferme steam complètement"}
+
+
+@pytest.mark.parametrize("shown,clicked,loaded", [
+    ([{"i": 0, "kind": "", "label": "Clip : le best of de ZeratoR"}, {"i": 1, "kind": "", "label": "ZeratoR Just Chatting"}],
+     ["ZeratoR Just Chatting"], []),
+    ([], [], ["https://www.twitch.tv/zerator"]),
+])
+def test_twitch_goes_through_the_open_tab(monkeypatch, shown, clicked, loaded):
+    from athena import executor, fileops, web
+    from athena.context import Context
+    registry = load_commands()
+    seen, opened = [], []
+    monkeypatch.setattr(executor.time, "sleep", lambda s: None)
+    monkeypatch.setattr(executor.subprocess, "Popen", lambda argv, **k: opened.append(argv))
+    monkeypatch.setattr(web, "activate", lambda *a: True)
+    monkeypatch.setattr(web, "items", lambda: shown)
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: (seen.append(item["label"]), fileops.STATUS.update(failed=False)))
+    loads = []
+    monkeypatch.setattr(web, "navigate", lambda url: loads.append(url) or True)
+    env = Context(windows=[{"wid": "1", "class": "firefox", "title": "Twitch"}],
+                  tabs=[{"title": "Twitch", "url": "https://www.twitch.tv/", "browser": "firefox"}], commands={c.id: c for c in registry})
+    match = Retriever(registry, "fr").search("ouvre le stream de zerator sur twitch")[0]
+    executor.execute(match, DEFAULTS, False, env)
+    assert (seen, loads) == (clicked, loaded) and not any("twitch.tv/zerator" in " ".join(a) for a in opened)

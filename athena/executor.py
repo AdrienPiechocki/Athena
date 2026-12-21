@@ -7,9 +7,10 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
+from difflib import SequenceMatcher
 from urllib.parse import quote_plus, urlparse
 
-from . import audio, bookmarks, browser, context, fileops, files, memory, tray, web, windows
+from . import audio, bookmarks, browser, context, fileops, files, memory, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -99,6 +100,21 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "nextcloud":
         return _nextcloud_folder(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "channel":
+        channel = _channel(str(match.slots["what"]), env)
+        if not channel:
+            return msgs["no_target"].format(target=match.slots["what"])
+        url = f"https://www.twitch.tv/{channel.lower()}"
+        if _in_twitch_tab(match, channel, url, cfg, dry_run, env):
+            pass
+        elif not _into_blank_tab(url, None, cfg, dry_run, env):
+            if dry_run:
+                print("  [dry-run]", ["xdg-open", url])
+            else:
+                subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+        return _fill(cmd.say[lang], {**ctx, "channel": channel})
 
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
@@ -673,6 +689,40 @@ def _url_argv(url: str, wanted: str | None) -> list[str]:
 def _goto_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """« va sur X » sans fenêtre ni onglet : le marque-page qui contient TOUS les mots dits."""
     return _open_bookmark(match, spoken, cfg, dry, env) or msgs["no_target"].format(target=spoken)
+
+
+def _channel(spoken: str, env: context.Context | None) -> str:
+    """Le nom de la chaîne : celle d'un onglet, d'un marque-page ou de vos noms qui ressemble ; sinon les mots collés."""
+    said = "".join(re.sub(r"[^a-z0-9]", "", w) for w in tokenize(spoken)[1] if w not in STOP)
+    pages = [*(env.tabs if env else []), *bookmarks.load("")]
+    known = [m[1] for p in pages if (m := re.search(r"twitch\.tv/(\w{3,25})(?:$|[/?])", str(p.get("url", ""))))]
+    known += list(vocabulary.read())
+    close = max(((SequenceMatcher(None, said, c.lower()).ratio(), c) for c in known), default=(0, ""))
+    if said and close[0] >= 0.75:
+        return close[1]
+    return said if len(said) >= 3 else ""
+
+
+def _in_twitch_tab(match: Match, channel: str, url: str, cfg: dict, dry: bool, env: context.Context | None) -> bool:
+    """Passe par l'onglet Twitch ouvert : clic sur la chaîne si la page la montre, sinon son adresse dans cet onglet."""
+    host = lambda t: urlparse(str(t.get("url", ""))).netloc.lower().removeprefix("www.")
+    tabs = [t for t in env.tabs if host(t) == "twitch.tv"] if env and env.windows else []
+    if not tabs or "browser.tab.goto" not in env.commands:
+        return False
+    tab = min(tabs, key=lambda t: len(t["url"]))
+    goto = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
+    execute(goto, cfg, dry, env, tab=tab)
+    if dry:
+        print("  [dry-run] onglet Twitch :", url)
+        return True
+    time.sleep(0.5)
+    squeeze = lambda t: re.sub(r"[^a-z0-9]", "", strip_accents(t.lower()))
+    shown = [x for x in web.items() if squeeze(x["label"]).startswith(squeeze(channel))]
+    if shown:
+        web.click_item(min(shown, key=lambda x: len(x["label"])), match.lang, safe=True)
+        if not fileops.STATUS["failed"]:
+            return True
+    return web.navigate(url)
 
 
 def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:

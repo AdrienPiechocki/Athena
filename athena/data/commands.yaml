@@ -872,3 +872,12 @@
   phrases:
     fr: ["recule la vidéo de {what}", "recule de {what}", "reviens de {what} en arrière"]
     en: ["rewind {what}", "skip back {what}"]
+
+- id: web.channel             # « ouvre le stream de ZeratoR sur Twitch »
+  builtin: channel
+  slots: {what: {type: rest, joined: true}}
+  say: {fr: "J'ouvre le stream de {channel}", en: "Opening {channel}'s stream"}
+  phrases:
+    fr: ["ouvre le stream de {what} sur twitch", "lance le stream de {what} sur twitch", "va sur le stream de {what} sur twitch",
+         "ouvre le live de {what} sur twitch", "ouvre la chaîne de {what} sur twitch", "va sur la chaîne de {what} sur twitch"]
+    en: ["open {what} stream on twitch", "open the stream of {what} on twitch", "open the {what} channel on twitch"]

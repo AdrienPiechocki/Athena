@@ -252,6 +252,9 @@ Athena garde la dernière demande. « je voulais dire la vidéo, pas le dossier 
 rejoue avec la correction, sans redire le reste. Les formules « je voulais dire / je parlais de » sont acceptées sans
 « Athena » pendant `followup_seconds`.
 
+« ouvre le stream de ZeratoR sur Twitch » : la chaîne, dans l'onglet Twitch déjà ouvert s'il y en a un (un pseudo se déclare avec `athena word add ZeratoR zéro tor`).
+« ferme Steam complètement » quitte l'application au lieu de seulement fermer sa fenêtre.
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,
