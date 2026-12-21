@@ -286,3 +286,12 @@ def test_seek_without_page_uses_the_system_player(capsys):
     from athena import executor
     executor.execute(R["fr"].search("recule de dix secondes")[0], DEFAULTS, True)
     assert "['playerctl', 'position', '10-']" in capsys.readouterr().out
+
+
+def test_button_that_is_really_a_link(monkeypatch):   # phrase réellement entendue
+    clicked = []
+    monkeypatch.setattr(web, "request", lambda m: ("p", {"ok": False, "error": "none"}))
+    monkeypatch.setattr(web, "items", lambda: [{"i": 0, "kind": "", "label": "Achievements"}, {"i": 1, "kind": "", "label": "radio-dev"}])
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: clicked.append(item["label"]) or "")
+    web.run("page_click", "bouton radio d eve", "fr", False, DEFAULTS)
+    assert clicked == ["radio-dev"]

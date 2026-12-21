@@ -240,7 +240,11 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict) -> str:
     if not reply:
         return msgs["no_ext"]
     if not reply.get("ok"):
-        return msgs["none"].format(what=spoken) if reply.get("error") == "none" else msgs["page"]
+        if reply.get("error") != "none":
+            return msgs["page"]
+        # « le bouton radio-dev » qui est en fait un lien, et entendu « radio d'eve » : le plus ressemblant de la page
+        hit = best_item(target["words"], items()) if target["kind"] == "button" and target["words"] else None
+        return click_item(hit, lang, cfg) if hit else msgs["none"].format(what=spoken)
     label = reply.get("label", "")
     print(f"  page « {reply.get('title', '')[:40]} » : {label}")
 
