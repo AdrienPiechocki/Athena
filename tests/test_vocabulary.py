@@ -5,7 +5,7 @@ from athena.engine import normalize
 
 from athena.retrieval import Retriever
 
-from athena import vocabulary
+from athena import context, vocabulary
 from athena.commands import load_commands
 from athena.config import DEFAULTS
 from athena.engine import Engine
@@ -240,3 +240,9 @@ def test_unknown_names_get_an_approximate_pronunciation():
     assert pronounce("JeanBaptisteShow", known) == ["jean baptiste show"]
     assert pronounce("Nextcloud", known) == ["next cloud"]
     assert pronounce("Zzzzz", known) == []
+
+
+def test_rehearing_must_not_break_what_the_screen_shows(engine):   # phrase réellement entendue
+    env = context.Context(page=[{"label": "📰 Flash info"}])
+    assert engine._lost_on_screen("athéna va d'anglais flash info", "athena va l'onglet flash af cho", env)
+    assert not engine._lost_on_screen("athéna va sur next claude", "athena va sur nextcloud", env)

@@ -71,6 +71,18 @@ def correct(text: str, previous: Request | None) -> str | None:
     if not norm:
         return None
     old = core(previous.value)
+    if norm[0] in ("onglet", "tab") and norm[0] in tokenize(previous.text)[1]:   # déjà un onglet : seul le nom change
+        raw, norm = tokenize(core(" ".join(raw)))
+        if not norm:
+            return None
+    elif norm[0] in ("onglet", "tab"):          # un onglet ne « s'ouvre » pas : on y va (ou on le ferme)
+        name = core(" ".join(raw))
+        if not name:
+            return None
+        close = previous.verb in ("ferme", "close")
+        if norm[0] == "tab":
+            return f"close the {name} tab" if close else f"go to the {name} tab"
+        return f"{'ferme' if close else 'va sur'} l'onglet {name}"
     if norm[0] in SORTS:                        # la nature change : « le dossier » -> « la vidéo »
         sort, name = raw[0], core(" ".join(raw)) or old
         verb = previous.verb if previous.verb in ("ouvre", "lance", "open", "supprime", "copie") else "ouvre"

@@ -73,3 +73,13 @@ def test_again(engine, capsys):  # noqa: F811  (« remonte un peu la page », pu
         say(engine, heard)
         assert "-> page.up" in capsys.readouterr().out
     assert say(engine, "encore un café") == "ignored"
+
+
+@pytest.mark.parametrize("previous,heard,expected", [
+    (Request("va l onglet flash af cho", "va", "flash af cho"),       # phrase réellement entendue
+     "je parlais de l'onglet flash info", "va l onglet flash info"),
+    (Request("va d anglais flash info", "va", "d anglais flash info"),
+     "je parlais de l'onglet flash info", "va sur l'onglet flash info"),
+])
+def test_correct_a_tab(previous, heard, expected):
+    assert correction.correct(heard, previous) == expected

@@ -334,6 +334,17 @@ class Engine:
         known = {w for w in r.vocab if len(w) >= 3} if r else set()
         return (set(tokenize(free)[1]) & known) - set(tokenize(fixed)[1])
 
+    def _lost_on_screen(self, free: str, fixed: str, env: context.Context) -> bool:
+        """Deux mots de suite entendus la première fois, écrits tels quels à l'écran, et que la réécoute casse :
+        elle s'est trompée (« flash info » devenu « flash af cho »)."""
+        def pairs(text: str) -> set[tuple[str, str]]:
+            words = tokenize(text)[1]
+            return {(a, b) for a, b in zip(words, words[1:])
+                    if all(len(w) >= 3 and w not in STOP and not self._is_wake(w) for w in (a, b))}
+
+        lost = pairs(free) - pairs(fixed)
+        return bool(lost) and any(lost & pairs(x.get("label") or x.get("title") or "") for x in [*env.page, *env.tabs])
+
     def refine(self, texts: dict[str, str], ear) -> dict[str, str]:
         """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus ; sinon,
         ce qui reste incompris est réécouté parmi les phrases du catalogue (voir rescue.py)."""
@@ -366,7 +377,8 @@ class Engine:
             fixed = vocabulary.restore(heard, said)
             if fixed and "[unk]" not in heard and confidence >= vocabulary.MIN_CONFIDENCE \
                     and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}, kinds) \
-                    and not self._lost_words(lang, texts[lang], fixed) and self._plausible(texts[lang], heard, said):
+                    and not self._lost_words(lang, texts[lang], fixed) and self._plausible(texts[lang], heard, said) \
+                    and not self._lost_on_screen(texts[lang], fixed, env):
                 print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f}, première écoute : « {texts[lang]} »)")
                 return {lang: fixed}
         if not free and not self.plan_compound(rest, kinds):
