@@ -153,3 +153,24 @@ def test_unmute_never_mutes(capsys):
     audio.apply("unmute", [{"index": 7, "app": "Firefox", "title": "live"}], dry=True)
     out = capsys.readouterr().out
     assert "'7', '0'" in out and "toggle" not in out and "volume" not in out
+
+
+@pytest.mark.parametrize("source,site", [("stream", ""), ("twitch", "twitch")])
+def test_player_muted_in_the_page_has_no_system_stream(monkeypatch, source, site):
+    from athena import web
+    asked = []
+    monkeypatch.setattr(web, "unmute", lambda s="": asked.append(s) or True)
+    e = Engine(dict(DEFAULTS), CMDS)
+    m = e.best_match({"fr": f"remets le son de {source}"})
+    assert execute(m, e.cfg, False, env("youtube")) == "" and asked == [site]
+
+
+def test_unmuting_an_application_leaves_the_page_alone(monkeypatch):
+    from athena import web
+    monkeypatch.setattr(web, "unmute", lambda s="": pytest.fail("la page n'est pas visée"))
+    e = Engine(dict(DEFAULTS), CMDS)
+    assert execute(e.best_match({"fr": "remets le son de discord"}), e.cfg, False, env("youtube"))
+
+
+def test_eteindre_is_understood():
+    assert ids("konsole", "éteindre le wifi") == ["wifi.off"]

@@ -22,6 +22,23 @@ async function activate(req) {
   return {ok: true};
 }
 
+// L'onglet affiché, sinon ceux du site demandé (ou de Twitch et YouTube) : son de l'onglet puis du lecteur.
+async function unmute(req, active) {
+  const sites = req.site ? [req.site] : ["twitch", "youtube"];
+  const host = (t) => { try { return new URL(t.url).host; } catch (e) { return ""; } };
+  const others = (await browser.tabs.query({})).filter((t) => sites.some((s) => host(t).includes(s)));
+  const shown = !req.site || host(active).includes(req.site);
+  for (const tab of [...(shown ? [active] : []), ...others]) {
+    try {
+      await browser.tabs.update(tab.id, {muted: false});
+      await browser.tabs.executeScript(tab.id, {file: "page.js"});
+      const [result] = await browser.tabs.executeScript(tab.id, {code: 'athenaPage({action: "unmute"})'});
+      if (result && result.ok) return result;
+    } catch (e) { /* page interdite ou onglet déchargé : le suivant */ }
+  }
+  return {error: "none"};
+}
+
 async function handle(req) {
   let reply;
   try {
@@ -32,6 +49,8 @@ async function handle(req) {
     } else if (req.action === "navigate" && /^https?:/.test(req.url)) {
       await browser.tabs.update(tab.id, {url: req.url});
       reply = {ok: true};
+    } else if (req.action === "unmute") {
+      reply = await unmute(req, tab);
     } else if (req.action === "back") {
       await browser.tabs.goBack(tab.id);
       reply = {ok: true};

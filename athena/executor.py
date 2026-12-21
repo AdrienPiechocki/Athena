@@ -283,7 +283,16 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     elif str(cmd.builtin).startswith("stream_"):
         title = str((env.active or {}).get("title", "")) if env else ""
         found = audio.select(str(ctx["source"]), audio.streams(), cfg, title)
-        if not found:
+        in_page = False
+        if cmd.builtin == "stream_unmute" and env and env.browser_windows():
+            words = set(tokenize(str(ctx["source"]))[1]) - STOP
+            site = next((w for w in words if w in ("twitch", "youtube")), "")
+            if words <= audio.GENERIC | {"twitch", "youtube", "page"}:   # « … de Discord » : pas la page
+                if dry_run:
+                    print("  [dry-run] son du lecteur de la page", site)
+                else:
+                    in_page = web.unmute(site)
+        if not found and not in_page:
             return msgs["no_stream"]
         if not audio.apply(cmd.builtin.removeprefix("stream_"), found, int(ctx.get("level", 0)), dry_run):
             return msgs["failed"]

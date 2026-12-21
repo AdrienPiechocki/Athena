@@ -78,6 +78,12 @@ def video(pause: bool = False, to: int | None = None, by: int | None = None) -> 
     return _playback({"action": "video", "pause": pause, "to": to, "by": by})
 
 
+def unmute(site: str = "") -> bool:
+    """Rétablit le son dans l'onglet et son lecteur ; False sans lecteur (ou sans l'extension à jour)."""
+    reply = request({"action": "unmute", "site": site})[1]
+    return bool(reply and reply.get("ok"))
+
+
 def play() -> str:
     """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
     "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""

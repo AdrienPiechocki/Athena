@@ -170,6 +170,19 @@ var athenaPage = (function () {
     return {error: "blocked", focused: document.activeElement === v};
   }
 
+  // Rétablir le son coupé dans le lecteur (Twitch, YouTube) : le système n'en voit alors aucun flux.
+  async function unmute() {
+    const all = [...document.querySelectorAll("video, audio")].filter((m) => m.readyState > 0);
+    if (!all.length) return {error: "none"};
+    for (const m of all) {
+      const playing = !m.paused;
+      m.muted = false;
+      if (m.volume === 0) m.volume = 0.5;
+      if (playing && m.paused) await m.play().catch(() => {});
+    }
+    return {ok: true};
+  }
+
   // Pages à lecteur audio (radio, podcasts) : « mets la musique » vise leur bouton, pas le lecteur d'un autre onglet.
   async function play() {
     const audios = [...document.querySelectorAll("audio")];
@@ -217,5 +230,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, point, focus, scroll, labels, play, video, items, pick}[req.action])(req);
+  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, items, pick}[req.action])(req);
 })();
