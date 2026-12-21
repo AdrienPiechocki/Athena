@@ -29,6 +29,9 @@ async function handle(req) {
     const [tab] = await browser.tabs.query({active: true, windowId: win.id});
     if (req.action === "activate") {
       reply = await activate(req);
+    } else if (req.action === "navigate" && /^https?:/.test(req.url)) {
+      await browser.tabs.update(tab.id, {url: req.url});
+      reply = {ok: true};
     } else if (req.action === "back") {
       await browser.tabs.goBack(tab.id);
       reply = {ok: true};

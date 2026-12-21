@@ -823,3 +823,10 @@
     fr: ["va sur le site web de {what}", "va sur le site de {what}", "va sur le site {what}",
          "ouvre le site web de {what}", "ouvre le site de {what}", "affiche le site de {what}"]
     en: ["go to the {what} website", "open the {what} website", "show the {what} website"]
+
+- id: nextcloud.folder        # « ouvre le dossier Vidéos de Nextcloud »
+  builtin: nextcloud
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre le dossier {what} de nextcloud", "ouvre le dossier {what} sur nextcloud", "va dans le dossier {what} de nextcloud"]
+    en: ["open the folder {what} on nextcloud", "open the {what} folder on nextcloud"]

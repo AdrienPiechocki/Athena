@@ -10,6 +10,7 @@ var athenaPage = (function () {
     result: ['article[data-testid="result"] h2 a', '#search a h3', '#b_results h2 a', '.mw-search-result-heading a'],
     video: ['ytd-rich-item-renderer a#video-title-link', 'ytd-video-renderer a#video-title',
             'yt-lockup-view-model h3 a', 'a#video-title', 'a[data-a-target="preview-card-image-link"]'],
+    file: ['[data-cy-files-list-row-name-link]', '.files-list__row-name-link'],   // Nextcloud Fichiers
     article: ['main article', 'article'],
     link: ['main a[href]', 'a[href]'],
     button: ['button', '[role="button"]', 'input[type="submit"]', 'input[type="button"]'],

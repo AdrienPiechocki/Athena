@@ -136,3 +136,12 @@ def test_website_of(engine, monkeypatch, capsys, text):
         {"title": "Ludodex", "url": "https://ludodex.example.org/"}])
     engine.run_command({"fr": text})
     assert "https://ludodex.example.org/" in capsys.readouterr().out
+
+
+def test_nextcloud_folder(engine, monkeypatch, capsys):       # phrase réellement entendue
+    from athena import bookmarks, context
+    monkeypatch.setattr("athena.context.gather", lambda *a: context.Context(commands=engine.registry))
+    monkeypatch.setattr(bookmarks, "load", lambda key="": [
+        {"title": "Nextcloud", "url": "https://cloud.example.org/apps/dashboard/"}])
+    engine.run_command({"fr": "ouvre le dossier vidéo de next claude"})
+    assert "https://cloud.example.org/apps/files/files?dir=/ ['video']" in capsys.readouterr().out

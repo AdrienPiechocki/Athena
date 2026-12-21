@@ -231,6 +231,9 @@ athena browser status
 « va sur le site web de Ludodex », « ouvre le site de … » : l'onglet ouvert, sinon le marque-page, dont l'**adresse** porte ce
 nom (à défaut, le titre).
 
+« ouvre le dossier Vidéos de Nextcloud » : affiche vos fichiers dans l'onglet Nextcloud et clique sur le dossier
+(extension requise ; l'adresse vient de vos onglets ou marque-pages). « next claude » est compris comme Nextcloud.
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,

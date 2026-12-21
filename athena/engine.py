@@ -1,6 +1,7 @@
 """Cerveau d'Athena : wakeword -> récupération -> (confirmation) -> exécution."""
 from __future__ import annotations
 
+import re
 import time
 from difflib import SequenceMatcher
 from typing import Callable
@@ -21,6 +22,15 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "the", "on", "my", "to"}
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
+HEARD = [(re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud")]   # noms coupés en deux
+
+
+def normalize(text: str) -> str:
+    for pattern, name in HEARD:
+        text = pattern.sub(name, text)
+    return text
+
+
 YES = {"oui", "ouais", "confirme", "yes", "yeah", "confirm", "sure"}
 NO = {"non", "annule", "no", "cancel", "stop"}
 
@@ -177,6 +187,7 @@ class Engine:
         if self.pending or fileops.pending():
             return texts
         armed = time.monotonic() < self.armed_until
+        texts = {l: normalize(t) for l, t in texts.items()}
         rest = {l: (r if woke else t) for l, t in texts.items() for woke, r in [self.split_wake(t)] if woke or armed}
         if not any(rest.values()):   # pas pour Athena
             return texts
@@ -281,7 +292,7 @@ class Engine:
         return None
 
     def run_command(self, texts: dict[str, str]) -> str:
-        texts = {l: memory.refer(t) for l, t in texts.items()}
+        texts = {l: memory.refer(normalize(t)) for l, t in texts.items()}
         self.queued = []
         fileops.STATUS["failed"] = False
         plan = self.plan_compound(texts)

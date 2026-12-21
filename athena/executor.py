@@ -29,7 +29,8 @@ MSG = {
            "no_browser": "Aucun navigateur n'est ouvert", "not_open": "{app} n'est pas ouvert",
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
-           "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site"},
+           "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
+           "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -44,7 +45,8 @@ MSG = {
            "no_browser": "No browser is open", "not_open": "{app} is not open",
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
-           "autoplay": "Firefox is blocking playback: allow audio for this site"},
+           "autoplay": "Firefox is blocking playback: allow audio for this site",
+           "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MONTHS = {
     "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
@@ -90,6 +92,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
+
+    if cmd.builtin == "nextcloud":
+        return _nextcloud_folder(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
@@ -669,6 +674,29 @@ def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Con
                              stderr=subprocess.DEVNULL, start_new_session=True)
     title = mark["title"][:60]
     return f"J'ouvre {title}" if match.lang == "fr" else f"Opening {title}"
+
+
+def _nextcloud_folder(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """Affiche la racine des fichiers Nextcloud, puis clique sur le dossier : sa casse exacte n'a pas à être devinée."""
+    words = [w for w in tokenize(spoken)[1] if w not in STOP and w not in ("dossier", "folder")]
+    tabs = env.tabs if env and env.windows else []
+    pages = [p for p in [*tabs, *bookmarks.load("")] if "nextcloud" in (p.get("title", "") + p.get("url", "")).lower()]
+    base = next((re.split(r"(?:/index\.php)?/apps/", p["url"])[0] for p in pages if "/apps/" in p.get("url", "")), "")
+    if not base or not words:
+        return msgs["no_target"].format(target="Nextcloud")
+    root = f"{base.rstrip('/')}/apps/files/files?dir=/"
+    tab = next((t for t in tabs if t.get("url", "").startswith(base)), None)
+    if tab and "browser.tab.goto" in env.commands:
+        sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
+        execute(sub, cfg, dry, env, tab=tab)
+    if dry:
+        print("  [dry-run] nextcloud", root, words)
+        return ""
+    if not (tab and web.navigate(root)):   # pas d'onglet, ou pas d'extension
+        subprocess.Popen(["xdg-open", root], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    found = web.click_file(words)
+    return "" if found == "ok" else msgs["no_folder" if found == "none" else "no_ext"].format(target=spoken)
 
 
 def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str | None:

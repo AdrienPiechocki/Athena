@@ -6,6 +6,7 @@ import os
 import shlex
 import socket
 import sys
+import time
 import zipfile
 from importlib import resources
 from pathlib import Path
@@ -80,6 +81,29 @@ def play() -> str:
     if reply.get("error") != "blocked":
         return ""
     return "press" if reply.get("focused") else "blocked"
+
+
+def navigate(url: str) -> bool:
+    """Charge `url` dans l'onglet affiché ; False sans l'extension."""
+    reply = request({"action": "navigate", "url": url})[1]
+    return bool(reply and reply.get("ok"))
+
+
+def click_file(words: list[str], timeout: float = 8.0) -> str:
+    """Clique sur le fichier ou dossier nommé, en laissant à la page le temps de se charger. "ok", "none" ou ""."""
+    end = time.monotonic() + timeout
+    answered = False
+    while True:
+        time.sleep(0.6)
+        path, reply = request({"action": "find", "kind": "file", "n": 1, "words": words})
+        answered = answered or bool(reply)
+        if reply and reply.get("ok"):
+            print(f"  page « {reply.get('title', '')[:40]} » : {reply.get('label', '')}")
+            clicked = _call(path, {"action": "click"})
+            if clicked and clicked.get("ok"):
+                return "ok"
+        if time.monotonic() >= end:
+            return "none" if answered else ""
 
 
 def labels() -> list[str]:
