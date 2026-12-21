@@ -304,6 +304,14 @@ commands:
     fr: ["tout en haut de la page", "haut de la page"]
     en: ["scroll to the top", "top of the page"]
 
+- id: page.middle
+  when:
+    browser: {fr: ["au milieu"], en: ["to the middle"]}
+  builtin: page_middle
+  phrases:
+    fr: ["va au milieu de la page", "milieu de la page", "au milieu de la page"]
+    en: ["scroll to the middle", "middle of the page"]
+
 - id: page.bottom
   when:
     browser: {fr: ["tout en bas"], en: ["to the bottom"]}

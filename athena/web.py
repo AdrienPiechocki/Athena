@@ -354,7 +354,7 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict, right: dict 
         return said
 
     action = builtin.removeprefix("page_")
-    if action in ("up", "down", "top", "bottom", "back"):
+    if action in ("up", "down", "top", "middle", "bottom", "back"):
         message = {"action": "back"} if action == "back" else {"action": "scroll", "to": action}
         if dry:
             print("  [dry-run] page", message)

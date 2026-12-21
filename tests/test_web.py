@@ -530,3 +530,8 @@ def test_click_tab_then_play():
     plan = Engine(DEFAULTS, load_commands(), dry_run=True).plan_compound(
         {"fr": "clique sur l'onglet podcasts et joue l'audio"})
     assert [(m.command.id, m.slots) for m in plan] == [("browser.tab.goto", {"tab": "podcasts"}), ("media.play", {})]
+
+
+@pytest.mark.parametrize("text", ["va au milieu de la page", "milieu de la page"])
+def test_middle_of_the_page(text):
+    assert R["fr"].search(text)[0].command.id == "page.middle"

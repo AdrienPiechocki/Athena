@@ -463,6 +463,7 @@ var athenaPage = (function () {
     }
     const step = box.clientHeight * 0.8;
     if (req.to === "top") box.scrollTop = 0;
+    else if (req.to === "middle") box.scrollTop = (box.scrollHeight - box.clientHeight) / 2;
     else if (req.to === "bottom") box.scrollTop = box.scrollHeight;
     else box.scrollTop += req.to === "up" ? -step : step;
     return {ok: true};
