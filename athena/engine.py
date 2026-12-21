@@ -71,7 +71,6 @@ HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « ap
          (re.compile(r"(^(?:ath\w+ )?|\b(?:puis|et) )(?:mute[rsz]?|mieux que|mi[- ]ao[uû]t) (?:le |la )?(?=(?:stream|live|twitch|youtube|discord)\b)", re.I),
           r"\1coupe le son du "),
          (re.compile(r"\b(?:aimer|aimait|émet) (?=(?:la |le |l['’] ?)?\w+.*\ben (?:pause|son)\b)", re.I), "et mets "),
-         (re.compile(r"\bm[ée]lodi(?:eux|es?)(?= en (?:pause|son)\b)", re.I), "mets l'audio"),
          (re.compile(r"\bplus (?=(?:ouvre|ferme|clique|va|mets|lance)\b)", re.I), "puis ")]   # « puis » mal entendu
 
 
@@ -365,6 +364,8 @@ class Engine:
             return texts
         env = context.gather(self.cfg, self.registry)
         kinds = situation.kinds(env)
+        if split := self._hear_head(texts, rest, ear, kinds, armed):
+            return split
         free = self.best_match(rest, kinds)
         if free and not free.slots:  # commande sans valeur (« monte le volume ») : déjà comprise
             return texts
@@ -391,6 +392,43 @@ class Engine:
         if not free and not self.plan_compound(rest, kinds):
             self.heard_again = self._hear_again(texts, ear, kinds, armed)
         return texts
+
+    def _hear_head(self, texts: dict[str, str], rest: dict[str, str], ear, kinds: tuple[str, ...],
+                   armed: bool) -> dict[str, str] | None:
+        """« mélodieux en pose et ouvre github » : la 1re commande, mal entendue, se fait avaler par la 2de.
+
+        La réécoute parmi les phrases du catalogue donne le début ; la fin reste celle de l'écoute libre.
+        Sans question : seulement pour le son et la lecture, qui se rattrapent d'un mot.
+        """
+        lang = self.cfg["languages"][0]
+        said = self.split_wake(texts.get(lang, ""))[1]
+        *before, tail = re.split(r"\b(?:et|puis)\b", said)
+        head = " et ".join(before).strip()
+        if not head or not set(tokenize(tail)[1][:1]) & STARTS \
+                or self.interpret(lang, head, kinds) or self.plan_compound(rest, kinds):
+            return None
+        retrievers = [self.retrievers.get(lang), *(self.situated.get((lang, k)) for k in kinds)]
+        known = [p for r in retrievers if r for p in r.phrases]
+        phrases = rescue.grammar(known, lang, self.wakes[0])
+        if not phrases:
+            return None
+        heard, confidence = ear.decode(lang, phrases)
+        woke = armed or self.split_wake(heard)[0] or any(self.split_wake(t)[0] for t in texts.values())
+        text = heard.removeprefix(f"{self.wakes[0]} ")
+        # la plus longue phrase sans valeur par laquelle commence la réécoute
+        first = max((p.template for p in known if not p.slots and f"{text} ".startswith(f"{p.template} ")),
+                    key=len, default="")
+        match = self.interpret(lang, first, kinds)
+        squeeze = lambda t: "".join(tokenize(t)[1])
+        if not (woke and match and match.command.id.startswith(("media.", "audio.")) and not match.command.confirm
+                and confidence >= vocabulary.MIN_CONFIDENCE
+                and SequenceMatcher(None, squeeze(head), squeeze(first)).ratio() >= 0.5):   # ça doit y ressembler
+            return None
+        fixed = f"{first} et {tail.strip()}"
+        if not self.plan_compound({lang: fixed}, kinds):
+            return None
+        print(f"  début réécouté : « {fixed} » (confiance {confidence:.2f}, première écoute : « {said} »)")
+        return {lang: f"{self.wakes[0]} {fixed}"}
 
     def _reheard(self, texts: dict[str, str]):
         """Les langues à réécouter, la principale d'abord : écoutée en anglais, du français donne du charabia sûr de lui.

@@ -3,7 +3,7 @@ import pytest
 
 from athena import correction, memory
 from athena.correction import Request
-from athena.engine import Engine, normalize
+from athena.engine import Engine
 from athena.commands import load_commands
 from athena.config import DEFAULTS
 from test_fileops import engine, home, opened, say  # noqa: F401  (mêmes outils)
@@ -122,11 +122,39 @@ def test_correction_stays_on_bookmarks():
     assert correction.correct("je parle de guitare", previous) == "ouvre le marque page guitare"
 
 
-def test_melodie_heard_for_audio():
-    assert normalize("athéna mélodie en pause et ouvre github") == "athéna mets l'audio en pause et ouvre github"
+class Ear:
+    """Réécoute guidée : ce que Vosk a rendu sur la vraie phrase."""
+
+    def __init__(self, heard, confidence=1.0):
+        self.heard, self.confidence = heard, confidence
+
+    def decode(self, lang, phrases):
+        return self.heard, self.confidence
+
+    def known(self, lang, word):
+        return True
 
 
-def test_melodieux_en_pause_then_bookmark():
-    said = normalize("mélodieux en pause et ouvre le marque-page github")
+@pytest.mark.parametrize("heard", ["athéna mélodieux en pose et ouvre github",
+                                   "athéna mélodieux impose et ouvre github",
+                                   "athéna mail audio en pause et ouvre github"])
+def test_garbled_first_command_is_reheard(heard):
+    engine = Engine(DEFAULTS, load_commands(), dry_run=True)
+    fixed = engine.refine({"fr": heard}, Ear("athena mets l'audio en pause ouvre quitte"))
+    assert fixed == {"fr": "athena mets l'audio en pause et ouvre github"}
+
+
+@pytest.mark.parametrize("heard,reheard,confidence", [
+    ("athéna bonjour tout le monde et ouvre github", "athena mets l'audio en pause ouvre quitte", 1.0),
+    ("athéna mélodieux en pose et ouvre github", "athena mets l'audio en pause ouvre quitte", 0.6),
+    ("athéna la fenêtre et ouvre github", "athena ferme la fenêtre ouvre quitte", 1.0),
+])
+def test_reheard_head_is_refused(heard, reheard, confidence):
+    engine = Engine(DEFAULTS, load_commands(), dry_run=True)
+    assert engine._hear_head({"fr": heard}, {"fr": heard}, Ear(reheard, confidence), (), False) is None
+
+
+def test_pause_then_bookmark():
+    said = "mets l'audio en pause et ouvre le marque-page github"
     plan = Engine(DEFAULTS, load_commands(), dry_run=True).plan_compound({"fr": said})
     assert [(m.command.id, m.slots) for m in plan] == [("media.pause", {}), ("bookmarks.open", {"name": "github"})]
