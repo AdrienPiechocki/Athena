@@ -400,6 +400,11 @@ class Engine:
             if status:
                 return status
 
+        # « non » après une réponse : rien à refaire, même si l'écoute de l'autre langue a cru entendre « again »
+        first = self.split_wake(texts.get(self.cfg["languages"][0], ""))[1]
+        if tokenize(first)[1] and set(tokenize(first)[1]) <= NO and not self.timers:
+            return "ignored"
+
         armed = now < self.armed_until
         rest: dict[str, str] = {}
         woke_lang = None

@@ -52,7 +52,11 @@ def select(spoken: str, found: list[dict], cfg: dict, active_title: str = "") ->
         def matches(s: dict) -> bool:
             have = _words(s["app"], s["binary"], s["title"])
             return any(SequenceMatcher(None, t, h).ratio() >= 0.85 for t in targets for h in have)
-        return [s for s in found if matches(s)]
+        hits = [s for s in found if matches(s)]
+        squashed = "".join(named)   # « jimmy boy » : la chaîne « JimmyBoyyy » s'écrit en un mot
+        if not hits and len(squashed) >= 5:
+            hits = [s for s in found if squashed in "".join(tokenize(s["title"])[1])]
+        return hits
     ignored = {str(x).lower() for x in cfg.get("audio_ignore") or []}
     live = [s for s in found if s["playing"] and s["app"].lower() not in ignored]
     in_browser = [s for s in live if browser.identify(s["binary"]) or browser.identify(s["app"])]

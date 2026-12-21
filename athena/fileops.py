@@ -423,6 +423,12 @@ class _Op:
     def transfer(self, words: list[str], move: bool) -> str:
         words = self._source_last(words)
         norm = _norm(words)
+        places = {w for said in XDG_WORDS.values() for w in said}
+        if (len(words) > 1 and norm[-1] in places and not set(norm) & {"vers", "to", "into"}
+                and norm[-2] not in LEAD | FOLDER_WORDS | {"dans", "sur", "in", "a"}
+                and _strip_lead(words[:-1], FOLDER_WORDS | FILE_WORDS)):
+            words = words[:-1] + ["vers", words[-1]]
+            norm = _norm(words)
         cut = next((i for keys in (("vers", "to", "into"), ("dans", "sur", "in", "a"))
                     for i in range(len(words) - 2, 0, -1) if norm[i] in keys), None)
         if cut is None:

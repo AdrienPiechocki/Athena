@@ -339,3 +339,52 @@ def test_large_model_listens_and_small_one_guides(tmp_path, monkeypatch):
     assert models.guided_model("fr", {}).name == "vosk-model-small-fr-0.22"
     assert models.find_model("en", {}) is None
 
+
+def test_stream_named_after_a_tab(monkeypatch, capsys):
+    from athena import audio, executor
+    tabs = [{"title": "JimmyBoy - Twitch", "url": "https://www.twitch.tv/jimmyboy", "pos": 1},
+            {"title": "Autre - Twitch", "url": "https://www.twitch.tv/autre", "pos": 2}]
+    assert executor._tab_named("stream de jimmy boy", tabs) == tabs[0]
+    assert executor._tab_named("stream de twitch", tabs) is None      # deux onglets : on ne devine pas
+    assert executor._tab_named("la vidéo", tabs) is None
+
+
+@pytest.mark.parametrize("lang2", ["again", "no"])
+def test_no_alone_does_not_repeat_the_last_request(lang2):
+    engine = Engine(dict(DEFAULTS), commands.load_commands(), dry_run=True)
+    engine.on_utterance({"fr": "athéna monte le volume", "en": ""})
+    assert engine.on_utterance({"fr": "non", "en": lang2}) == "ignored"
+
+
+def test_folder_said_at_the_end_is_the_destination(tmp_path, monkeypatch):
+    from athena import fileops
+    monkeypatch.setattr(fileops, "xdg_dirs", lambda: {k: tmp_path / v for k, v in (
+        ("DOCUMENTS", "Documents"), ("DOWNLOAD", "Téléchargements"), ("DESKTOP", "x"), ("PICTURES", "x"),
+        ("MUSIC", "x"), ("VIDEOS", "x"))})
+    for name in ("Documents", "Téléchargements"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "Documents" / "rapport.txt").write_text("x")
+    engine = Engine(dict(load_config(), search_roots=[str(tmp_path)]), commands.load_commands())
+    engine.say = lambda *a, **k: None
+    engine.on_utterance({"fr": "athéna copie mon rapport téléchargements"})
+    assert (tmp_path / "Téléchargements" / "rapport.txt").exists()
+
+
+def test_stream_named_after_a_window(monkeypatch, capsys):
+    from athena import audio
+    from athena.context import Context
+    monkeypatch.setattr(audio, "streams", lambda: [
+        {"index": 7, "playing": True, "app": "Firefox", "binary": "firefox", "title": "Radio DEV"}])
+    engine = Engine(dict(DEFAULTS), commands.load_commands(), dry_run=True)
+    env = Context(windows=[{"wid": 3, "app_id": "firefox", "title": "JimmyBoyyy - Twitch — Mozilla Firefox"}])
+    said = execute(engine.best_match({"fr": "coupe le son du stream de jimmy boy"}), engine.cfg, True, env)
+    assert "'7', 'toggle'" in capsys.readouterr().out and "rien" not in said
+
+
+def test_channel_name_written_in_one_word():
+    from athena import audio
+    found = [{"index": i, "playing": True, "app": "Firefox", "binary": "firefox", "title": title}
+             for i, title in enumerate(["Radio DEV", "JimmyBoyyy - Twitch"])]
+    assert [s["index"] for s in audio.select("stream de jimmy boy", found, dict(DEFAULTS))] == [1]
+    assert audio.select("jimmy page", found, dict(DEFAULTS)) == []
+

@@ -371,6 +371,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     elif str(cmd.builtin).startswith("stream_"):
         title = str((env.active or {}).get("title", "")) if env else ""
         found = audio.select(str(ctx["source"]), audio.streams(), cfg, title)
+        if not found and env and _tab_named(str(ctx["source"]), [w for w in env.windows if browser.identify(str(w.get("app_id", "")))]):
+            # la fenêtre porte ce nom, le flux celui du live : sans doute possible s'il n'y en a qu'un au navigateur
+            playing = [s for s in audio.streams() if s["playing"] and (browser.identify(s["binary"]) or browser.identify(s["app"]))]
+            found = playing if len(playing) == 1 else []
         in_page = False
         if cmd.builtin == "stream_unmute" and env and env.browser_windows():
             words = set(tokenize(str(ctx["source"]))[1]) - STOP
@@ -381,6 +385,10 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
                 else:
                     in_page = web.unmute(site)
         if not found and not in_page:
+            tab = _tab_named(str(ctx["source"]), env.tabs) if env and cmd.id == "stream.mute" else None
+            if tab and "browser.tab.mute_named" in env.commands:   # le flux ne porte pas ce nom, mais l'onglet si
+                other = replace(match, command=env.commands["browser.tab.mute_named"], slots={"tab": tab["title"]})
+                return execute(other, cfg, dry_run, env, tab=tab)
             return msgs["no_stream"]
         if not audio.apply(cmd.builtin.removeprefix("stream_"), found, int(ctx.get("level", 0)), dry_run):
             return msgs["failed"]
@@ -1258,6 +1266,15 @@ def _open_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context
 def _show_bookmarks(marks: list[dict], lang: str, dry: bool) -> None:
     _notify("Marque-pages" if lang == "fr" else "Bookmarks",
             [f"{i}. {m['title'][:70]}" for i, m in enumerate(marks, 1)], dry)
+
+
+def _tab_named(spoken: str, tabs: list[dict]) -> dict | None:
+    """Le seul onglet dont le titre ou l'adresse contient ce nom, espaces ignorés (« jimmy boy » -> JimmyBoy)."""
+    name = "".join(w for w in tokenize(spoken)[1] if w not in STOP | audio.GENERIC | {"onglet", "chaine", "tab"})
+    if len(name) < 4:
+        return None
+    hits = [t for t in tabs if name in "".join(tokenize(f"{t.get('title', '')} {t.get('url', '')}")[1])]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _notify(title: str, lines: list[str], dry: bool) -> None:
