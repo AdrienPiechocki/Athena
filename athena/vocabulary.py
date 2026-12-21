@@ -23,11 +23,13 @@ TEMPLATES = {
            "ferme l'onglet {}", "écris à {}",
            "va sur le site de {}", "va sur le site web de {}", "ouvre le site de {}", "ouvre le site web de {}",
            "ferme {} complètement", "va sur le stream de {}", "clique sur le stream de {}", "clique sur la vidéo de {}",
-           "clique sur la chaîne de {}", "minimise {}", "ouvre la vidéo de {}", "ouvre le stream de {} sur twitch", "va sur la chaîne de {} sur twitch", "lance la vidéo de {}", "ouvre la vidéo {}", "lance la vidéo {}", "ouvre ma conversation avec {}", "cherche {}"],
+           "clique sur la chaîne de {}", "minimise {}", "ouvre la vidéo de {}", "ouvre le stream de {} sur twitch", "va sur la chaîne de {} sur twitch", "lance la vidéo de {}", "ouvre la vidéo {}", "lance la vidéo {}", "ouvre ma conversation avec {}", "cherche {}",
+           "ouvre le marque page {}", "ouvre mon marque page {}", "ouvre le favori {}", "va sur le marque page {}"],
     "en": ["open {}", "launch {}", "go to {}", "show {}", "close {}", "quit {}", "click on {}",
            "click on the email from {}", "open the mail from {}", "open the email from {}", "go to the {} tab",
            "close the {} tab", "write to {}",
-           "go to the {} website", "open the {} website", "open the video {}", "play the video {}", "open my conversation with {}", "search for {}"],
+           "go to the {} website", "open the {} website", "open the video {}", "play the video {}", "open my conversation with {}", "search for {}",
+           "open the bookmark {}", "open my {} bookmark"],
 }
 
 

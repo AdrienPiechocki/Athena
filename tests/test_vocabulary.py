@@ -246,3 +246,8 @@ def test_rehearing_must_not_break_what_the_screen_shows(engine):   # phrase rée
     env = context.Context(page=[{"label": "📰 Flash info"}])
     assert engine._lost_on_screen("athéna va d'anglais flash info", "athena va l'onglet flash af cho", env)
     assert not engine._lost_on_screen("athéna va sur next claude", "athena va sur nextcloud", env)
+
+
+def test_bookmark_names_are_reheard():
+    phrases, _ = vocabulary.grammar({"GitHub": ""}, "fr", "athena", lambda w: True)
+    assert "athena ouvre le marque page github" in phrases
