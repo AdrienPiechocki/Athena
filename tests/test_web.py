@@ -461,3 +461,21 @@ def test_correcting_with_pardon():   # phrase réellement entendue
     previous = correction.Request("appuie sur le bouton plus quinze", "appuie", "bouton plus quinze")
     fixed = correction.correct("pardon c'était le bouton avancé de quinze secondes", previous)
     assert fixed == "appuie sur le bouton avancé de quinze secondes"
+
+
+@pytest.mark.parametrize("said,clicked", [("troisième lien", "Reborn Download"),          # phrases réellement entendues
+                                          ("bouton vers le wiki", "Pokemon Reborn Wikia")])
+def test_links_of_a_search_page(monkeypatch, capsys, said, clicked):
+    page = [("", "Page d'accueil"), ("", "pokedex wiki"), ("result", "Reborn - Reborn Evolved"),
+            ("result", "Pokemon Reborn Wikia"), ("result", "Reborn Download")]
+    monkeypatch.setattr(web, "items", lambda: [{"i": i, "kind": k, "label": l, "host": "p"} for i, (k, l) in enumerate(page)])
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: print(f"clic : {item['label']}"))
+
+    def request(message):   # ce que la page répond à « le n-ième de cette sorte »
+        found = [] if message["words"] else [l for k, l in page if k == message["kind"]]
+        return "p", {"ok": True, "label": found[message["n"] - 1]} if found else {"ok": False, "error": "none"}
+
+    monkeypatch.setattr(web, "request", request)
+    monkeypatch.setattr(web, "_call", lambda path, m: {"ok": True})
+    web.run("page_click", said, "fr", False, DEFAULTS)
+    assert capsys.readouterr().out.strip().endswith(f": {clicked}")

@@ -31,7 +31,7 @@ KINDS = {
 RISKY = {"supprimer", "supprime", "delete", "envoyer", "send", "acheter", "buy", "payer", "pay", "commander",
          "order", "confirmer", "confirm", "valider", "publier", "publish", "desabonner", "unsubscribe",
          "vider", "empty", "spam", "corbeille", "trash", "remove", "retirer"}
-FILLER = {"e", "sur", "numero", "number", "celui", "celle", "nomme", "appele", "intitule", "qui", "dit", "from"}
+FILLER = {"e", "sur", "vers", "numero", "number", "celui", "celle", "nomme", "appele", "intitule", "qui", "dit", "from"}
 
 MSG = {
     "fr": {"no_ext": "L'extension Athena de Firefox ne répond pas", "page": "Je ne peux pas agir sur cette page",
@@ -179,6 +179,13 @@ def best_item(words: list[str], found: list[dict], kind: str = "", least: float 
     scored = [(likeness(words, x["label"]), -len(x["label"]), -x["i"], x) for x in pool]
     top = max(scored, key=lambda s: s[:3], default=None)
     return top[3] if top and top[0] >= least else None
+
+
+def _named(words: list[str], found: list[dict], kind: str = "") -> dict | None:
+    """`best_item`, les résultats d'une recherche d'abord quand rien d'autre n'est précisé : « le wiki » est
+    celui qu'on a cherché, pas la suggestion au libellé plus court."""
+    results = [x for x in found if x["kind"] == "result"] if kind in ("", "link") else []
+    return best_item(words, results) or best_item(words, found, kind)
 
 
 def _right_click(host, window: dict, cfg: dict) -> dict | None:
@@ -346,8 +353,10 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict, right: dict 
         hit = step_button(spoken, items())
         if hit:
             return click_item(hit, lang, cfg, right=right)
+    if target["kind"] == "link" and not target["words"] and any(x["kind"] == "result" for x in items()):
+        target["kind"] = "result"   # « le troisième lien » d'une recherche : son troisième résultat, pas un menu
     if target["words"] and target["kind"] != "button":   # un nom : rapproché de ce que la page affiche
-        hit = best_item(target["words"], items(), target["kind"])
+        hit = _named(target["words"], items(), target["kind"])
         if hit:
             return click_item(hit, lang, cfg, right=right)
     path, reply = request({"action": "find", **target})
@@ -357,7 +366,7 @@ def run(builtin: str, spoken: str, lang: str, dry: bool, cfg: dict, right: dict 
         if reply.get("error") != "none":
             return msgs["page"]
         # « le bouton radio-dev » qui est en fait un lien, et entendu « radio d'eve » : le plus ressemblant de la page
-        hit = best_item(target["words"], items()) if target["kind"] == "button" and target["words"] else None
+        hit = _named(target["words"], items()) if target["kind"] == "button" and target["words"] else None
         return click_item(hit, lang, cfg, right=right) if hit else msgs["none"].format(what=spoken)
     label = reply.get("label", "")
     print(f"  page « {reply.get('title', '')[:40]} » : {label}")

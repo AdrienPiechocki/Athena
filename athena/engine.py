@@ -314,7 +314,7 @@ class Engine:
     def _on_screen(match: Match, env: context.Context) -> bool:
         """Les mots de la demande sont tous dans un élément de la page : rien à deviner."""
         value = next((v for v in match.slots.values() if isinstance(v, str)), "")
-        words = [w for w in tokenize(value)[1] if w not in STOP and w not in ("bouton", "button", "lien", "link")]
+        words = [w for w in tokenize(value)[1] if w not in STOP and w not in ("bouton", "button", "lien", "link", "vers")]
         return bool(words) and (bool(UI_WORDS & set(words)) or any(web.likeness(words, x["label"]) == 3 for x in env.page))
 
     def _plausible(self, free: str, heard: str, said: dict[str, str]) -> bool:
