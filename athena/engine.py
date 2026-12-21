@@ -5,7 +5,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import browser, context
+from . import browser, context, fileops, memory
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -24,10 +24,13 @@ class Engine:
     def __init__(self, cfg: dict, commands: list[Command], dry_run: bool = False,
                  speaker: Callable[[str, str], None] | None = None):
         self.cfg, self.dry_run, self.speaker = cfg, dry_run, speaker
+        memory.simulate(dry_run)
         self.registry = {c.id: c for c in commands}
         self.retrievers = {l: r for l in cfg["languages"] if (r := Retriever(commands, l))}
         self.wakes = [strip_accents(w.lower()) for w in cfg["wakewords"]]
         self.armed_until = 0.0
+        self.followup_until = 0.0              # « maintenant, ouvre-le » sans redire « Athena »
+        self.queued: list[Match] = []          # suite d'une phrase composée, en attente d'une réponse
         self.pending: tuple[Match, float, context.Context] | None = None
 
     # -- sortie ---------------------------------------------------------
@@ -106,7 +109,8 @@ class Engine:
             whole = r.search(text)
             if whole and whole[0].score >= self.cfg["threshold"] and any(
                     sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
-                    for name, sp in whole[0].command.slots.items()):
+                    for name, sp in whole[0].command.slots.items()) \
+                    and memory.REF not in tokenize(clauses[-1])[1]:   # « … et ouvre-le » est une 2e commande
                 continue   # le « et » est DANS la valeur (« Tom et Jerry »)
             plan, head = [], ""
             for c in clauses:
@@ -139,6 +143,11 @@ class Engine:
                 self.say(TXT[match.lang]["cancel"], match.lang)
                 return "cancelled"
 
+        if fileops.pending():
+            status = self._answer(texts)
+            if status:
+                return status
+
         armed = now < self.armed_until
         rest: dict[str, str] = {}
         woke_lang = None
@@ -147,7 +156,7 @@ class Engine:
             if found:
                 woke_lang = woke_lang or lang
                 rest[lang] = remainder
-            elif armed:
+            elif armed or (now < self.followup_until and self._is_followup(text)):
                 rest[lang] = text
         if not rest:
             return "ignored"
@@ -158,7 +167,52 @@ class Engine:
         self.armed_until = 0.0
         return self.run_command(rest)
 
+    @staticmethod
+    def _is_followup(text: str) -> bool:
+        """Sans « Athena », seulement « maintenant … » suivi d'un pronom : le reste est de la conversation."""
+        norm = tokenize(text)[1]
+        return bool(norm) and norm[0] in ("maintenant", "now") and memory.refer(text) != text
+
+    def _resume(self) -> None:
+        """Après la réponse : lance la suite de la phrase composée, sauf si l'action a échoué."""
+        if fileops.pending():
+            return
+        plan, self.queued = self.queued, []
+        self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
+        if plan and not fileops.STATUS["failed"]:
+            self._run_plan(plan)
+
+    def _answer(self, texts: dict[str, str]) -> str | None:
+        """Réponse à « Déplacer … ? » ou « Lequel ? » ; None si la phrase n'en est pas une."""
+        question = fileops.pending()
+        lang = question["lang"]
+        replies = [self.split_wake(t) for t in texts.values() if t]
+        words = {w for _, t in replies for w in tokenize(t)[1]}
+        if words & NO:
+            fileops.clear()
+            self.say(TXT[lang]["cancel"], lang)
+            return "cancelled"
+        if question["kind"] == "confirm":
+            if words & YES:
+                self.say(fileops.confirm(), lang)
+                self._resume()
+                return "executed"
+            fileops.clear()
+            self.say(TXT[lang]["cancel"], lang)
+            return "cancelled"
+        n = next((n for _, t in replies if (n := fileops.spoken_number(t)) is not None), None)
+        if n is not None:
+            self.say(fileops.choose(n), lang)
+            self._resume()
+            return "executed"
+        if any(woke for woke, _ in replies):   # une autre demande : la question tombe
+            fileops.clear()
+        return None
+
     def run_command(self, texts: dict[str, str]) -> str:
+        texts = {l: memory.refer(t) for l, t in texts.items()}
+        self.queued = []
+        fileops.STATUS["failed"] = False
         plan = self.plan_compound(texts)
         if plan:
             return self._run_plan(plan)
@@ -175,6 +229,8 @@ class Engine:
             self.say(TXT[match.lang]["sure"], match.lang)
             return "confirm"
         self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
+        if str(match.command.builtin).startswith(("fs_", "file_")):
+            self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
         return "executed"
 
     @staticmethod
@@ -194,9 +250,15 @@ class Engine:
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
             said.append(execute(m, self.cfg, self.dry_run, env))
+            if fileops.pending():   # une question attend sa réponse : la suite attendra
+                self.queued = plan[i + 1:]
+                break
+            if fileops.STATUS["failed"]:   # « ouvre-le » viserait un autre fichier
+                break
             opened = self._opened_browser(m)
             just_opened = opened or just_opened
             if opened is not None and i + 1 < len(plan) and not self.dry_run:
                 context.wait_browser(self.cfg, opened)   # sa fenêtre doit exister avant la suite
+        self.followup_until = time.monotonic() + self.cfg["followup_seconds"]
         self.say(". ".join(t for t in said if t), plan[-1].lang)
         return "executed"

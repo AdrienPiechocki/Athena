@@ -628,3 +628,131 @@
     fr: ["qu'est-ce qui tourne en arrière plan", "quelles applications sont en arrière plan",
          "liste les applications en arrière plan", "qu'est-ce qui est en arrière plan"]
     en: ["what is running in the background", "list the background apps", "which apps are in the background"]
+
+# --- Commandes de base de Linux : fichiers et état de la machine (voir fileops.py) ---
+
+- id: fs.copy
+  builtin: fs_copy
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["copie {what}", "fais une copie de {what}", "duplique {what}"]
+    en: ["copy {what}", "make a copy of {what}"]
+
+- id: fs.move
+  builtin: fs_move
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["déplace {what}", "transfère {what}"]
+    en: ["move {what}"]
+
+- id: fs.rename
+  builtin: fs_rename
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["renomme {what}"]
+    en: ["rename {what}"]
+
+- id: fs.trash
+  builtin: fs_trash
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["supprime {what}", "supprime le fichier {what}", "mets {what} à la corbeille", "jette {what}"]
+    en: ["delete {what}", "delete the file {what}", "move {what} to the trash", "trash {what}"]
+
+- id: fs.mkdir
+  builtin: fs_mkdir
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["crée un dossier {what}", "crée un nouveau dossier {what}", "nouveau dossier {what}"]
+    en: ["create a folder {what}", "make a new folder {what}", "new folder {what}"]
+
+- id: fs.touch
+  builtin: fs_touch
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["crée un fichier {what}", "crée un nouveau fichier {what}", "nouveau fichier {what}"]
+    en: ["create a file {what}", "make a new file {what}", "new file {what}"]
+
+- id: fs.list
+  builtin: fs_list
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["liste les fichiers de {what}", "liste le contenu de {what}", "liste le dossier {what}", "que contient le dossier {what}"]
+    en: ["list the files in {what}", "list the folder {what}", "list the contents of {what}"]
+
+- id: fs.open
+  builtin: fs_open
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre le dossier {what}"]
+    en: ["open the folder {what}", "open the {what} folder"]
+
+- id: fs.read
+  builtin: fs_read
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["lis le fichier {what}", "lis-moi le fichier {what}"]
+    en: ["read the file {what}"]
+
+- id: fs.du
+  builtin: fs_du
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["quelle est la taille de {what}", "combien pèse {what}"]
+    en: ["what is the size of {what}", "how big is {what}"]
+
+- id: sys.disk
+  builtin: sys_disk
+  phrases:
+    fr: ["espace disque", "combien d'espace disque reste-t-il", "combien de place reste-t-il sur le disque"]
+    en: ["disk space", "how much disk space is left"]
+
+- id: sys.memory
+  builtin: sys_memory
+  phrases:
+    fr: ["mémoire utilisée", "combien de mémoire est utilisée", "état de la mémoire"]
+    en: ["memory usage", "how much memory is used"]
+
+- id: sys.uptime
+  builtin: sys_uptime
+  phrases:
+    fr: ["depuis quand l'ordinateur est allumé", "temps d'allumage"]
+    en: ["uptime", "how long has the computer been on"]
+
+- id: sys.ip
+  builtin: sys_ip
+  phrases:
+    fr: ["quelle est mon adresse ip", "donne-moi l'adresse ip"]
+    en: ["what is my ip address"]
+
+- id: sys.kernel
+  builtin: sys_kernel
+  phrases:
+    fr: ["quelle est la version du noyau", "version de linux"]
+    en: ["kernel version"]
+
+- id: sys.ping
+  builtin: sys_ping
+  phrases:
+    fr: ["teste la connexion", "est-ce que internet fonctionne"]
+    en: ["test the connection", "is the internet working"]
+
+# « ouvre-le » (réécrit « ouvre cela », voir memory.py) : le dernier fichier manipulé
+- id: fs.last
+  builtin: fs_last
+  phrases:
+    fr: ["ouvre cela", "ouvre ce fichier", "ouvre le dernier fichier"]
+    en: ["open cela", "open this file", "open the last file"]
+
+- id: fs.last_named
+  builtin: fs_last
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["ouvre {what} que tu as copié", "ouvre {what} que tu as déplacé", "ouvre {what} que tu as créé"]
+    en: ["open {what} you copied", "open {what} you moved", "open {what} you created"]
+
+- id: fs.lastdir
+  builtin: fs_lastdir
+  phrases:
+    fr: ["ouvre son dossier", "ouvre le dossier de cela"]
+    en: ["open its folder", "open the folder of cela"]

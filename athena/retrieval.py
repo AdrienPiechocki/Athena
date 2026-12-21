@@ -125,9 +125,21 @@ class Retriever:
                 best[m.command.id] = m
         return sorted(best.values(), key=_key, reverse=True)
 
+    @staticmethod
+    def _in_place(norm: list[str], ph: Phrase, where: list[int]) -> bool:
+        """Slot `rest` (« copie {what} ») : la phrase COMMENCE par les mots qui précèdent le slot et FINIT par
+        ceux qui le suivent. Sinon un mot de la valeur (un nom de fichier) passerait pour la commande."""
+        if not any(ph.command.slots.get(s, {}).get("type") == "rest" for s in ph.slots):
+            return True
+        before = [t for t in tokenize(ph.template.split("{")[0])[1] if t not in STOP]
+        content = [i for i, t in enumerate(norm) if t not in STOP]
+        after = len(ph.lits) - len(before)
+        return len(where) == len(ph.lits) and where == content[:len(before)] + content[len(content) - after:]
+
     def _align(self, raw: list[str], norm: list[str], ph: Phrase) -> Match | None:
         n = len(norm)
         used = [False] * n
+        where: list[int] = []   # position de chaque mot de la phrase retrouvé
         matched = 0
         weight = 0.0  # exacte : 1 ; forme fléchie (ouvrir/ouvre) : 0.98 ; approximative : 0.9 (konsole ≠ console)
         for lit in ph.lits:
@@ -139,9 +151,10 @@ class Retriever:
                         bi, bs = i, s
             if bi is not None and bs >= FUZZY:
                 used[bi] = True
+                where.append(bi)
                 matched += 1
                 weight += 1.0 if bs == 1.0 else 0.98 if bs == PREFIX_SIM else 0.9
-        if not matched:
+        if not matched or not self._in_place(norm, ph, where):
             return None
         values: dict[str, str | int] = {}
         slot_cost = 1.0

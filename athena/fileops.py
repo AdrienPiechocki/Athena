@@ -1,0 +1,548 @@
+"""Les commandes de base de Linux à la voix : ls, cp, mv, mkdir, touch, cat, gio trash, du, df, free…
+
+Jamais de shell. Trois garde-fous, parce qu'un mot mal entendu ne doit rien détruire :
+- rien n'est jamais écrasé, et « supprime » met à la corbeille (jamais `rm`) ;
+- déplacer, renommer et supprimer demandent confirmation, en nommant le fichier trouvé ;
+- si plusieurs fichiers correspondent, Athena les liste et attend « le deuxième ».
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+from typing import Callable
+
+from . import files, memory
+from .config import config_dir
+from .text import STOP, parse_number, similar, strip_accents, tokenize
+
+CHOICE_SECONDS = 30
+PENDING: dict = {}   # question en cours : {"kind": "choice"|"confirm", …}
+STATUS = {"failed": False}   # la dernière action a-t-elle échoué ? (une phrase composée s'arrête alors)
+SHOWN = 8
+
+MSG = {
+    "fr": {
+        "forgot": "Je n'ai pas de fichier en mémoire", "gone": "{name} n'existe plus",
+        "no_file": "Je ne trouve pas {name}", "no_dir": "Je ne trouve pas le dossier {name}",
+        "no_dest": "Vers quel dossier ?", "no_name": "Il me faut un nom", "bad_name": "Ce nom n'est pas possible",
+        "exists": "{name} existe déjà dans {dir}, je ne l'écrase pas", "protected": "Je ne touche pas à ce dossier",
+        "failed": "La commande a échoué", "missing": "Le programme {prog} est introuvable",
+        "which": "Il y en a {count}. Lequel ? Le premier est {first}", "no_nth": "Il n'y a pas de résultat {n}",
+        "copied": "J'ai copié {name} dans {dir}", "moved": "J'ai déplacé {name} dans {dir}",
+        "renamed": "{old} s'appelle maintenant {name}", "trashed": "{name} est à la corbeille",
+        "made_dir": "Dossier {name} créé dans {dir}", "made_file": "Fichier {name} créé dans {dir}",
+        "ask_move": "Déplacer {name} dans {dir} ?", "ask_rename": "Renommer {old} en {name} ?",
+        "ask_trash": "Mettre {name} à la corbeille ?",
+        "empty": "{dir} est vide", "listing": "{count} éléments dans {dir} : {names}",
+        "binary": "{name} n'est pas un fichier texte, dites « ouvre le premier »", "size": "{name} pèse {size}",
+        "disk": "Il reste {free} libres sur {total}", "mem": "{used} de mémoire utilisés sur {total}",
+        "uptime": "Allumé depuis {value}", "ip": "Votre adresse IP est {value}", "kernel": "Noyau Linux {value}",
+        "online": "Internet fonctionne", "offline": "Pas de connexion à internet",
+    },
+    "en": {
+        "forgot": "I have no file in memory", "gone": "{name} no longer exists",
+        "no_file": "I can't find {name}", "no_dir": "I can't find the folder {name}",
+        "no_dest": "To which folder?", "no_name": "I need a name", "bad_name": "That name is not possible",
+        "exists": "{name} already exists in {dir}, I won't overwrite it", "protected": "I won't touch that folder",
+        "failed": "The command failed", "missing": "The program {prog} is missing",
+        "which": "There are {count}. Which one? The first is {first}", "no_nth": "There is no result {n}",
+        "copied": "I copied {name} to {dir}", "moved": "I moved {name} to {dir}",
+        "renamed": "{old} is now called {name}", "trashed": "{name} is in the trash",
+        "made_dir": "Folder {name} created in {dir}", "made_file": "File {name} created in {dir}",
+        "ask_move": "Move {name} to {dir}?", "ask_rename": "Rename {old} to {name}?",
+        "ask_trash": "Move {name} to the trash?",
+        "empty": "{dir} is empty", "listing": "{count} items in {dir}: {names}",
+        "binary": "{name} is not a text file, say \"open the first\"", "size": "{name} takes {size}",
+        "disk": "{free} free out of {total}", "mem": "{used} of memory used out of {total}",
+        "uptime": "Up for {value}", "ip": "Your IP address is {value}", "kernel": "Linux kernel {value}",
+        "online": "The internet is working", "offline": "No internet connection",
+    },
+}
+
+# nom dit -> clé XDG (les vrais chemins viennent de ~/.config/user-dirs.dirs)
+XDG_WORDS = {
+    "DOCUMENTS": ("documents", "document"), "DOWNLOAD": ("telechargements", "telechargement", "downloads", "download"),
+    "DESKTOP": ("bureau", "desktop"), "PICTURES": ("images", "image", "photos", "pictures"),
+    "MUSIC": ("musique", "music"), "VIDEOS": ("videos", "video"),
+}
+HOME_WORDS = {"personnel", "dossier personnel", "maison", "home", "home folder", "racine"}
+FOLDER_WORDS = {"dossier", "repertoire", "folder", "directory"}
+FILE_WORDS = {"fichier", "file"}
+LEAD = {"le", "la", "les", "l", "un", "une", "mon", "ma", "mes", "ce", "cet", "cette", "de", "du", "des", "d",
+        "dans", "sur", "the", "my", "a", "of", "in", "on"}
+
+
+class Problem(Exception):
+    def __init__(self, code: str, **values):
+        super().__init__(code)
+        self.code, self.values = code, values
+
+
+# -- question en cours -------------------------------------------------------
+def pending() -> dict | None:
+    if PENDING and time.monotonic() > PENDING["expires"]:
+        PENDING.clear()
+    return PENDING or None
+
+
+def clear() -> None:
+    PENDING.clear()
+
+
+def _ask(kind: str, lang: str, seconds: float, **more) -> None:
+    PENDING.clear()
+    PENDING.update(kind=kind, lang=lang, expires=time.monotonic() + seconds, **more)
+
+
+def choose(n: int) -> str:
+    """Réponse à « lequel ? »."""
+    options, then, lang = PENDING["options"], PENDING["then"], PENDING["lang"]
+    if not 1 <= n <= len(options):
+        return MSG[lang]["no_nth"].format(n=n)   # la question reste posée
+    clear()
+    return _guard(lang, lambda: then(options[n - 1]))
+
+
+def confirm() -> str:
+    run, lang = PENDING["run"], PENDING["lang"]
+    clear()
+    return _guard(lang, run)
+
+
+def spoken_number(text: str) -> int | None:
+    """« le deuxième », « numéro trois » ; None si la phrase dit autre chose."""
+    filler = {"le", "la", "numero", "resultat", "the", "number", "result", "one"}
+    words = tokenize(text)[1]
+    rest = [w for w in words if w not in filler]
+    return parse_number(rest) if rest else None
+
+
+# -- dossiers et fichiers ------------------------------------------------------
+def xdg_dirs() -> dict[str, Path]:
+    home = Path.home()
+    out = {"DOCUMENTS": home / "Documents", "DOWNLOAD": home / "Downloads", "DESKTOP": home / "Desktop",
+           "PICTURES": home / "Pictures", "MUSIC": home / "Music", "VIDEOS": home / "Videos"}
+    conf = config_dir().parent / "user-dirs.dirs"
+    if conf.exists():
+        for key, value in re.findall(r'^XDG_(\w+)_DIR="(.*)"', conf.read_text(), re.M):
+            out[key] = Path(value.replace("$HOME", str(home)))
+    return out
+
+
+def _words(text: str) -> list[str]:
+    """Mots normalisés ; les lettres épelées sont recollées (« c v » -> « cv »)."""
+    out, letters = [], ""
+    for w in tokenize(text)[0] + [""]:
+        if len(w) == 1 and w.isalpha() and w not in ("a", "à", "y"):
+            letters += w
+            continue
+        if len(letters) == 1 and letters in ("d", "l"):
+            letters = ""
+        if letters:
+            out.append(letters)
+            letters = ""
+        if w:
+            out.append(w)
+    return out
+
+
+def _norm(words: list[str]) -> list[str]:
+    return [strip_accents(w) for w in words]
+
+
+def _strip_lead(words: list[str], extra: set[str] = frozenset()) -> list[str]:
+    while words and strip_accents(words[0]) in LEAD | extra:
+        words = words[1:]
+    return words
+
+
+def find_dir(words: list[str], roots: list[str]) -> Path | None:
+    """Dossier désigné : dossier XDG, dossier personnel, sinon un dossier portant exactement ces mots."""
+    words = _strip_lead(words, FOLDER_WORDS)
+    if not words:
+        return None
+    name = " ".join(_norm(words))
+    if name in HOME_WORDS:
+        return Path.home()
+    dirs = xdg_dirs()
+    for key, said in XDG_WORDS.items():
+        if name in said and dirs[key].is_dir():
+            return dirs[key]
+    for i in range(len(words) - 2, 0, -1):   # « CV de Documents »
+        if strip_accents(words[i]) in ("de", "du", "dans", "in", "of"):
+            parent = find_dir(words[i + 1:], roots)
+            if parent:
+                return find_dir(words[:i], [str(parent)])
+    want = _norm(words)
+    found = [p for p in files.search(" ".join(words), roots, limit=50) if p.is_dir()]
+    exact = [p for p in found if files._name_tokens(p.name) == want]
+    if not exact:   # une petite erreur de transcription
+        exact = [p for p in found if similar(" ".join(files._name_tokens(p.name)), " ".join(want)) >= 0.84]
+    return min(exact, key=lambda p: len(p.parts)) if exact else None
+
+
+def _split_source(words: list[str], roots: list[str]) -> tuple[list[str], Path | None]:
+    """« mon cv du dossier documents » -> (["mon", "cv"], ~/Documents).
+
+    « lettre de motivation » reste un nom : « motivation » n'est pas un dossier.
+    """
+    norm = _norm(words)
+    for i in range(1, len(words)):
+        if norm[i] not in ("de", "du", "depuis", "dans", "from", "in"):
+            continue
+        tail = words[i + 1:]
+        folder = find_dir(tail, roots)
+        if folder:
+            head = words[:i]
+            while head and strip_accents(head[-1]) in FOLDER_WORDS:
+                head = head[:-1]
+            return head, folder
+        if tail and _norm(tail)[0] in FOLDER_WORDS:
+            raise Problem("no_dir", name=" ".join(tail[1:]))
+    return words, None
+
+
+def find_entries(words: list[str], folder: Path | None, roots: list[str], exclude: Path | None = None) -> list[Path]:
+    """Ce que désignent les mots : des fichiers, ou des dossiers si on l'a dit (ou faute de fichier)."""
+    if memory.is_reference(words):
+        return [recalled()]
+    words = _strip_lead(words)
+    dirs_only = bool(words) and strip_accents(words[0]) in FOLDER_WORDS
+    words = _strip_lead(words, FOLDER_WORDS | FILE_WORDS)
+    query = [w for w in _norm(words) if w not in STOP]
+    if not query:
+        raise Problem("no_name")
+    found = files.search(" ".join(query), [str(folder)] if folder else roots, limit=50)
+    if exclude:
+        found = [p for p in found if p.parent != exclude]
+    dirs = [p for p in found if p.is_dir()]
+    picked = dirs if dirs_only else [p for p in found if not p.is_dir()] or dirs
+    exact = [p for p in picked if [t for t in files._name_tokens(p.stem) if t not in STOP] == query]
+    if len(exact) == 1:
+        return exact
+    if not picked:
+        raise Problem("no_file", name=" ".join(words))
+    return picked
+
+
+def recalled() -> Path:
+    """Le dernier fichier manipulé, s'il existe toujours."""
+    path = memory.last()
+    if not path:
+        raise Problem("forgot")
+    if not memory.exists(path):
+        raise Problem("gone", name=path.name)
+    return path
+
+
+def _short(p: Path) -> str:
+    home = str(Path.home())
+    return str(p).replace(home, "~", 1)
+
+
+def _protected(p: Path) -> bool:
+    p = p.resolve()
+    home = Path.home().resolve()
+    return p == home or home.is_relative_to(p) or p in {d.resolve() for d in xdg_dirs().values()}
+
+
+def _new_name(words: list[str]) -> str:
+    words = _strip_lead(words, FILE_WORDS | FOLDER_WORDS | {"nomme", "appele", "named", "called"})
+    name = " ".join(words).strip()
+    if not name:
+        raise Problem("no_name")
+    if "/" in name or name.startswith(".") or len(name.encode()) > 200:
+        raise Problem("bad_name")
+    return name
+
+
+def _free_target(folder: Path, name: str) -> Path:
+    target = folder / name
+    if target.exists() or target.is_symlink():
+        raise Problem("exists", name=name, dir=folder.name)
+    return target
+
+
+def _run(argv: list[str], dry: bool) -> None:
+    if dry:
+        print("  [dry-run]", argv)
+        return
+    if not shutil.which(argv[0]):
+        raise Problem("missing", prog=argv[0])
+    r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=600)
+    if r.returncode:
+        print(f"  ! {r.stderr.strip()[:300]}")
+        raise Problem("failed")
+
+
+def _output(argv: list[str], timeout: float = 30) -> str:
+    """Sortie d'une commande de lecture (lancée même en dry-run : elle ne change rien)."""
+    if not shutil.which(argv[0]):
+        raise Problem("missing", prog=argv[0])
+    r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                       timeout=timeout, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    if not r.stdout.strip():
+        raise Problem("failed")
+    return r.stdout.strip()
+
+
+def _size(n: float, lang: str) -> str:
+    units = ["octets", "Ko", "Mo", "Go", "To"] if lang == "fr" else ["bytes", "KB", "MB", "GB", "TB"]
+    i = 0
+    while n >= 1024 and i < len(units) - 1:
+        n, i = n / 1024, i + 1
+    number = f"{n:.0f}" if n >= 10 or i == 0 else f"{n:.1f}"
+    return f"{number.replace('.', ',') if lang == 'fr' else number} {units[i]}"
+
+
+def _guard(lang: str, action: Callable[[], str]) -> str:
+    STATUS["failed"] = True
+    try:
+        said = action()
+        STATUS["failed"] = False
+        return said
+    except Problem as e:
+        return MSG[lang][e.code].format(**e.values)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"  ! {e}")
+        return MSG[lang]["failed"]
+
+
+# -- commandes ----------------------------------------------------------------
+class _Op:
+    def __init__(self, cfg: dict, lang: str, dry: bool, show: Callable[[list[Path]], None],
+                 notify: Callable[[str, list[str]], None]):
+        self.cfg, self.lang, self.dry, self.show, self.notify = cfg, lang, dry, show, notify
+        self.roots = cfg.get("search_roots") or ["~"]
+
+    def say(self, code: str, **values) -> str:
+        return MSG[self.lang][code].format(**values)
+
+    def pick(self, found: list[Path], then: Callable[[Path], str]) -> str:
+        """Un seul candidat : on agit ; sinon on demande lequel."""
+        if len(found) == 1:
+            return then(found[0])
+        shown = found[:SHOWN]
+        files.remember(shown)   # « ouvre le deuxième » permet de vérifier avant de choisir
+        self.show(shown)
+        _ask("choice", self.lang, CHOICE_SECONDS, options=shown, then=then)
+        return self.say("which", count=len(found), first=shown[0].name)
+
+    def confirmed(self, question: str, run: Callable[[], str]) -> str:
+        if self.dry:
+            return run()
+        print(f"  {question}")
+        _ask("confirm", self.lang, float(self.cfg["confirm_seconds"]), run=run)
+        return question
+
+    def transfer(self, words: list[str], move: bool) -> str:
+        norm = _norm(words)
+        cut = next((i for keys in (("vers", "to", "into"), ("dans", "sur", "in", "a"))
+                    for i in range(len(words) - 2, 0, -1) if norm[i] in keys), None)
+        if cut is None:
+            raise Problem("no_dest")
+        dest = find_dir(words[cut + 1:], self.roots)
+        if not dest:
+            raise Problem("no_dir", name=" ".join(_strip_lead(words[cut + 1:], FOLDER_WORDS)))
+        what, source = _split_source(words[:cut], self.roots)
+
+        def act(src: Path) -> str:
+            if move and _protected(src):
+                raise Problem("protected")
+            if (dest / src.name).exists():
+                memory.remember(dest / src.name)   # « ouvre-le » : celui qui y est déjà
+            target = _free_target(dest, src.name)
+
+            def run() -> str:
+                _free_target(dest, src.name)   # a pu apparaître pendant la confirmation
+                _run(["mv", "-n", "--", str(src), str(target)] if move
+                     else ["cp", "-a", "-n", "--", str(src), str(target)], self.dry)
+                if move:
+                    memory.forget(src)
+                memory.remember(target)
+                return self.say("moved" if move else "copied", name=src.name, dir=dest.name)
+
+            if not move:
+                return run()
+            print(f"  {_short(src)} -> {_short(target)}")
+            return self.confirmed(self.say("ask_move", name=src.name, dir=dest.name), run)
+
+        return self.pick(find_entries(what, source, self.roots, exclude=dest), act)
+
+    def rename(self, words: list[str]) -> str:
+        norm = _norm(words)
+        cut = next((i for i in range(len(words) - 2, 0, -1) if norm[i] in ("en", "to", "as")), None)
+        if cut is None:
+            raise Problem("no_name")
+        new = _new_name(words[cut + 1:])
+        what, source = _split_source(words[:cut], self.roots)
+
+        def act(src: Path) -> str:
+            if _protected(src):
+                raise Problem("protected")
+            name = new if src.is_dir() or Path(new).suffix else new + src.suffix   # on garde l'extension
+            target = _free_target(src.parent, name)
+
+            def run() -> str:
+                _free_target(src.parent, name)
+                _run(["mv", "-n", "--", str(src), str(target)], self.dry)
+                memory.forget(src)
+                memory.remember(target)
+                return self.say("renamed", old=src.name, name=name)
+
+            print(f"  {_short(src)} -> {_short(target)}")
+            return self.confirmed(self.say("ask_rename", old=src.name, name=name), run)
+
+        return self.pick(find_entries(what, source, self.roots), act)
+
+    def trash(self, words: list[str]) -> str:
+        what, source = _split_source(words, self.roots)
+
+        def act(src: Path) -> str:
+            if _protected(src):
+                raise Problem("protected")
+
+            def run() -> str:
+                _run(["gio", "trash", "--", str(src)], self.dry)
+                memory.forget(src)
+                return self.say("trashed", name=src.name)
+
+            print(f"  {_short(src)}")
+            return self.confirmed(self.say("ask_trash", name=src.name), run)
+
+        return self.pick(find_entries(what, source, self.roots), act)
+
+    def create(self, words: list[str], directory: bool) -> str:
+        norm = _norm(words)
+        folder = Path.home()
+        for i in range(len(words) - 2, 0, -1):
+            if norm[i] in ("dans", "in", "sur"):
+                found = find_dir(words[i + 1:], self.roots)
+                if not found:
+                    raise Problem("no_dir", name=" ".join(_strip_lead(words[i + 1:], FOLDER_WORDS)))
+                words, folder = words[:i], found
+                break
+        name = _new_name(words)
+        _free_target(folder, name)
+        _run(["mkdir" if directory else "touch", "--", str(folder / name)], self.dry)
+        memory.remember(folder / name)
+        return self.say("made_dir" if directory else "made_file", name=name, dir=folder.name)
+
+    def folder(self, words: list[str]) -> Path:
+        found = find_dir(words, self.roots)
+        if not found:
+            raise Problem("no_dir", name=" ".join(_strip_lead(words, FOLDER_WORDS)))
+        return found
+
+    def listing(self, words: list[str]) -> str:
+        folder = self.folder(words)
+        out = subprocess.run(["ls", "-1", "-t", "--zero", "--", str(folder)], capture_output=True, timeout=10)
+        if out.returncode:
+            raise Problem("failed")
+        names = [n for n in out.stdout.decode(errors="replace").split("\0") if n]
+        if not names:
+            return self.say("empty", dir=folder.name)
+        shown = [folder / n for n in names[:SHOWN]]
+        files.remember(shown)
+        self.show(shown)
+        return self.say("listing", count=len(names), dir=folder.name, names=", ".join(names[:4]))
+
+    def read(self, words: list[str]) -> str:
+        what, source = _split_source(words, self.roots)
+
+        def act(path: Path) -> str:
+            files.remember([path])
+            memory.remember(path)
+            with open(path, "rb") as f:   # équivalent de `head`
+                data = f.read(4000) if path.is_file() else b"\0"
+            if b"\0" in data:
+                raise Problem("binary", name=path.name)
+            lines = data.decode(errors="replace").splitlines()[:20]
+            self.notify(path.name, lines)
+            return " ".join(" ".join(lines).split())[:300] or self.say("empty", dir=path.name)
+
+        return self.pick(find_entries(what, source, self.roots), act)
+
+    def du(self, words: list[str]) -> str:
+        def act(path: Path) -> str:
+            size = int(_output(["du", "-s", "-b", "--", str(path)], 120).split()[0])
+            memory.remember(path)
+            return self.say("size", name=path.name, size=_size(size, self.lang))
+
+        folder = find_dir(words, self.roots)
+        if folder:
+            return act(folder)
+        what, source = _split_source(words, self.roots)
+        return self.pick(find_entries(what, source, self.roots), act)
+
+    def open(self, path: Path) -> str:
+        _run(["xdg-open", str(path)], self.dry)
+        return ""
+
+    def open_recalled(self, words: list[str]) -> str:
+        """« ouvre-le » ; « ouvre le CV que tu as copié » : le plus récent en mémoire qui porte ces mots."""
+        words = _strip_lead(words)
+        if not words or memory.is_reference(words):
+            return self.open(recalled())
+        query = [w for w in _norm(words) if w not in STOP]
+        path = next((p for p in memory.recent() if memory.exists(p) and files._match(query, files._name_tokens(p.name))), None)
+        if not path:
+            raise Problem("no_file", name=" ".join(words))
+        memory.remember(path)
+        return self.open(path)
+
+    def system(self, what: str) -> str:
+        if what == "disk":
+            total, free = _output(["df", "-B1", "--output=size,avail", "--", str(Path.home())]).split()[-2:]
+            return self.say("disk", free=_size(int(free), self.lang), total=_size(int(total), self.lang))
+        if what == "memory":
+            f = _output(["free", "-b"]).splitlines()[1].split()
+            total, available = int(f[1]), int(f[-1])
+            return self.say("mem", used=_size(total - available, self.lang), total=_size(total, self.lang))
+        if what == "uptime":
+            value = _output(["uptime", "-p"]).removeprefix("up ")
+            if self.lang == "fr":
+                for en, fr in (("week", "semaine"), ("day", "jour"), ("hour", "heure"), ("minute", "minute")):
+                    value = value.replace(en, fr)
+            return self.say("uptime", value=value)
+        if what == "ip":
+            found = re.search(r"\bsrc (\S+)", _output(["ip", "route", "get", "1.1.1.1"]))  # aucun paquet envoyé
+            if not found:
+                raise Problem("offline")
+            return self.say("ip", value=found[1])
+        if what == "kernel":
+            return self.say("kernel", value=_output(["uname", "-r"]))
+        if not shutil.which("ping"):
+            raise Problem("missing", prog="ping")
+        r = subprocess.run(["ping", "-c", "1", "-W", "3", "1.1.1.1"], capture_output=True, timeout=10)
+        return self.say("offline" if r.returncode else "online")
+
+
+def run(builtin: str, spoken: str, cfg: dict, lang: str, dry: bool, show: Callable[[list[Path]], None],
+        notify: Callable[[str, list[str]], None]) -> str:
+    """Exécute `fs_*` (fichiers) ou `sys_*` (état de la machine) et renvoie la phrase à prononcer."""
+    clear()
+    op = _Op(cfg, lang, dry, show, notify)
+    words = _words(spoken)
+    kind, _, name = builtin.partition("_")
+
+    def action() -> str:
+        if kind == "sys":
+            return op.system(name)
+        if name in ("copy", "move"):
+            return op.transfer(words, move=name == "move")
+        if name in ("mkdir", "touch"):
+            return op.create(words, directory=name == "mkdir")
+        if name == "open":
+            return op.open(op.folder(words))
+        if name == "last":
+            return op.open_recalled(words)
+        if name == "lastdir":
+            return op.open(recalled().parent)
+        return {"rename": op.rename, "trash": op.trash, "list": op.listing, "read": op.read, "du": op.du}[name](words)
+
+    return _guard(lang, action)

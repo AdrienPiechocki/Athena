@@ -2,6 +2,14 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _no_real_memory(monkeypatch, tmp_path_factory):
+    """Les tests ne lisent ni n'écrivent la mémoire d'Athena."""
+    from athena import memory
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("data")))
+    monkeypatch.setattr(memory, "_simulated", None)
+
+
+@pytest.fixture(autouse=True)
 def _us_keyboard(monkeypatch):
     """Les tests ne dépendent pas du clavier de la machine : disposition US, sauf test explicite."""
     from athena import layout

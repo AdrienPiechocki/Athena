@@ -149,6 +149,44 @@ search_roots: [~/Documents, ~/Téléchargements]   # plus rapide et moins de bru
 search_timeout: 4
 ```
 
+## Commandes de base de Linux
+
+| Vous dites | Commande utilisée |
+|---|---|
+| « copie mon CV du dossier Documents vers Téléchargements », « duplique … » | `cp -a -n` |
+| « déplace la facture vers Documents » | `mv -n` (confirmation) |
+| « renomme brouillon en rapport final » (l'extension est gardée) | `mv -n` (confirmation) |
+| « supprime le fichier brouillon », « mets … à la corbeille » | `gio trash` (confirmation) |
+| « crée un dossier vacances dans Documents », « crée un fichier notes » | `mkdir`, `touch` |
+| « liste les fichiers de Téléchargements », « ouvre le dossier Documents » | `ls`, `xdg-open` |
+| « lis le fichier mémo » (20 premières lignes) | comme `head` |
+| « combien pèse le dossier Images » | `du` |
+| « espace disque », « mémoire utilisée », « depuis quand l'ordinateur est allumé » | `df`, `free`, `uptime` |
+| « quelle est mon adresse IP », « version du noyau », « teste la connexion » | `ip`, `uname`, `ping` (vers 1.1.1.1) |
+
+- **Plusieurs fichiers correspondent** : Athena les liste (les plus récents d'abord) et demande lequel. Répondez
+  « le deuxième » (sans redire « Athena », 30 s), ou « annule ». Vous pouvez aussi préciser d'emblée :
+  « copie mon CV anglais pdf … ».
+- **Rien n'est écrasé** et rien n'est effacé définitivement. Le dossier personnel et les dossiers principaux
+  (Documents, Téléchargements…) ne sont ni déplacés ni supprimés.
+- Sans dossier source, la recherche porte sur `search_roots`. Les fichiers cachés sont ignorés.
+- Les nouveaux noms sont en minuscules (la transcription ne donne pas la casse).
+- Volontairement absents : `sudo`, `rm`, `chmod`, `chown`, `kill`, et toute commande dictée librement.
+
+## Mémoire
+
+Athena retient les derniers fichiers qu'il a manipulés (copie, déplacement, création, lecture, recherche…), y compris
+après un redémarrage.
+
+- « Athena, copie mon CV anglais pdf vers Téléchargements », puis « maintenant, ouvre-le » : ouvre **la copie**.
+- « lis-le », « supprime-le », « renomme-le en … », « copie-le sur le bureau », « ouvre son dossier », « open it ».
+- « ouvre le CV que tu as copié », même après d'autres actions.
+- En une phrase : « copie … vers Téléchargements et ouvre-le » (la suite attend votre choix s'il y a plusieurs fichiers).
+
+Pendant 60 s après une action (`followup_seconds`, 0 pour désactiver), une phrase qui commence par « maintenant » et
+contient un pronom est acceptée sans redire « Athena ». La mémoire est dans `~/.local/share/athena/memory.json` :
+supprimez ce fichier pour l'effacer.
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,

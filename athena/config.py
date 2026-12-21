@@ -15,6 +15,7 @@ DEFAULTS: dict = {
     "threshold": 0.6,                   # score minimal pour exécuter une commande
     "armed_seconds": 6,                 # fenêtre d'écoute après "Athena" seul
     "confirm_seconds": 8,
+    "followup_seconds": 60,             # après une action sur un fichier : « maintenant, ouvre-le » sans « Athena »
     "feedback": "speak",                # speak | none
     "models": {},                       # {"fr": "/chemin/modele", "en": "..."}
     "word_aliases": {},                  # mot mal entendu -> mot voulu, ex: {mais: mets} (voir `athena alias`)

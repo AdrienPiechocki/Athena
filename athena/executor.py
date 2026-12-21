@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from . import audio, bookmarks, browser, context, files, tray, windows
+from . import audio, bookmarks, browser, context, fileops, files, memory, tray, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import strip_accents
@@ -87,6 +87,11 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
+
+    if str(cmd.builtin).startswith(("fs_", "sys_")):
+        return fileops.run(cmd.builtin, str(match.slots.get("what", "")), cfg, lang, dry_run,
+                           show=lambda found: _show_results(found, lang, dry_run),
+                           notify=lambda title, lines: _notify(title, lines, dry_run))
 
     if cmd.builtin == "app_open" and env:   # tourne en arrière-plan, sans fenêtre : on la réaffiche
         said = _show_background(str(ctx.get("app", "")), cfg, dry_run, env, lang)
@@ -220,6 +225,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         found = files.search(str(ctx["query"]), cfg.get("search_roots") or ["~"], budget=float(cfg.get("search_timeout", 4)))
         if not found:
             return msgs["no_file"]
+        memory.remember(found[0])
         if cmd.builtin == "file_search":
             files.remember(found)
             ctx.update(count=len(found), first=found[0].name)
@@ -236,6 +242,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         if not hits:
             return msgs["no_file"]
         files.remember([h[0] for h in hits])
+        memory.remember(hits[0][0])
         ctx.update(count=len(hits), first=hits[0][0].name)
         _show_results([h[0] for h in hits], lang, dry_run, [f"l.{h[1]} : {h[2][:80]}" for h in hits])
     elif cmd.builtin in ("file_open", "file_reveal"):
@@ -252,6 +259,7 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
         else:
             argv = ["xdg-open", str(path if cmd.builtin == "file_open" else path.parent)]
             ctx["first"] = path.name
+            memory.remember(path)
     elif cmd.builtin == "browser":  # navigateur par défaut du système
         r = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True) \
             if shutil.which("xdg-settings") else None

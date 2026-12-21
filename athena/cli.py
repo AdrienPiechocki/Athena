@@ -93,7 +93,7 @@ def cmd_doctor(args, cfg, commands) -> int:
     if not accepted and not shutil.which("ydotool") and not (shutil.which("xdotool") and os.environ.get("XDG_SESSION_TYPE") != "wayland"):
         print("  ! aucun outil de saisie utilisable : installez ydotool et lancez son démon (ydotoold)")
     print("autres :", ", ".join(f"{t}={ok(shutil.which(t))}" for t in
-          ("notify-send", "rg", "espeak-ng", "pactl", "playerctl", "brightnessctl", "nmcli")))
+          ("notify-send", "rg", "gio", "espeak-ng", "pactl", "playerctl", "brightnessctl", "nmcli")))
     for lang in cfg["languages"]:
         print(f"modèle vocal {lang} : {'ok' if models.find_model(lang, cfg) else 'ABSENT (athena models download ' + lang + ')'}")
     return 0
