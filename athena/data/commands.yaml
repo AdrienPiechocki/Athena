@@ -815,3 +815,11 @@
   phrases:
     fr: ["reviens en arrière", "retourne en arrière", "retour"]
     en: ["go back"]
+
+- id: web.site                # « va sur le site web de X » : une page dont l'adresse porte ce nom
+  builtin: site
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["va sur le site web de {what}", "va sur le site de {what}", "va sur le site {what}",
+         "ouvre le site web de {what}", "ouvre le site de {what}", "affiche le site de {what}"]
+    en: ["go to the {what} website", "open the {what} website", "show the {what} website"]

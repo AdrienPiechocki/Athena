@@ -226,6 +226,11 @@ athena browser status
   (`athena/webext/page.js`). Testé sur des pages factices, **pas encore sur les vrais sites**.
 - Firefox uniquement. Les pages internes (`about:`, addons.mozilla.org) sont interdites aux extensions.
 
+## Sites web
+
+« va sur le site web de Ludodex », « ouvre le site de … » : l'onglet ouvert, sinon le marque-page, dont l'**adresse** porte ce
+nom (à défaut, le titre).
+
 ## Fenêtres ouvertes
 
 Exemples : « Athena, ouvre un nouvel onglet dans firefox », « affiche ma conversation discord avec Marie »,

@@ -119,3 +119,20 @@ def test_a_clause_with_its_own_verb_borrows_none(engine):
     assert engine.plan_compound({"fr": "va sur firefox et allume la cafetière"}) is None
     plan = engine.plan_compound({"fr": "ferme l'onglet et l'explorateur de fichiers"})
     assert plan and len(plan) == 2
+
+
+def test_second_listen_may_not_erase_command_words(engine):
+    free = {"fr": "athena va sur le site web de argent"}
+    assert engine.refine(free, Ear("athena va sur le mail de a n f r")) == free
+
+
+@pytest.mark.parametrize("text", ["va sur le site web de ludodex", "ouvre le site de ludo dex"])
+def test_website_of(engine, monkeypatch, capsys, text):
+    from athena import bookmarks, context
+    env = context.Context(commands=engine.registry)
+    monkeypatch.setattr("athena.context.gather", lambda *a: env)
+    monkeypatch.setattr(bookmarks, "load", lambda key="": [
+        {"title": "GitHub - quelqu'un/Ludodex", "url": "https://github.com/quelqu-un/Ludodex"},
+        {"title": "Ludodex", "url": "https://ludodex.example.org/"}])
+    engine.run_command({"fr": text})
+    assert "https://ludodex.example.org/" in capsys.readouterr().out

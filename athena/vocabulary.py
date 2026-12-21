@@ -20,10 +20,12 @@ MIN_CONFIDENCE = 0.85   # mesuré : ≥ 0,92 sur les noms justes, 0,64 sur une p
 TEMPLATES = {
     "fr": ["ouvre {}", "lance {}", "va sur {}", "affiche {}", "ferme {}", "quitte {}", "clique sur {}",
            "clique sur le mail de {}", "ouvre le mail de {}", "ouvre le message de {}", "va sur l'onglet {}",
-           "ferme l'onglet {}", "écris à {}", "ouvre ma conversation avec {}", "cherche {}"],
+           "ferme l'onglet {}", "écris à {}",
+           "va sur le site de {}", "va sur le site web de {}", "ouvre le site de {}", "ouvre le site web de {}", "ouvre ma conversation avec {}", "cherche {}"],
     "en": ["open {}", "launch {}", "go to {}", "show {}", "close {}", "quit {}", "click on {}",
            "click on the email from {}", "open the mail from {}", "open the email from {}", "go to the {} tab",
-           "close the {} tab", "write to {}", "open my conversation with {}", "search for {}"],
+           "close the {} tab", "write to {}",
+           "go to the {} website", "open the {} website", "open my conversation with {}", "search for {}"],
 }
 
 

@@ -7,12 +7,12 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 from . import audio, bookmarks, browser, context, fileops, files, memory, tray, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
-from .text import strip_accents
+from .text import STOP, strip_accents, tokenize
 
 MSG = {
     "fr": {"no_app": "Je ne trouve pas l'application {app}", "missing": "Le programme {prog} est introuvable",
@@ -90,6 +90,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
+
+    if cmd.builtin == "site":
+        return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
     if cmd.builtin == "page_goback":
         if env and env.active_app and browser.named(env.active_app) is not None:
@@ -633,6 +636,39 @@ def _url_argv(url: str, wanted: str | None) -> list[str]:
 def _goto_bookmark(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
     """« va sur X » sans fenêtre ni onglet : le marque-page qui contient TOUS les mots dits."""
     return _open_bookmark(match, spoken, cfg, dry, env) or msgs["no_target"].format(target=spoken)
+
+
+def _open_site(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """L'onglet ou le marque-page du site X. L'adresse prime sur le titre : « ludodex.fr » avant « GitHub - …/Ludodex »."""
+    name, wanted = browser.split_suffix(spoken)
+    query = [w for w in tokenize(name)[1] if w not in STOP]
+    squeezed = "".join(query)   # « ludo dex » -> ludodex
+
+    def on_host(item: dict) -> bool:
+        return bool(squeezed) and squeezed in re.sub(r"[^a-z0-9]", "", urlparse(item.get("url", "")).netloc.lower())
+
+    tabs = [t for t in env.tabs if not wanted or t.get("browser", wanted) == wanted] if env and env.windows else []
+    marks = bookmarks.load(wanted or "")
+    tab = min((t for t in tabs if on_host(t)), key=lambda t: len(t["url"]), default=None)
+    mark = min((m for m in marks if on_host(m)), key=lambda m: len(m["url"]), default=None)
+    if not tab and not mark:   # aucune adresse ne porte ce nom : le titre
+        best, score = browser.best_tab(name, tabs)
+        tab = best if score >= 1.0 else None
+        mark = next(iter(bookmarks.search(name, marks, limit=1, min_score=1.0)), None)
+    if tab and env and "browser.tab.goto" in env.commands:
+        sub = Match(env.commands["browser.tab.goto"], match.lang, {"tab": tab["title"]}, 1.0, match.phrase)
+        return execute(sub, cfg, dry, env, tab=tab)
+    if not mark:
+        return msgs["no_target"].format(target=spoken)
+    argv = _url_argv(mark["url"], wanted)
+    if not _into_blank_tab(mark["url"], wanted, cfg, dry, env):
+        if dry:
+            print("  [dry-run]", argv)
+        else:
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    title = mark["title"][:60]
+    return f"J'ouvre {title}" if match.lang == "fr" else f"Opening {title}"
 
 
 def _open_page(match: Match, spoken: str, cfg: dict, dry: bool, env: context.Context | None, msgs: dict) -> str | None:

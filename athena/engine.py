@@ -166,6 +166,12 @@ class Engine:
         contacts = list(self.cfg.get("contacts") or {})
         return vocabulary.collect(vocabulary.read(), contacts, seen, running + marks)
 
+    def _lost_words(self, lang: str, free: str, fixed: str) -> set[str]:
+        """Mots de commande entendus la première fois et disparus : la seconde écoute a forcé autre chose."""
+        r = self.retrievers.get(lang)
+        known = {w for w in r.vocab if len(w) >= 3} if r else set()
+        return (set(tokenize(free)[1]) & known) - set(tokenize(fixed)[1])
+
     def refine(self, texts: dict[str, str], ear) -> dict[str, str]:
         """Si la commande porte sur un nom (ou n'est pas comprise), réécoute en cherchant les noms connus."""
         if self.pending or fileops.pending():
@@ -185,8 +191,9 @@ class Engine:
             heard, confidence = ear.decode(lang, phrases)
             fixed = vocabulary.restore(heard, said)
             if fixed and "[unk]" not in heard and confidence >= vocabulary.MIN_CONFIDENCE \
-                    and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}):
-                print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f})")
+                    and (armed or self.split_wake(fixed)[0]) and self.best_match({lang: self.split_wake(fixed)[1]}) \
+                    and not self._lost_words(lang, texts[lang], fixed):
+                print(f"  nom reconnu : « {fixed} » (confiance {confidence:.2f}, première écoute : « {texts[lang]} »)")
                 return {lang: fixed}
         return texts
 
