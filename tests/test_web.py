@@ -22,6 +22,7 @@ R = {l: Retriever(CMDS, l) for l in ("fr", "en")}
     ("fr", "ouvre proton mail", "app.open"),
     ("fr", "ouvre le mail de paul", "page.mail"),
     ("fr", "descends la page", "page.down"),
+    ("fr", "clique dans le champ de recherche", "page.click"),
     ("fr", "page précédente", "page.back"),
     ("en", "click on the first email", "page.click"),
     ("en", "scroll down", "page.down"),
@@ -41,6 +42,8 @@ def test_phrases(lang, text, cmd):
     ("bouton répondre", "", ("button", 1, ["repondre"])),
     ("troisième vidéo", "", ("video", 3, [])),
     ("envoyer", "", ("", 1, ["envoyer"])),
+    ("champ de recherche", "", ("field", 1, ["recherche"])),
+    ("deuxième zone de texte", "", ("field", 2, [])),
 ])
 def test_target(spoken, kind, expected):
     t = web.parse_target(spoken, kind)
@@ -302,3 +305,32 @@ def test_silent_endings_are_not_heard():   # « ouvre le dossier amie » : enten
     assert web.best_item(["amie"], found, "file")["label"] == "Amis"
     found.append({"i": 2, "kind": "file", "label": "Amie"})
     assert web.best_item(["amie"], found, "file")["label"] == "Amie"   # le nom exact passe devant
+
+
+@pytest.mark.parametrize("text,cmd,slots", [
+    ("écris bonjour à tous dans le champ message", "page.type", {"text": "bonjour à tous", "what": "message"}),
+    ("tape chaton dans la barre de recherche", "page.type", {"text": "chaton", "what": "recherche"}),
+    ("écris rendez vous dans le parc dans la zone de texte", "page.type_field", {"text": "rendez vous dans le parc"}),
+    ("tape chaton", "window.type", {"text": "chaton"}),
+])
+def test_write_in_a_field(text, cmd, slots):
+    found = R["fr"].search(text)[0]
+    assert (found.command.id, found.slots) == (cmd, slots)
+
+
+@pytest.mark.parametrize("app,what,clicked,typed", [
+    ("firefox", "message", [1], ["salut"]), ("firefox", "", [0], ["salut"]),
+    ("firefox", "adresse", [], []), ("konsole", "message", [], []),
+])
+def test_typing_goes_to_the_named_field(monkeypatch, app, what, clicked, typed):
+    from athena import context, executor
+    done, written = [], []
+    fields = [{"i": 0, "kind": "field", "label": "Recherche"}, {"i": 1, "kind": "field", "label": "Envoyer un message"}]
+    monkeypatch.setattr(web, "items", lambda: fields)
+    monkeypatch.setattr(web, "click_item", lambda item, *a, **k: done.append(item["i"]) or fileops.STATUS.update(failed=False))
+    monkeypatch.setattr(windows, "window_action_wid", lambda *a: None)
+    monkeypatch.setattr(windows, "type_text", lambda text, *a: written.append(text))
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="fakedesk")
+    env.active = env.windows[0]
+    executor._page_type("salut", what, DEFAULTS, False, env, "fr", executor.MSG["fr"])
+    assert (done, written) == (clicked, typed)

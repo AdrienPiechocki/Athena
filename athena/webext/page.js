@@ -12,7 +12,11 @@ var athenaPage = (function () {
     article: ['main article', 'article'],
     link: ['main a[href]', 'a[href]'],
     button: ['button', '[role="button"]', 'input[type="submit"]', 'input[type="button"]'],
+    field: ['textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], ' +
+            'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], ' +
+            'input[type="tel"], input[type="number"], input[type="password"]'],
   };
+  const FIELD = KNOWN.field[0];
   const CLICKABLE = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], ' +
                     '[role="option"], input[type="submit"], input[type="button"], summary, [onclick]';
 
@@ -62,11 +66,30 @@ var athenaPage = (function () {
     return ordered(best);
   }
 
-  const label = (e) => String(e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.alt || "")
-    .replace(/\s+/g, " ").trim();
+  const flat = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const label = (e) => e.matches(FIELD) ? fieldName(e)
+    : flat(e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.alt);
+
+  // Un champ de saisie se nomme par son étiquette, jamais par ce qui y est écrit.
+  function fieldName(e) {
+    const by = (e.getAttribute("aria-labelledby") || "").split(/\s+/)
+      .map((id) => id && e.ownerDocument.getElementById(id)).filter(Boolean).map((x) => x.innerText).join(" ");
+    const tag = [...(e.labels || [])].map((l) => l.innerText).join(" ");
+    const hint = e.querySelector("[data-placeholder], [data-slate-placeholder]");   // éditeurs riches
+    const named = flat(by) || flat(e.getAttribute("aria-label")) || flat(tag) || flat(e.getAttribute("placeholder")) ||
+      flat(e.getAttribute("aria-placeholder") || e.getAttribute("data-placeholder") ||
+           (hint && (hint.getAttribute("data-placeholder") || hint.innerText))) || flat(e.title);
+    const search = e.type === "search" || e.getAttribute("role") === "searchbox" || e.name === "q";
+    if (search) return /recherch|search/i.test(named) ? named : flat("Recherche " + named);
+    return named || (e.type === "password" ? "Mot de passe" : "Champ de texte");
+  }
+
+  // une zone modifiable dans une autre : une seule saisie
+  const nested = (e) => e.parentElement && e.parentElement.closest('[contenteditable]:not([contenteditable="false"])');
 
   // les lignes de texte d'un élément, sans celles des boutons qu'il contient (« Ajouter aux Favoris »)
   function lines(e) {
+    if (e.matches(FIELD)) return [fieldName(e)];
     const all = (e.innerText || label(e)).split("\n").map((l) => l.trim()).filter(Boolean);
     const buttons = new Set([...e.querySelectorAll('button, [role="button"]')].flatMap((b) => (b.innerText || "").split("\n"))
       .map((l) => l.trim()));
@@ -122,6 +145,12 @@ var athenaPage = (function () {
   function click() {
     let e = window.athenaTarget;
     if (!e || !e.isConnected) return {error: "gone"};
+    if (e.matches(FIELD)) {   // un champ : on y place le curseur
+      e.scrollIntoView({block: "center"});
+      e.click();
+      e.focus();
+      return {ok: true};
+    }
     // une ligne de liste : son lien principal s'il y en a un, pas la case à cocher ni l'étoile
     if (!e.matches(CLICKABLE)) {
       const link = [...e.querySelectorAll("a[href]")].filter(visible).sort((a, b) => label(b).length - label(a).length)[0];
@@ -192,7 +221,7 @@ var athenaPage = (function () {
       while (e && e.tagName === "IFRAME" && e.contentDocument) e = e.contentDocument.activeElement;
     } catch (_) {}
     const writing = !!e && (e.isContentEditable || e.tagName === "TEXTAREA" ||
-      (e.tagName === "INPUT" && ["text", "email", "url"].includes(e.type) && e.getAttribute("role") !== "combobox"));
+      (e.tagName === "INPUT" && ["text", "search", "email", "url", "tel", "number", "password"].includes(e.type)));
     // grande et entamée : ni les vignettes animées d'une liste, ni une vidéo jamais lancée
     const watching = [...document.querySelectorAll("video")].some((v) => {
       const r = v.getBoundingClientRect();
@@ -330,10 +359,14 @@ var athenaPage = (function () {
   // Ce que la page montre et sur quoi on peut cliquer : Athena y rapproche ce qu'elle entend.
   function items() {
     const kinds = ["file", "mail", "result", "video"];
-    const list = ordered([...kinds.flatMap(known), ...document.querySelectorAll(CLICKABLE), ...repeated()]).slice(0, 400);
+    const fields = [...document.querySelectorAll(FIELD)].filter((e) => !e.disabled && !nested(e));
+    // les champs sont peu nombreux : toujours gardés, même sur une page très longue
+    const others = ordered([...kinds.flatMap(known), ...document.querySelectorAll(CLICKABLE), ...repeated()])
+      .filter((e) => !e.matches(FIELD));
+    const list = ordered([...ordered(fields).slice(0, 50), ...others.slice(0, 350)]);
     window.athenaItems = list;
     return {ok: true, items: list.map((e, i) => ({
-      i, kind: kinds.find((k) => selectors(k).some((s) => e.matches(s))) || "",
+      i, kind: e.matches(FIELD) ? "field" : kinds.find((k) => selectors(k).some((s) => e.matches(s))) || "",
       label: lines(e).join(" ").slice(0, 120),
     })).filter((x) => x.label)};
   }

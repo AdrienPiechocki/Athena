@@ -23,13 +23,20 @@ passer de la voix au texte. Le choix de la commande, lui, est du pur lexical dé
 
 ## Installation
 
+Avec [uv](https://docs.astral.sh/uv/), depuis le dossier du dépôt : la commande `athena` est posée dans `~/.local/bin`
+et marche de n'importe où, sans activer de venv.
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e '.[voice,dev]'
+uv tool install --editable '.[voice]'   # éditable : les modifications du code sont prises en compte sans réinstaller
+athena browser install                  # si l'extension Firefox était déjà installée depuis un venv
 athena models download          # modèles Vosk fr + en (~80 Mo au total)
 athena models download fr --large   # facultatif (~1,4 Go) : écoute bien plus juste ; le petit sert toujours à la réécoute
 athena run                      # écoute (ajoutez --dry-run pour ne rien exécuter)
 ```
+
+Après un changement de dépendances dans `pyproject.toml`, ou de version du Python système : ajoutez `--reinstall`.
+Pour désinstaller : `uv tool uninstall athena-voice`. Pour développer (tests) :
+`python -m venv .venv && .venv/bin/pip install -e '.[voice,dev]'`.
 
 Retour vocal optionnel : `espeak-ng`. Outils utilisés par les commandes livrées :
 `pactl`, `brightnessctl`, `playerctl`, `nmcli`, `loginctl`, `gtk-launch`, `xdg-open`.
@@ -285,7 +292,7 @@ supprimez ce fichier pour l'effacer.
 
 ## Agir dans les pages web (Firefox)
 
-« clique sur le premier mail », « ouvre le mail de Paul », « clique sur la troisième vidéo », « clique sur le bouton
+« clique sur le premier mail », « clique dans le champ message », « écris bonjour dans le champ message », « ouvre le mail de Paul », « clique sur la troisième vidéo », « clique sur le bouton
 répondre », « descends la page », « tout en haut de la page », « page précédente ».
 
 ```bash

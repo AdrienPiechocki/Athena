@@ -200,8 +200,25 @@ commands:
   builtin: page_click
   slots: {what: {type: rest, joined: true}}
   phrases:
-    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}"]
-    en: ["click on {what}", "click {what}"]
+    fr: ["clique sur {what}", "clique {what}", "appuie sur {what}", "clique dans {what}", "place le curseur dans {what}"]
+    en: ["click on {what}", "click {what}", "click in {what}", "put the cursor in {what}"]
+
+- id: page.type                 # « écris bonjour dans le champ message » : sans Entrée
+  builtin: page_type
+  slots: {text: {type: text, joined: true}, what: {type: text, joined: true}}
+  phrases:
+    fr: ["écris {text} dans le champ {what}", "tape {text} dans le champ {what}", "saisis {text} dans le champ {what}",
+         "écris {text} dans la zone {what}", "tape {text} dans la zone {what}",
+         "écris {text} dans la barre de {what}", "tape {text} dans la barre de {what}"]
+    en: ["type {text} in the {what} field", "write {text} in the {what} field", "type {text} in the {what} box"]
+
+- id: page.type_field           # sans nom : le premier champ de la page
+  builtin: page_type
+  slots: {text: {type: text, joined: true, closes: true}}
+  phrases:
+    fr: ["écris {text} dans le champ", "tape {text} dans le champ", "saisis {text} dans le champ",
+         "écris {text} dans la zone de texte", "tape {text} dans la zone de texte"]
+    en: ["type {text} in the field", "type {text} in the text box", "write {text} in the text box"]
 
 - id: page.mail
   builtin: page_mail

@@ -25,6 +25,7 @@ KINDS = {
     "mail": ("mail", "mails", "email", "courriel", "message", "messages", "e mail"),
     "result": ("resultat", "result"), "video": ("video",), "article": ("article",),
     "link": ("lien", "link"), "button": ("bouton", "button"), "item": ("element", "item", "ligne"),
+    "field": ("champ", "field", "saisie"),
 }
 # un clic sur l'un de ces mots envoie, détruit ou dépense : confirmation d'abord
 RISKY = {"supprimer", "supprime", "delete", "envoyer", "send", "acheter", "buy", "payer", "pay", "commander",
@@ -225,6 +226,13 @@ def click_item(item: dict, lang: str, cfg: dict | None = None, safe: bool = Fals
     return click()
 
 
+def field(spoken: str) -> dict | None:
+    """Le champ de saisie nommé (sans nom : le premier de la page) ; None s'il n'y est pas."""
+    found = [x for x in items() if x["kind"] == "field"]
+    words = [w for w in parse_target(spoken, "field")["words"] if w not in ("texte", "text")]
+    return best_item(words, found) if words else next(iter(found), None)
+
+
 def click_file(words: list[str], timeout: float = 8.0) -> str:
     """Clique sur le fichier ou dossier nommé, en laissant à la page le temps de se charger. "ok", "none" ou ""."""
     end = time.monotonic() + timeout
@@ -257,6 +265,11 @@ def parse_target(spoken: str, kind: str = "") -> dict:
     # sigle dont le « a » a été avalé : « nfr » désigne ANFR s'il est dans vos noms
     acronyms = {name[1:].lower(): name.lower() for name in vocabulary.read() if name.isupper() and name[0] == "A"}
     words = [acronyms.get(w, w) for w in words]
+    # « la zone de texte », « la zone de saisie » : un champ
+    spoken_fields = re.search(r"\b(zone|boite) (de )?(texte|saisie)\b|\btext (box|area|input)\b", " ".join(words))
+    if spoken_fields and not kind:
+        kind = "field"
+        words = " ".join(words).replace(spoken_fields.group(0), "").split()
     n, rest = None, []
     for w in words:
         found = next((k for k, said in KINDS.items() if w in said), None)

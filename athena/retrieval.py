@@ -173,9 +173,14 @@ class Retriever:
                 val = max(spec.get("min", val), min(spec.get("max", val), val))
                 values[name] = val
             else:
-                free = [i for i in range(n) if not used[i] and norm[i] not in STOP]
+                lo, hi = _segment(ph, name, norm, where)
+                free = [i for i in range(lo, hi) if not used[i] and norm[i] not in STOP]
                 if not free:
                     return None
+                if spec.get("closes") and any(i > free[-1] for i in range(n) if not used[i] and norm[i] not in STOP):
+                    return None
+                if spec.get("closes") and where and max(where) != max(i for i in range(n) if norm[i] not in STOP):
+                    return None   # « … dans le champ » : rien après, sinon c'est le nom du champ
                 idx = [i for i in range(free[0], free[-1] + 1) if not used[i]]
                 if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
                     return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
@@ -203,6 +208,25 @@ class Retriever:
         score = (weight / len(ph.lits)) * (matched / (matched + extras)) * slot_cost
         return Match(ph.command, self.lang, values, round(score, 3), ph.template, matched,
                      sum(isinstance(v, int) for v in values.values()))
+
+
+def _segment(ph: Phrase, name: str, norm: list[str], where: list[int]) -> tuple[int, int]:
+    """Les mots où chercher ce slot. Deux valeurs libres (« écris {text} dans le champ {what} ») se partagent la
+    phrase au mot qui les sépare ; sinon la première prendrait tout."""
+    free = [s for s in ph.slots if ph.command.slots.get(s, {}).get("type") != "int"]
+    lo, hi = 0, len(norm)
+    if len(free) < 2:
+        return lo, hi
+    at = free.index(name)
+    for other, after in ((free[at - 1] if at else None, False), (free[at + 1] if at + 1 < len(free) else None, True)):
+        if other is None:
+            continue
+        first, second = (name, other) if after else (other, name)
+        between = ph.template.split("{" + first + "}")[1].split("{" + second + "}")[0]
+        cut = [i for i in where for lit in tokenize(between)[1] if lit not in STOP and similar(norm[i], lit) >= FUZZY]
+        if cut:
+            lo, hi = (lo, min(cut)) if after else (max(cut) + 1, hi)
+    return lo, hi
 
 
 def _other_preposition(template: str, slot: str, before: list[str]) -> bool:
