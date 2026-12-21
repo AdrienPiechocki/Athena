@@ -172,11 +172,50 @@ def _strip_lead(words: list[str], extra: set[str] = frozenset()) -> list[str]:
     return words
 
 
+def _steps(words: list[str]) -> list[list[str]]:
+    steps: list[list[str]] = [[]]
+    for word in words:
+        if strip_accents(word.lower()) in ("puis", "ensuite", "then"):
+            steps.append([])
+        else:
+            steps[-1].append(word)
+    return [s for s in steps if s]
+
+
+def _inside(words: list[str], parent: Path) -> Path | None:
+    """Le sous-dossier de `parent` qu'on a nommé : d'abord ses enfants directs, sinon plus bas."""
+    while words and strip_accents(words[0].lower()) in ("va", "ouvre", "dans", "open", "into"):
+        words = words[1:]
+    words = _strip_lead(words, FOLDER_WORDS)
+    if not words:
+        return None
+    want = _norm(words)
+    try:
+        children = sorted(p for p in parent.iterdir() if p.is_dir() and not p.name.startswith("."))
+    except OSError:
+        return None
+    sound = lambda names: [re.sub(r"(?<=\w\w)(?:es|e|s|x)$", "", w) for w in names]   # « amie » : Amis
+    for same in (lambda n: n == want, lambda n: sound(n) == sound(want),
+                 lambda n: similar(" ".join(n), " ".join(want)) >= 0.84):
+        for child in children:
+            if same(files._name_tokens(child.name)):
+                return child
+    found = [p for p in files.search(" ".join(words), [str(parent)], limit=50)
+             if p.is_dir() and files._name_tokens(p.name) == want]
+    return min(found, key=lambda p: len(p.parts)) if found else None
+
+
 def find_dir(words: list[str], roots: list[str]) -> Path | None:
     """Dossier désigné : dossier XDG, dossier personnel, sinon un dossier portant exactement ces mots."""
     words = _strip_lead(words, FOLDER_WORDS)
     if not words:
         return None
+    steps = _steps(words)
+    if len(steps) > 1:   # « musique puis jeux vidéo » : chaque dossier est cherché DANS le précédent
+        found = find_dir(steps[0], roots)
+        for step in steps[1:]:
+            found = found and _inside(step, found)
+        return found
     name = " ".join(_norm(words))
     if name in HOME_WORDS:
         return Path.home()

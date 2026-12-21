@@ -249,3 +249,12 @@ def test_a_misheard_cancel_is_not_the_first_choice(said):
     fileops._ask("choice", "fr", 30, options=["a", "b"], then=chosen.append)
     assert Engine(dict(DEFAULTS), [], dry_run=True).on_utterance({"fr": said}) == "cancelled"
     assert not chosen and not fileops.pending()
+
+
+def test_go_through_folders_one_after_the_other(tmp_path):   # « va dans le dossier Musique puis Jeux vidéo »
+    for path in ("Musique/Jeux vidéo/Zelda", "Amis", "Jeux vidéo"):
+        (tmp_path / path).mkdir(parents=True)
+    find = lambda text: fileops.find_dir(text.split(), [str(tmp_path)])
+    assert find("musique puis jeux vidéo") == tmp_path / "Musique/Jeux vidéo"   # pas celui de la racine
+    assert find("Musique puis dans le dossier jeux vidéo ensuite zelda") == tmp_path / "Musique/Jeux vidéo/Zelda"
+    assert find("musique puis amis") is None   # jamais un dossier d'ailleurs
