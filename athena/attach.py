@@ -105,15 +105,32 @@ def destination(spoken: str, phrase: str) -> tuple[str, bool, bool]:
     return _AS_ATTACHMENT.sub("", _TO_CHAT.sub("", _TO_MAIL.sub("", there))), to_mail, to_chat
 
 
-def to_clipboard(path: Path) -> bool:
-    """Une image est copiée telle quelle ; un autre fichier, comme le ferait un explorateur de fichiers."""
+def readable_by(path: Path, apps) -> Path:
+    """Un Flatpak ne voit que certains dossiers : le fichier lui arriverait vide. On le lui prête par le portail."""
+    if not apps or not shutil.which("flatpak"):
+        return path
+    try:
+        running = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True, text=True, timeout=5)
+        app = next((x for x in running.stdout.split() if x.split(".")[-1].lower() in apps), None)
+        if not app:
+            return path
+        lent = subprocess.run(["flatpak", "document-export", "--transient", f"--app={app}", str(path.resolve())],
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return path
+    return Path(lent.stdout.strip()) if lent.returncode == 0 and lent.stdout.strip() else path
+
+
+def to_clipboard(path: Path, apps=()) -> bool:
+    """Une image est copiée telle quelle ; un autre fichier, comme le ferait un explorateur de fichiers,
+    lisible par `apps`, là où l'on va coller."""
     if not shutil.which("wl-copy"):
         return False
     kind = mimetypes.guess_type(path.name)[0] or ""
     if kind in ("image/png", "image/jpeg", "image/gif", "image/webp"):
         data = path.read_bytes()
     else:
-        kind, data = "text/uri-list", (path.resolve().as_uri() + "\r\n").encode()
+        kind, data = "text/uri-list", (readable_by(path, apps).resolve().as_uri() + "\r\n").encode()
     try:
         return subprocess.run(["wl-copy", "--type", kind], input=data, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=10).returncode == 0

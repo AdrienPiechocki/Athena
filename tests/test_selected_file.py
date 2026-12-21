@@ -1,4 +1,6 @@
 """« le fichier sélectionné » : celui de l'explorateur, puis « envoie-le à X »."""
+import subprocess
+
 import pytest
 
 from athena import attach, context, memory, windows
@@ -52,3 +54,14 @@ def test_this_file_elsewhere_is_left_alone():
 ])
 def test_copy_then_send(said):
     assert attach.pronoun(said) == "copie le fichier sélectionné puis joins cela à antonin sur discord"
+
+
+def test_flatpak_gets_the_file_through_the_portal(tmp_path, monkeypatch):
+    def run(argv, **kw):
+        out = "dev.vencord.Vesktop\n" if argv[1] == "ps" else "/run/user/1000/doc/abc/notes.md\n"
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    monkeypatch.setattr(attach.shutil, "which", lambda _: "/usr/bin/flatpak")
+    monkeypatch.setattr(attach.subprocess, "run", run)
+    assert str(attach.readable_by(tmp_path / "notes.md", ["vesktop"])) == "/run/user/1000/doc/abc/notes.md"
+    assert attach.readable_by(tmp_path / "notes.md", ["legcord"]) == tmp_path / "notes.md"
