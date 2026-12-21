@@ -582,7 +582,7 @@ class Engine:
         plan = self.plan_compound(texts, kinds)
         if plan:
             return self._run_plan(plan, env)
-        match = self.best_match(texts, kinds)
+        match = self.best_match(texts, kinds) or self._button_said(texts, env)
         if not match and again:
             lang, text = again
             self.say(TXT[lang]["guess"].format(text), lang)
@@ -646,6 +646,23 @@ class Engine:
         if match.command.id != "window.close" or not COMPLETELY.search(text) or "apps.quit" not in self.registry:
             return match
         return Match(self.registry["apps.quit"], match.lang, match.slots, match.score, match.phrase)
+
+    def _button_said(self, texts: dict[str, str], env: context.Context) -> Match | None:
+        """« génère le flash info du jour » : aucune commande, mais la page a un bouton « Générer le flash du jour »."""
+        app = env.active_app
+        if not env.page or "page.click" not in self.registry or not (browser.named(app) or app in situation.APPS["terminal"]):
+            return None
+        verb = lambda w: re.sub(r"(?:er|ez|es|e|r)$", "", w) if len(w) >= 4 else w
+        content = lambda t: [w for w in tokenize(t)[1] if w not in STOP and not self._is_wake(w)]
+        for lang, text in texts.items():
+            said = content(text)
+            for item in env.page:
+                label = content(item["label"])
+                # le même verbe d'abord, puis tous les mots du bouton ; un seul mot en trop (« info »)
+                if item["kind"] == "" and len(label) >= 2 and len(said) - len(label) <= 1 and said \
+                        and verb(said[0]) == verb(label[0]) and set(label[1:]) <= set(said[1:]):
+                    return Match(self.registry["page.click"], lang, {"what": item["label"]}, 1.0, "clique sur {what}")
+        return None
 
     def _note(self, text: str, match: Match) -> None:
         value = next((v for v in match.slots.values() if isinstance(v, str)), "")

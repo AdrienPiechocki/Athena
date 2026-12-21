@@ -410,3 +410,22 @@ def test_tab_drawn_in_the_page(monkeypatch, text, clicked):   # phrase réelleme
     env.active = env.windows[0]
     out = executor.execute(R["fr"].search(text)[0], DEFAULTS, False, env)
     assert done == clicked and out == ("Voilà" if clicked else "Je ne trouve pas cet onglet")
+
+
+@pytest.mark.parametrize("text,app,found", [
+    ("génère le flash info du jour", "firefox", True),          # phrase réellement entendue
+    ("génère le flash du jour", "konsole", True),
+    ("génère le flash info du jour", "vesktop", False),
+    ("génère le rapport du jour", "firefox", False),
+    ("efface le flash du jour", "firefox", False),
+])
+def test_button_named_by_its_own_verb(text, app, found):
+    from athena import context
+    from athena.engine import Engine
+    from athena.commands import load_commands
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    env = context.Context(windows=[{"wid": 1, "app_id": app, "title": "x"}], backend="fakedesk",
+                          page=[{"i": 0, "kind": "", "label": "📰 Générer le flash du jour"}])
+    env.active = env.windows[0]
+    match = engine._button_said({"fr": text}, env)
+    assert bool(match) == found and (not found or match.command.id == "page.click")
