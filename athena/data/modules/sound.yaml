@@ -96,7 +96,9 @@ commands:
   phrases:
     fr: ["morceau suivant", "piste suivante", "passe au suivant", "musique suivante", "chanson suivante",
          "mets la musique suivante", "mets la chanson suivante", "mets le morceau suivant",
-         "passe à la musique suivante", "passe à la chanson suivante", "passe au morceau suivant", "passe à la piste suivante"]
+         "passe à la musique suivante", "passe à la chanson suivante", "passe au morceau suivant", "passe à la piste suivante",
+         "audio suivant", "passe à l'audio suivant", "prochain audio", "passe au prochain audio", "prochain morceau",
+         "passe au prochain morceau", "passe à la prochaine musique", "passe à la prochaine chanson"]
     en: ["next track", "next song", "skip this song", "skip", "play the next song"]
 
 - id: media.previous
@@ -104,7 +106,8 @@ commands:
   phrases:
     fr: ["morceau précédent", "piste précédente", "musique précédente", "chanson précédente",
          "mets la musique précédente", "remets la musique précédente", "mets la chanson précédente", "mets le morceau précédent",
-         "passe à la musique précédente", "passe à la chanson précédente", "reviens à la musique précédente"]
+         "passe à la musique précédente", "passe à la chanson précédente", "reviens à la musique précédente",
+         "audio précédent", "passe à l'audio précédent", "reviens à l'audio précédent"]
     en: ["previous track", "previous song", "play the previous song"]
 
 - id: media.video_play        # la vidéo affichée dans le navigateur
