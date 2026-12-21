@@ -120,6 +120,12 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
+    if cmd.builtin == "test_notification":
+        if not shutil.which("notify-send"):
+            return msgs["missing"].format(prog="notify-send")
+        _notify("Athena", ["Notification de test" if lang == "fr" else "Test notification"], dry_run)
+        return ""
+
     if cmd.builtin == "fullscreen_here":
         return _fullscreen_here(cfg, dry_run, env, lang, msgs)
 

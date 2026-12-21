@@ -253,3 +253,9 @@ def test_a_confirmed_command_is_never_delayed_nor_run_at_once(monkeypatch):
 ])
 def test_move_by_or_to(said, cmd):
     assert ids("youtube", said) == [cmd]
+
+
+def test_delayed_test_notification():
+    said = "fait moi une notification de test dans cinq secondes"   # phrase réellement entendue
+    plan = Engine(dict(DEFAULTS), CMDS, dry_run=True).plan_compound({"fr": said})
+    assert [(m.command.id, m.delay) for m in plan] == [("notify.test", 5)]

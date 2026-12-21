@@ -988,3 +988,10 @@
   phrases:
     fr: ["ferme toutes les autres fenêtres", "ferme les autres fenêtres", "ferme tout le reste"]
     en: ["close all other windows", "close the other windows"]
+
+- id: notify.test
+  builtin: test_notification
+  phrases:
+    fr: ["fais-moi une notification de test", "fait moi une notification de test", "envoie-moi une notification de test",
+         "envoie une notification de test", "notification de test", "teste les notifications"]
+    en: ["send me a test notification", "send a test notification", "test notification", "test the notifications"]
