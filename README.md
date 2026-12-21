@@ -113,6 +113,23 @@ dans la console à chaque commande. Elle s'en sert pour :
 
 Le contexte vient du bureau détecté (voir ci-dessus) ; s'il n'y en a pas, il est vide.
 
+## Volume d'une vidéo ou d'une application
+
+« mets le volume de la vidéo à 50 », « baisse le volume du stream », « coupe le son de Discord »,
+« mets le volume de Twitch à 30 ». Seul ce flux change ; « mets le volume à 50 » règle toujours le volume général.
+
+- « la vidéo », « le stream », « le live » : ce qui joue dans un navigateur, sinon tout ce qui joue,
+  sauf les applications de `audio_ignore` (`[cyberrealm]` par défaut).
+
+## Applications en arrière-plan
+
+« qu'est-ce qui tourne en arrière-plan ? », « ouvre itch » (la fenêtre réapparaît), « quitte Discord ».
+
+- Ce sont les applications qui ont une icône dans la barre système ; un processus sans icône n'est pas vu.
+- Athena clique l'entrée « Open / Ouvrir » ou « Quit / Quitter » de leur menu : aucun processus n'est tué.
+- « ferme X » quitte aussi une application qui n'a plus de fenêtre. « quitte X » la quitte même avec une fenêtre ;
+  sans icône, il ferme sa fenêtre.
+
 ## Recherches
 
 **Navigateur** : « cherche chats mignons », « cherche … dans le navigateur », « cherche … sur youtube »,

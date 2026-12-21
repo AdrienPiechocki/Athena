@@ -71,6 +71,37 @@
     fr: ["coupe le son", "mets en sourdine", "active ou désactive le son"]
     en: ["mute", "mute the sound", "unmute", "toggle mute"]
 
+# Un flux en cours : « la vidéo », « le stream », « le live », une application ou le titre du média.
+- id: stream.volume.set
+  builtin: stream_set
+  slots: {source: {type: audio, max_words: 4}, level: {type: int, min: 0, max: 100}}
+  say: {fr: "Volume à {level} pour cent", en: "Volume set to {level} percent"}
+  phrases:
+    fr: ["mets le volume de {source} à {level}", "règle le volume de {source} sur {level}", "volume de {source} à {level}",
+         "monte le volume de {source} à {level}", "baisse le volume de {source} à {level}", "mets le son de {source} à {level}"]
+    en: ["set the volume of {source} to {level}", "set {source} volume to {level}", "turn {source} volume to {level}"]
+
+- id: stream.volume.up
+  builtin: stream_up
+  slots: {source: {type: audio, max_words: 4}}
+  phrases:
+    fr: ["monte le volume de {source}", "augmente le volume de {source}", "monte le son de {source}"]
+    en: ["turn up the volume of {source}", "increase the volume of {source}"]
+
+- id: stream.volume.down
+  builtin: stream_down
+  slots: {source: {type: audio, max_words: 4}}
+  phrases:
+    fr: ["baisse le volume de {source}", "diminue le volume de {source}", "baisse le son de {source}"]
+    en: ["turn down the volume of {source}", "decrease the volume of {source}"]
+
+- id: stream.mute
+  builtin: stream_mute
+  slots: {source: {type: audio, max_words: 4}}
+  phrases:
+    fr: ["coupe le son de {source}", "remets le son de {source}"]
+    en: ["mute the sound of {source}", "unmute the sound of {source}"]
+
 - id: brightness.set
   slots: {level: {type: int, min: 1, max: 100}}
   exec: [brightnessctl, set, "{level}%"]
@@ -580,3 +611,20 @@
   phrases:
     fr: ["liste mes marque pages", "quels sont mes marque pages", "montre mes marque pages", "liste mes favoris"]
     en: ["list my bookmarks", "what are my bookmarks", "show my bookmarks"]
+
+# --- Applications en arrière-plan (icônes de la barre système) ---
+- id: apps.quit
+  builtin: app_quit
+  slots: {app: {type: window, max_words: 3}}
+  say: {fr: "Je quitte {app}", en: "Quitting {app}"}
+  phrases:
+    fr: ["quitte {app}", "quitte l'application {app}"]
+    en: ["quit {app}", "quit the {app} application", "exit {app}"]
+
+- id: context.background
+  builtin: describe_background
+  say: {fr: "En arrière-plan : {apps}", en: "In the background: {apps}"}
+  phrases:
+    fr: ["qu'est-ce qui tourne en arrière plan", "quelles applications sont en arrière plan",
+         "liste les applications en arrière plan", "qu'est-ce qui est en arrière plan"]
+    en: ["what is running in the background", "list the background apps", "which apps are in the background"]

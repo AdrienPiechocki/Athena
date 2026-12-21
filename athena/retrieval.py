@@ -145,7 +145,7 @@ class Retriever:
             return None
         values: dict[str, str | int] = {}
         slot_cost = 1.0
-        for name in ph.slots:
+        for name in sorted(ph.slots, key=lambda n: ph.command.slots.get(n, {}).get("type") != "int"):
             spec = ph.command.slots.get(name, {})
             if spec.get("type") == "int":
                 run = best_number_run(norm, used)
@@ -167,6 +167,10 @@ class Retriever:
                 values[name] = " ".join(raw[i] for i in idx)
                 if spec.get("type") == "browser" and browser.named(values[name]) is None:
                     return None  # « nouvel onglet dans X » : X doit être un navigateur
+                if spec.get("type") == "audio" and not (
+                        {"de", "du", "d", "of"} & set(norm[max(idx[0] - 2, 0):idx[0]])
+                        or norm[idx[-1] + 1:idx[-1] + 2] == ["volume"]):
+                    return None  # « volume DE X » : sinon un verbe mal entendu passerait pour un flux
                 # un champ libre très large ne doit pas écraser une phrase plus précise qui comprend ces mots
                 slot_cost *= 1 - min(0.1, 0.02 * (sum(norm[i] not in STOP for i in idx) - 1))
             for i in idx:

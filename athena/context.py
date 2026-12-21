@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from . import browser, desktop, windows
+from . import browser, desktop, tray, windows
 from .text import STOP, tokenize
 
 
@@ -32,11 +32,18 @@ class Context:
     extra_browsers: list = field(default_factory=list)  # app_id déclarés dans la config (`browsers`)
     just_opened: str = ""                             # navigateur lancé par la commande précédente de la phrase
     backend: str = ""                                 # bureau détecté (cyberrealm, sway, kde…)
+    tray: list[dict] = field(default_factory=list)     # icônes de la barre système
     commands: dict = field(default_factory=dict)  # id -> Command (pour les commandes qui en délèguent d'autres)
 
     @property
     def active_app(self) -> str:
         return app_key(self.active)
+
+    @property
+    def background(self) -> list[dict]:
+        """Applications de la barre système qui n'ont aucune fenêtre ouverte."""
+        shown = {p for w in self.windows for p in str(w.get("app_id", "")).lower().split(".")}
+        return [i for i in self.tray if not shown & set(i["names"])]
 
     @property
     def visible(self) -> list[dict]:
@@ -66,11 +73,12 @@ class Context:
             return f"contexte [{self.backend or 'aucun bureau reconnu'}] : (aucune fenêtre connue)"
         names = ", ".join(pretty(w) for w in self.visible)
         return (f"contexte [{self.backend}] : active={self.active_app or '-'} ; ouvertes=[{names}] ; "
-                f"onglets={len(self.tabs)}")
+                f"onglets={len(self.tabs)}"
+                + (f" ; arrière-plan=[{', '.join(i['name'] for i in self.background)}]" if self.background else ""))
 
 
 def gather(cfg: dict, commands: dict | None = None) -> Context:
-    ctx = Context(commands=commands or {}, extra_browsers=list(cfg.get("browsers") or []))
+    ctx = Context(commands=commands or {}, extra_browsers=list(cfg.get("browsers") or []), tray=tray.items())
     b = desktop.get(cfg)
     if not b:
         return ctx

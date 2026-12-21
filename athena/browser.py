@@ -352,7 +352,7 @@ def best_tab(spoken: str, tabs: list[dict]) -> tuple[dict | None, float]:
     best, best_key = None, (0.0, 0)
     for tab in tabs:
         words = _words(tab)
-        hits = sum(1 for w in q if any(w == x or (len(w) >= 4 and SequenceMatcher(None, w, x).ratio() >= 0.8)
+        hits = sum(1 for w in q if any(w == x or (len(w) >= 4 and not (w in x and len(x) - len(w) >= 2) and SequenceMatcher(None, w, x).ratio() >= 0.8)
                                        for x in words))
         key = (hits / len(q), -len(words))  # à score égal : le titre le plus court (le plus précis)
         if key > best_key:

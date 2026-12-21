@@ -1383,3 +1383,98 @@ def test_page_replaces_blank_tab(monkeypatch, phrase):
     calls.clear()
     execute(R["fr"].search(phrase)[0], dict(DEFAULTS), env=env)
     assert not [c for c in calls if c[0] == "keys"] and spawned[-1][0] == "xdg-open"
+
+
+# ---- Applications en arrière-plan ----
+def _tray_env(monkeypatch, *extra):
+    """itch et Vesktop dans la barre système ; les clics de menu sont enregistrés."""
+    from athena import tray
+    clicks = []
+    menu = {"data": [1, [0, {}, [{"data": [i, {"label": {"data": label}}, []]}
+                                 for i, label in ((1, "Mindustry"), (2, "Préférences"), (3, "Open"), (4, "Quitter"))]]]}
+
+    def bus(*a):
+        if "GetLayout" in a:
+            return menu
+        clicks.append((a[1], a[a.index("--") + 1]) if "Event" in a else a)
+        return {}
+
+    monkeypatch.setattr(tray, "_bus", bus)
+    env = _env()
+    env.tray = [tray.make_item("s.itch", "/i", "itch_status_icon_1", "", "/m", "itch"),
+                tray.make_item("s.vesk", "/i", "vesktop_status_icon_1", "", "/m", "xdg-dbus-proxy"), *extra]
+    return env, clicks
+
+
+def test_background_lists_only_apps_without_window(monkeypatch):
+    from athena.executor import execute
+    env, _ = _tray_env(monkeypatch)
+    assert [i["name"] for i in env.background] == ["itch"]          # Vesktop a une fenêtre
+    assert execute(R["fr"].search("qu'est-ce qui tourne en arrière plan")[0], dict(DEFAULTS), env=env) \
+        == "En arrière-plan : itch"
+
+
+@pytest.mark.parametrize("phrase,said,click", [
+    ("ouvre itch", "J'ouvre itch", [("s.itch", "3")]),
+    ("va sur itch", "J'ouvre itch", [("s.itch", "3")]),
+    ("ferme itch", "Fenêtre fermée", [("s.itch", "4")]),
+    ("quitte itch", "Je quitte itch", [("s.itch", "4")]),
+    ("quitte discord", "Je quitte vesktop", [("s.vesk", "4")]),
+])
+def test_background_commands(monkeypatch, phrase, said, click):
+    from athena.executor import execute
+    env, clicks = _tray_env(monkeypatch)
+    calls = _spy(monkeypatch)
+    monkeypatch.setattr("athena.executor.resolve_app", lambda spoken, aliases=None, **k: None)
+    assert execute(R["fr"].search(phrase)[0], dict(DEFAULTS), env=env) == said
+    assert clicks == click and not [c for c in calls if c[0] == "cyberrealm-exec"]
+
+
+def test_twitch_does_not_reach_itch_in_tray(monkeypatch):
+    from athena import tray
+    env, _ = _tray_env(monkeypatch)
+    assert tray.find("twitch", env.tray, dict(DEFAULTS)) is None
+
+
+def test_quit_and_focus_mode_phrases():
+    assert top("fr", "quitte le mode focus")[0] != "apps.quit"
+    assert top("fr", "quitte itch")[0] == "apps.quit"
+
+
+# ---- Volume d'un flux ----
+STREAMS = [{"index": 1, "playing": True, "app": "CyberRealm", "binary": "CyberRealm.x86_64", "title": "Sound"},
+           {"index": 2, "playing": True, "app": "Firefox", "binary": "firefox", "title": "Mynthos - Twitch"},
+           {"index": 3, "playing": False, "app": "WEBRTC VoiceEngine", "binary": "vesktop", "title": "playStream"}]
+
+
+@pytest.mark.parametrize("phrase,cid,slots", [
+    ("mais le volume de la vidéo à cinquante pour cent", "stream.volume.set", {"source": "vidéo", "level": 50}),
+    ("mets le volume du stream en cours à trente", "stream.volume.set", {"source": "stream en cours", "level": 30}),
+    ("mets le volume à cinquante", "volume.set", {"level": 50}),
+    ("baisse le volume de la vidéo", "stream.volume.down", {"source": "vidéo"}),
+    ("monte le volume", "volume.up", {}),
+    ("coupe le son de la vidéo", "stream.mute", {"source": "vidéo"}),
+    ("coupe le son", "volume.mute", {}),
+    ("coupe le son de la page", "browser.tab.mute_current", {}),
+])
+def test_stream_volume_phrases(phrase, cid, slots):
+    assert top("fr", phrase)[:2] == (cid, slots)
+
+
+@pytest.mark.parametrize("source,indexes", [
+    ("vidéo", [2]), ("stream en cours", [2]), ("firefox", [2]), ("twitch", [2]), ("discord", [3]), ("spotify", []),
+])
+def test_stream_selection(source, indexes):
+    from athena import audio
+    assert [s["index"] for s in audio.select(source, STREAMS, dict(DEFAULTS))] == indexes
+
+
+def test_stream_volume_leaves_system_volume_alone(monkeypatch):
+    from athena import audio
+    from athena.executor import execute
+    ran = []
+    monkeypatch.setattr(audio, "streams", lambda: STREAMS)
+    monkeypatch.setattr("subprocess.run", lambda argv, **k: ran.append(argv) or type("R", (), {"returncode": 0})())
+    out = execute(R["fr"].search("mets le volume de la vidéo à cinquante")[0], dict(DEFAULTS))
+    assert out == "Volume à 50 pour cent"
+    assert ran == [["pactl", "set-sink-input-mute", "2", "0"], ["pactl", "set-sink-input-volume", "2", "50%"]]

@@ -32,6 +32,7 @@ DEFAULTS: dict = {
         "file explorer": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
         "file manager": ["dolphin", "nautilus", "thunar", "nemo", "pcmanfm"],
     },
+    "audio_ignore": ["cyberrealm"],     # applications que « le volume de la vidéo » ne touche pas
     "browsers": [],                     # app_id d'autres navigateurs non reconnus, ex: [midori]
     "search_roots": ["~"],              # où chercher les fichiers
     "search_timeout": 4.0,              # secondes max pour une recherche de fichiers

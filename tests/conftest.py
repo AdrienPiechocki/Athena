@@ -9,6 +9,21 @@ def _us_keyboard(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_streams(monkeypatch):
+    """Les tests ne lisent ni ne règlent les flux audio de la machine."""
+    from athena import audio
+    monkeypatch.setattr(audio, "streams", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tray(monkeypatch):
+    """Les tests n'interrogent ni ne pilotent les applications de la machine."""
+    from athena import tray
+    monkeypatch.setattr(tray, "items", lambda: [])
+    monkeypatch.setattr(tray, "_bus", lambda *a: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_bookmarks(monkeypatch):
     """Les tests ne lisent jamais les marque-pages de la machine."""
     from athena import bookmarks

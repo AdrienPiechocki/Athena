@@ -105,6 +105,8 @@ def cmd_context(args, cfg, commands) -> int:
     for w in env.visible:
         mark = "*" if env.active and w.get("wid") == env.active.get("wid") else " "
         print(f" {mark} {w.get('wid'):>3}  {w.get('app_id')}  {w.get('title', '')[:60]}")
+    for i in env.background:
+        print(f"    arrière-plan : {i['name']}")
     for t in env.tabs:
         print(f"    onglet {t.get('browser', '')} {t['pos']}: {t['title'][:60]}")
     return 0

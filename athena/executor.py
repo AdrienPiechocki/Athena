@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from . import bookmarks, browser, context, files, windows
+from . import audio, bookmarks, browser, context, files, tray, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import strip_accents
@@ -22,6 +22,8 @@ MSG = {
            "no_file": "Je ne trouve aucun fichier", "no_rg": "ripgrep n'est pas installé", "no_recent": "Aucune recherche récente",
            "no_nth": "Il n'y a pas de résultat {n}",
            "no_active": "Aucune fenêtre active", "no_target": "Je ne trouve ni fenêtre ni onglet {target}",
+           "no_stream": "Je n'entends rien de tel en ce moment",
+           "no_quit": "{app} n'a pas d'entrée pour quitter dans son menu", "no_background": "Aucune application en arrière-plan",
            "no_bookmark": "Je ne trouve pas ce marque-page", "no_bookmarks": "Je ne trouve aucun marque-page",
            "no_browser": "Aucun navigateur n'est ouvert", "not_open": "{app} n'est pas ouvert",
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
@@ -34,6 +36,8 @@ MSG = {
            "no_file": "I can't find any file", "no_rg": "ripgrep is not installed", "no_recent": "No recent search",
            "no_nth": "There is no result {n}",
            "no_active": "No active window", "no_target": "I can't find a window or tab {target}",
+           "no_stream": "Nothing like that is playing",
+           "no_quit": "{app} has no quit entry in its menu", "no_background": "No background application",
            "no_bookmark": "I can't find that bookmark", "no_bookmarks": "I can't find any bookmark",
            "no_browser": "No browser is open", "not_open": "{app} is not open",
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
@@ -83,6 +87,11 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     cmd, lang = match.command, match.lang
     msgs = MSG[lang]
     ctx = {**_context(lang), **match.slots}
+
+    if cmd.builtin == "app_open" and env:   # tourne en arrière-plan, sans fenêtre : on la réaffiche
+        said = _show_background(str(ctx.get("app", "")), cfg, dry_run, env, lang)
+        if said:
+            return said
 
     if cmd.builtin == "app_open":   # « ouvre youtube » : pas une application, mais un onglet ou un marque-page ?
         spoken = str(ctx.get("app", ""))
@@ -144,6 +153,28 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return msgs["focused"].format(app=context.pretty(w))
         argv = ["gtk-launch", app]
         ctx["app"] = display_name(app)   # à l'oral, « itch » et non « io.itch.itch »
+    elif str(cmd.builtin).startswith("stream_"):
+        title = str((env.active or {}).get("title", "")) if env else ""
+        found = audio.select(str(ctx["source"]), audio.streams(), cfg, title)
+        if not found:
+            return msgs["no_stream"]
+        if not audio.apply(cmd.builtin.removeprefix("stream_"), found, int(ctx.get("level", 0)), dry_run):
+            return msgs["failed"]
+    elif cmd.builtin == "app_quit":
+        name = str(ctx["app"])
+        item = tray.find(name, env.tray, cfg) if env else None
+        if item:
+            return _fill(cmd.say[lang], {**ctx, "app": item["name"]}) if tray.quit_app(item, dry_run) \
+                else msgs["no_quit"].format(app=item["name"])
+        try:   # pas d'icône : on ferme sa fenêtre (même garde-fous que « ferme X »)
+            windows.window_action("close", windows.expand_targets(name, cfg), cfg, dry_run)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            return _err_msg(e, msgs)
+    elif cmd.builtin == "describe_background":
+        if not env or not env.background:
+            return msgs["no_background"]
+        ctx["apps"] = ", ".join(i["name"] for i in env.background)
     elif cmd.builtin == "goto":
         return _goto(match, ctx, cfg, dry_run, env, msgs)
     elif cmd.builtin in ("describe_windows", "describe_active", "describe_tabs"):
@@ -282,7 +313,10 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
                     current = targets
                     try:
                         windows.window_action(op, targets, cfg, dry)
-                    except windows.WindowError as e:  # on traite quand même les autres cibles
+                    except windows.WindowError as e:
+                        item = tray.find(part, env.background, cfg) if env and op == "close" and e.code == "no_focus" else None
+                        if item and tray.quit_app(item, dry):
+                            continue  # on traite quand même les autres cibles
                         print(f"  ! {part} : {e.detail}")
                         first_error = first_error or e
                 if first_error:
@@ -502,6 +536,14 @@ def _err_msg(e: windows.WindowError, msgs: dict) -> str:
     return m.format(app=e.app) if "{app}" in m else m
 
 
+def _show_background(spoken: str, cfg: dict, dry: bool, env: context.Context, lang: str) -> str | None:
+    """Réaffiche l'application d'arrière-plan désignée ; None s'il n'y en a pas (ou si elle ne répond pas)."""
+    item = tray.find(spoken, env.background, cfg)
+    if not item or not tray.show(item, dry):
+        return None
+    return f"J'ouvre {item['name']}" if lang == "fr" else f"Opening {item['name']}"
+
+
 def _into_blank_tab(url: str, wanted: str | None, cfg: dict, dry: bool, env: context.Context | None) -> bool:
     """Si l'onglet affiché du navigateur visé est vide, y charge `url`. False : à ouvrir normalement."""
     import time
@@ -601,6 +643,10 @@ def _goto(match: Match, ctx: dict, cfg: dict, dry: bool, env: context.Context | 
     spoken = str(ctx["target"])
     try:
         if env and env.windows:
+            if not windows.match_window(env.windows, windows.expand_targets(spoken, cfg)):
+                said = _show_background(spoken, cfg, dry, env, match.lang)   # avant un onglet au titre voisin
+                if said:
+                    return said
             found = context.resolve_target(spoken, env, cfg)
             if not found:
                 wanted = browser.split_suffix(spoken)[1]
