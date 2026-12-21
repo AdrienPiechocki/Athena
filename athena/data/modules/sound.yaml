@@ -68,7 +68,7 @@ commands:
   slots: {source: {type: audio, max_words: 4}}
   phrases:
     fr: ["mets le son sur {source}", "mets le son de {source}", "remets le son de {source}", "remets le son sur {source}",
-         "active le son de {source}", "active le son sur {source}"]
+         "active le son de {source}", "active le son sur {source}", "remets {source} en son", "remets le son à {source}"]
     en: ["unmute {source}", "unmute the sound of {source}", "turn on the sound of {source}", "put the sound on {source}"]
 
 - id: media.pause           # pause explicite (jamais de relance si c'est déjà en pause)

@@ -703,7 +703,8 @@ class Engine:
             env.page_next = i + 1 < len(plan) and str(plan[i + 1].command.builtin).startswith("page_")
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
-            self._note(f"{self.head_verb(m.phrase)} {next((v for v in m.slots.values() if isinstance(v, str)), '')}", m)
+            # la phrase entière, pour que « je parlais de … » refasse la même chose avec un autre nom
+            self._note(SLOT_RE.sub(lambda s: str(m.slots.get(s[1], "")), m.phrase), m)
             said.append(execute(m, self.cfg, self.dry_run, env))
             if fileops.pending():   # une question attend sa réponse : la suite attendra
                 self.queued = plan[i + 1:]

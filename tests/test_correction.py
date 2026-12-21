@@ -83,3 +83,17 @@ def test_again(engine, capsys):  # noqa: F811  (« remonte un peu la page », pu
 ])
 def test_correct_a_tab(previous, heard, expected):
     assert correction.correct(heard, previous) == expected
+
+
+def test_correcting_one_command_of_a_compound(capsys):   # phrase réellement entendue
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    engine.on_utterance({"fr": "athena mets pause sur la musique et remets le son de l'onglet stream"})
+    assert engine.previous.text == "remets le son de l'onglet stream"
+    assert correction.correct("je parlais de l'onglet twitch", engine.previous) == "remets le son de l'onglet twitch"
+
+
+def test_stream_back_with_sound():   # phrase réellement entendue
+    engine = Engine(dict(DEFAULTS), load_commands(), dry_run=True)
+    for text in ("remet le stream en son", "remets le stream en son"):
+        match = engine.best_match({"fr": text})
+        assert match and match.command.id == "stream.unmute", (text, match)
