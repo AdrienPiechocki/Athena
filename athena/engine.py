@@ -35,6 +35,11 @@ NEW_MAIL = re.compile(r"^\S+ (?:un|a|an) (?:nouveau |new )?(?:mail|courriel|e-?m
 COPIED = re.compile(r"\bcopie\b", re.I)
 FORWARD = re.compile(r"\benvoie(?:-| )?(?P<what>le message|un message|la s[ée]lection|le texte|ça|cela|le|la)? (?:à|a) "
                      r"(?P<name>[\w' -]+?)(?: sur discord)?$", re.I)
+_FILE = r"(?:fichier|document|photo|image|vid[ée]o|pdf)\b.*?"
+MAIL_WITH = re.compile(r"^(?P<mail>(?:envoie|écri[st]|prépare|rédige)\b.*?\b(?:mail|courriel)\b.*?) (?:avec|et joins) "
+                       r"(?:le |la |l['’ ] ?|mon |ma )?(?P<thing>" + _FILE + r")(?: en pi[èe]ce[ -]jointe)?$", re.I)
+SEND_FILE = re.compile(r"^envoie (?:le |la |l['’ ] ?|mon |ma )(?P<thing>" + _FILE + r")(?P<by_mail> par (?:mail|courriel))? "
+                       r"(?:à|a) (?P<name>[\w' -]+?)(?: sur discord)?(?P<by_mail2> par (?:mail|courriel))?$", re.I)
 AS_SUBJECT = re.compile(r"\b(?:en|comme) objet\b|\bsubject\b", re.I)   # sinon « … objet x » est un nouveau mail
 SEARCHES = ("files.search", "files.content", "bookmarks.search", "bookmarks.list")
 ADDRESSED = re.compile(r"\b(?:écri[st]|write)\s+(?:à|a|to|un message|un test|a message|a test)\b", re.I)   # à un contact
@@ -460,7 +465,7 @@ class Engine:
         return None
 
     def run_command(self, texts: dict[str, str]) -> str:
-        texts = {l: memory.refer(self._forward(normalize(t))) for l, t in texts.items()}
+        texts = {l: memory.refer(self._forward(self._attachments(normalize(t)))) for l, t in texts.items()}
         for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée
             fixed = correction.correct(text, self.previous)
             if fixed:
@@ -526,6 +531,24 @@ class Engine:
             if known and not rest:
                 # « puis » : ce qui suit est une demande à part, pas la suite du texte
                 return re.sub(r"\bet\s*$", "puis ", head) + order.format(name)
+        return text
+
+    def _attachments(self, text: str) -> str:
+        """« envoie le fichier X à Thibaut », « envoie un mail à maman avec le fichier X » : préparer PUIS joindre."""
+        found = MAIL_WITH.match(text)
+        if found:
+            return f"{found['mail']} puis joins le {found['thing']} au mail"
+        found = SEND_FILE.match(text)
+        if not found:
+            return text
+        name, said_mail = found["name"].strip(), bool(found["by_mail"] or found["by_mail2"])
+        for book, by_mail in (("contacts", False), ("emails", True)):
+            if said_mail and not by_mail:
+                continue
+            known, rest = windows.split_contact(name, self.cfg.get(book) or {})
+            if known and not rest:
+                return (f"envoie un mail à {name} puis joins le {found['thing']} au mail" if by_mail
+                        else f"joins le {found['thing']} à {name}")
         return text
 
     def _complete(self, text: str, match: Match) -> Match:

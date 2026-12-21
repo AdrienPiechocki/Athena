@@ -8,10 +8,11 @@ import subprocess
 import time
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from difflib import SequenceMatcher
 from urllib.parse import quote, quote_plus, urlparse
 
-from . import appui, audio, bookmarks, browser, context, fileops, files, mail, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
+from . import appui, attach, audio, bookmarks, browser, context, fileops, files, mail, memory, player, selection, situation, textpick, tray, vocabulary, web, windows
 from .apps import display_name, resolve_app
 from .retrieval import Match
 from .text import STOP, parse_duration, strip_accents, tokenize
@@ -32,7 +33,7 @@ MSG = {
            "no_mute": "{app} n'a pas de raccourci pour couper le son d'un onglet", "ambiguous": "Il y a plusieurs fenêtres {app}, je n'y ai pas touché : dites « ferme cette fenêtre »", "no_context": "Je ne vois aucune fenêtre",
            "focused": "Je passe sur {app}",
            "autoplay": "Firefox bloque la lecture : autorisez l'audio pour ce site",
-           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_compose": "Je ne vois rien de tel dans un brouillon", "no_cursor": "Cliquez d'abord dans le texte du mail", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
+           "no_video": "Aucune vidéo n'est ouverte sur cette page", "no_email": "Je ne connais pas l'adresse de ce contact : ajoutez-la sous emails dans config.yaml", "no_mail": "Je ne vois pas de mail prêt à envoyer", "no_selection": "Rien n'est sélectionné", "no_text": "Je ne trouve pas ce texte", "attached": "J'ai joint {name}, sans envoyer", "too_big": "Ce fichier dépasse 25 mégaoctets", "no_dropzone": "Ouvrez d'abord un mail ou une conversation", "unreadable": "Je ne peux pas lire le texte de cette fenêtre", "no_compose": "Je ne vois rien de tel dans un brouillon", "no_cursor": "Cliquez d'abord dans le texte du mail", "no_draft": "Je n'efface que les brouillons Discord : pour un mail, dites « clique sur supprimer »", "no_search": "Je ne vois pas de recherche à retirer", "no_field": "Je ne trouve pas de champ de recherche sur cette page", "no_folder": "Je ne trouve pas le dossier {target}", "no_ext": "L'extension Athena de Firefox ne répond pas"},
     "en": {"no_app": "I can't find the application {app}", "missing": "The program {prog} is missing",
            "failed": "The command failed", "no_term": "No terminal found",
            "no_focus": "I can't find the window", "no_input": "I can't send key presses",
@@ -48,7 +49,7 @@ MSG = {
            "no_mute": "{app} has no shortcut to mute a tab", "ambiguous": "There are several {app} windows, I left them alone: say \"close this window\"", "no_context": "I can't see any window",
            "focused": "Switching to {app}",
            "autoplay": "Firefox is blocking playback: allow audio for this site",
-           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "unreadable": "I can't read the text of this window", "no_compose": "I don't see that in a draft", "no_cursor": "Click in the email text first", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
+           "no_video": "No video is open on this page", "no_email": "I don't know that email address: add it under emails in config.yaml", "no_mail": "I don't see an email ready to send", "no_selection": "Nothing is selected", "no_text": "I can't find that text", "attached": "I attached {name}, not sent", "too_big": "That file is over 25 megabytes", "no_dropzone": "Open an email or a conversation first", "unreadable": "I can't read the text of this window", "no_compose": "I don't see that in a draft", "no_cursor": "Click in the email text first", "no_draft": "I only clear Discord drafts: for an email, say \"click delete\"", "no_search": "I don't see a search to clear", "no_field": "I can't find a search field on this page", "no_folder": "I can't find the folder {target}", "no_ext": "The Athena extension in Firefox is not answering"},
 }
 MEDIA_CLOSED = {"fr": "Vidéo fermée", "en": "Video closed"}
 MONTHS = {
@@ -142,6 +143,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
 
     if cmd.builtin == "mail_write":
         return _mail_write(match, cfg, dry_run, env, msgs)
+
+    if cmd.builtin == "attach":
+        return _attach(str(match.slots["what"]), match.phrase, cfg, lang, dry_run, env, msgs)
 
     if cmd.builtin == "mail_compose":
         return _mail_compose(match, dry_run, msgs)
@@ -1179,6 +1183,79 @@ def _mail_write(match: Match, cfg: dict, dry: bool, env: context.Context | None,
         template = template.replace("/u/0/", f"/u/{account}/")
     _open_url(mail.draft_url(address, subject, body, template), dry)
     return _fill(match.command.say[match.lang], {"address": address})
+
+
+_TO_MAIL = re.compile(r"\s*\b(?:au|dans (?:le|mon)|to the) (?:e-?mail|mail|courriel|brouillon)$", re.I)
+_TO_CHAT = re.compile(r"\s*\b(?:(?:au|dans le|to the) message|(?:à|dans) la conversation|(?:sur|dans|on) discord)$", re.I)
+_AS_ATTACHMENT = re.compile(r"\s*\b(?:en|comme) pi[èe]ce[ -]jointe$|\s*\bas an attachment$", re.I)
+
+
+def _attach(spoken: str, phrase: str, cfg: dict, lang: str, dry: bool, env: context.Context | None, msgs: dict) -> str:
+    """Joint un fichier au brouillon Proton ou à la conversation Discord ; l'envoi reste à demander."""
+    kinds = situation.kinds(env) if env else ()
+    spoken = _AS_ATTACHMENT.sub("", spoken.strip())
+    # « joins {what} au mail » : le lieu fait partie de la phrase reconnue, plus de la valeur
+    to_mail = bool(_TO_MAIL.search(spoken) or _TO_MAIL.search(phrase))
+    to_chat = bool(_TO_CHAT.search(spoken) or _TO_CHAT.search(phrase))
+    spoken = _AS_ATTACHMENT.sub("", _TO_CHAT.sub("", _TO_MAIL.sub("", spoken)))
+    contact = ""
+    person = re.search(r"\s+(?:à|a|pour|to) ([\w' -]+)$", spoken)
+    if person:
+        known, rest = windows.split_contact(person[1], cfg.get("contacts") or {})
+        if known and not rest:
+            contact, spoken, to_chat = known, spoken[:person.start()], True
+    if not to_mail and not to_chat:
+        to_mail, to_chat = "mail" in kinds, "chat" in kinds
+    if not to_mail and not to_chat:
+        fileops.STATUS["failed"] = True
+        return msgs["no_dropzone"]
+
+    def deliver(path: Path) -> str:
+        said = msgs["attached"].format(name=path.name)
+        if to_mail:
+            if "mail" not in kinds and not _show_mail(cfg, dry, env):
+                fileops.STATUS["failed"] = True
+                return msgs["no_compose"]
+            if dry:
+                print(f"  [dry-run] pièce jointe au brouillon : {path}")
+                return said
+            if path.stat().st_size > attach.MAX_SIZE:
+                fileops.STATUS["failed"] = True
+                return msgs["too_big"]
+            done = attach.to_mail(path)
+            fileops.STATUS["failed"] = done != "ok"
+            return said if done == "ok" else msgs["no_compose" if done == "none" else "no_ext"]
+        try:
+            windows.focus(["discord", "vesktop", "legcord"], cfg, dry)
+            if contact:
+                for step in (("key", "ctrl+k"), ("type", contact), ("key", "Return")):
+                    time.sleep(0 if dry else 0.8)
+                    (windows.keys if step[0] == "key" else windows.type_text)(step[1], cfg, dry)
+            time.sleep(0 if dry else 0.8)
+            if dry:
+                print(f"  [dry-run] copie du fichier : {path}")
+            elif not attach.to_clipboard(path):
+                fileops.STATUS["failed"] = True
+                return msgs["missing"].format(prog="wl-copy")
+            windows.keys("ctrl+v", cfg, dry)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            fileops.STATUS["failed"] = True
+            return _err_msg(e, msgs)
+        return said
+
+    return fileops.with_file(spoken, cfg, lang, dry, lambda found: _show_results(found, lang, dry), deliver)
+
+
+def _show_mail(cfg: dict, dry: bool, env: context.Context | None) -> bool:
+    """Affiche l'onglet Proton (le brouillon y est)."""
+    tab = next((t for t in (env.tabs if env and env.windows else [])
+                if "mail.proton.me" in str(t.get("url", ""))), None)
+    if not tab or "browser.tab.goto" not in env.commands:
+        return bool(dry)
+    goto = Match(env.commands["browser.tab.goto"], "fr", {"tab": tab["title"]}, 1.0, "")
+    execute(goto, cfg, dry, env, tab=tab)
+    return True
 
 
 def _mail_compose(match: Match, dry: bool, msgs: dict) -> str:

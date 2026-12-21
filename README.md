@@ -187,6 +187,14 @@ when:
 
 La sélection n'est lue que si vous la demandez.
 
+## Pièces jointes
+
+- « joins le fichier rapport au mail », « ajoute la photo de vacances en pièce jointe »
+- « envoie un mail à maman avec le fichier rapport », « envoie le fichier rapport à Thibaut »
+
+Le fichier est déposé dans le brouillon Proton (extension, 25 Mo au plus) ou collé dans la conversation Discord.
+Rien n'est envoyé : « envoie le mail » ou « envoie » ensuite.
+
 ## Sélectionner du texte
 
 - « sélectionne le mot liberté », « sélectionne le mot » (sous le curseur)

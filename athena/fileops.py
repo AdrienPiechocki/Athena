@@ -582,6 +582,27 @@ class _Op:
         return self.say("offline" if r.returncode else "online")
 
 
+def with_file(spoken: str, cfg: dict, lang: str, dry: bool, show: Callable[[list[Path]], None],
+              then: Callable[[Path], str]) -> str:
+    """Trouve LE fichier désigné (« le rapport du dossier documents ») puis le passe à `then` ; demande s'il y en a
+    plusieurs."""
+    clear()
+    op = _Op(cfg, lang, dry, show, lambda *_: None)
+
+    def action() -> str:
+        what, source = _split_source(_words(spoken), op.roots)
+
+        def act(path: Path) -> str:
+            if not path.is_file():
+                raise Problem("no_file", name=path.name)
+            memory.remember(path)
+            return then(path)
+
+        return op.pick(find_entries(what, source, op.roots), act)
+
+    return _guard(lang, action)
+
+
 def run(builtin: str, spoken: str, cfg: dict, lang: str, dry: bool, show: Callable[[list[Path]], None],
         notify: Callable[[str, list[str]], None]) -> str:
     """Exécute `fs_*` (fichiers) ou `sys_*` (état de la machine) et renvoie la phrase à prononcer."""

@@ -200,6 +200,26 @@ var athenaPage = (function () {
     return {ok: true, writing, watching};
   }
 
+  // Joindre un fichier au brouillon affiché : on remplit son champ « pièce jointe », rien n'est envoyé.
+  function attach(req) {
+    const input = document.querySelector('input[type="file"].composer-attachments-button, ' +
+                                         '[data-testid="composer:attachment-button"] input[type="file"]');
+    if (!input || input.disabled) return {error: "none"};
+    if (req.op === "ready") return {ok: true};
+    if (req.first) window.athenaFile = [];
+    if (!window.athenaFile) return {error: "gone"};
+    const raw = atob(req.data), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    window.athenaFile.push(bytes);
+    if (!req.last) return {ok: true};
+    const list = new DataTransfer();
+    list.items.add(new File(window.athenaFile, req.name, {type: req.type}));
+    window.athenaFile = null;
+    input.files = list.files;
+    input.dispatchEvent(new Event("change", {bubbles: true}));
+    return {ok: true};
+  }
+
   // Les textes à l'écran, pour sélectionner un mot, une phrase ou un paragraphe (le choix est fait par Athena).
   function texts() {
     const found = [];
@@ -387,5 +407,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, compose, state, texts, select, items, pick}[req.action])(req);
+  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, compose, attach, state, texts, select, items, pick}[req.action])(req);
 })();

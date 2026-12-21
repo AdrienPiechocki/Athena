@@ -1237,3 +1237,12 @@
   phrases:
     fr: ["baisse la musique", "diminue la musique", "baisse un peu la musique", "musique moins fort"]
     en: ["turn down the music", "music quieter"]
+
+# --- Pièces jointes (jamais envoyées d'office) ---
+- id: attach.file
+  builtin: attach
+  slots: {what: {type: rest, joined: true}}
+  phrases:
+    fr: ["joins {what}", "joins {what} au mail", "ajoute {what} au mail", "ajoute {what} en pièce jointe",
+         "mets {what} en pièce jointe", "attache {what} au mail", "joins {what} au message"]
+    en: ["attach {what}", "attach {what} to the email"]
