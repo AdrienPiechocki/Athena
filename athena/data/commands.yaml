@@ -566,6 +566,14 @@
          "trouve le marque page {name}"]
     en: ["search my bookmarks for {name}", "find {name} in my bookmarks", "find the bookmark {name}"]
 
+- id: bookmarks.manager
+  steps: [{browser_ensure: true}, {focus: "@browser"}, {wait: 0.3}, {keys: ctrl+shift+o}]
+  say: {fr: "Voici vos marque-pages", en: "Here are your bookmarks"}
+  phrases:
+    fr: ["ouvre mes marque pages", "ouvre les marque pages", "affiche mes marque pages", "ouvre mes favoris",
+         "ouvre le gestionnaire de marque pages"]
+    en: ["open my bookmarks", "open the bookmarks", "open the bookmark manager"]
+
 - id: bookmarks.list
   builtin: bookmark_list
   say: {fr: "{count} marque-pages. Voici les derniers ajoutés", en: "{count} bookmarks. Here are the latest"}

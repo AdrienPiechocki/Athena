@@ -1263,3 +1263,33 @@ def test_bookmarks_open_search_and_goto(monkeypatch):
     n = len(spawned)
     assert say("va sur netflix", env=_env()).startswith("Je ne trouve ni fenêtre")
     assert len([a for a in spawned[n:] if a[0] == "xdg-open"]) == 0
+
+
+@pytest.mark.parametrize("text,ids", [
+    ("ouvre firefox et mes marque-page", ["app.open", "bookmarks.manager"]),     # phrase réelle mal comprise
+    ("ouvre firefox et mes marque pages", ["app.open", "bookmarks.manager"]),
+    ("cherche tom et jerry dans mes marque pages", None),                        # le « et » est dans la valeur
+])
+def test_bookmarks_in_compound_phrases(text, ids):
+    from athena.engine import Engine
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    plan = e.plan_compound({"fr": text})
+    assert (_ids(plan) if plan else None) == ids
+
+
+def test_bookmark_manager_launches_browser_then_sends_shortcut(monkeypatch):
+    from athena import context
+    from athena.executor import execute
+    calls = _spy(monkeypatch)
+    spawned = []
+    env = _env()
+    ff = env.windows.pop(0)                      # aucun navigateur ouvert
+    env.backend = "cyberrealm"
+    monkeypatch.setattr("subprocess.Popen", lambda argv, **k: spawned.append(argv))
+    monkeypatch.setattr("shutil.which", lambda p: "/x/" + p)
+    monkeypatch.setattr("athena.browser.default_key", lambda: "firefox")
+    monkeypatch.setattr(context, "wait_browser",
+                        lambda cfg, key="", timeout=10.0: context.Context(windows=[ff, *env.windows]))
+    out = execute(R["fr"].search("ouvre mes marque pages")[0], dict(DEFAULTS), env=env)
+    assert out == "Voici vos marque-pages" and spawned == [["firefox"]]
+    assert ("keys", "ctrl+shift+o") in calls

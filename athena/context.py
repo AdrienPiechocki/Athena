@@ -7,6 +7,7 @@ Sans CyberRealm, la liste de fenêtres est vide et les commandes retombent sur l
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 from . import browser, desktop, windows
@@ -80,6 +81,19 @@ def gather(cfg: dict, commands: dict | None = None) -> Context:
     if keys:
         ctx.tabs = browser.open_tabs(keys)
     return ctx
+
+
+def wait_browser(cfg: dict, key: str = "", timeout: float = 10.0) -> Context:
+    """Attend la fenêtre d'un navigateur qui vient d'être lancé (au plus `timeout` s), puis renvoie le contexte."""
+    end = time.monotonic() + timeout
+    while True:
+        env = gather(cfg)
+        if env.browser_windows(key):
+            time.sleep(1.0)   # la fenêtre existe avant d'accepter les raccourcis
+            return env
+        if not env.backend or time.monotonic() >= end:
+            return env
+        time.sleep(0.3)
 
 
 def resolve_target(spoken: str, env: Context, cfg: dict) -> tuple[str, dict] | None:

@@ -252,6 +252,9 @@ def _run_steps(steps: list[dict], ctx: dict, cfg: dict, dry: bool, msgs: dict,
     try:
         for step in steps:
             (op, arg), = step.items()
+            if op == "browser_ensure":
+                _ensure_browser(ctx, env, cfg, dry)
+                continue
             if op == "focus" and arg == "@browser":
                 current = _focus_browser(ctx, env, cfg, dry)
                 continue
@@ -339,6 +342,10 @@ def _focus_browser(ctx: dict, env: context.Context | None, cfg: dict, dry: bool)
     """Met au premier plan le navigateur visé ; renvoie son app_id (pour les vérifications de titre)."""
     wanted = ctx.get("browser_key") or ""
     found = env.target_browser(wanted) if env and env.windows else None
+    if not found and ctx.get("would_launch"):   # dry-run : la fenêtre n'existe pas, rien à mettre au premier plan
+        key = wanted or browser.default_key() or "firefox"
+        ctx.update(active_browser=key, tabmod=browser.tab_modifier(key))
+        return list(browser.get(key).ids)
     if found:
         key, w = found
         targets = [str(w["app_id"]).lower()]
@@ -352,6 +359,24 @@ def _focus_browser(ctx: dict, env: context.Context | None, cfg: dict, dry: bool)
         windows.focus(targets, cfg, dry)
     ctx.update(active_browser=key, tabmod=browser.tab_modifier(key))
     return targets
+
+
+def _ensure_browser(ctx: dict, env: context.Context | None, cfg: dict, dry: bool) -> None:
+    """Aucun navigateur ouvert : lance celui demandé (ou par défaut) et attend sa fenêtre."""
+    wanted = ctx.get("browser_key") or ""
+    if not env or not env.backend or env.browser_windows(wanted):
+        return
+    key = wanted or browser.default_key() or "firefox"
+    exe = next((x for x in browser.get(key).bins if shutil.which(x)), None)
+    if not exe:
+        return
+    if dry:
+        print("  [dry-run]", [exe])
+        ctx["would_launch"] = True
+        return
+    subprocess.Popen([exe], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    env.windows = context.wait_browser(cfg, key).windows
 
 
 def _browser_open(what: str, ctx: dict, env: context.Context | None, cfg: dict, dry: bool) -> None:

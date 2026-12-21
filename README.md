@@ -188,7 +188,8 @@ Pour un compositeur sans outil de focus, `window_focus_cmd: ["mon-script", "{app
 ## Marque-pages
 
 « ouvre le marque-page nextcloud », « ouvre mon favori twitch dans brave », « cherche recette dans mes marque-pages »
-puis « ouvre le deuxième », « liste mes marque-pages ». « va sur X » ouvre aussi le marque-page X quand aucune
+puis « ouvre le deuxième », « liste mes marque-pages ». « ouvre mes marque-pages » affiche la bibliothèque du
+navigateur (`Ctrl+Maj+O`, en le lançant au besoin) ; « ouvre firefox et mes marque-pages » enchaîne les deux. « va sur X » ouvre aussi le marque-page X quand aucune
 fenêtre ni aucun onglet ne correspond (tous les mots dits doivent y figurer).
 
 - Familles Firefox et Chromium ; la recherche porte sur le titre et le nom de domaine.

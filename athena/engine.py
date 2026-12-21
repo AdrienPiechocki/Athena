@@ -5,7 +5,7 @@ import time
 from difflib import SequenceMatcher
 from typing import Callable
 
-from . import context
+from . import browser, context
 from .commands import SLOT_RE, Command
 from .executor import execute
 from .retrieval import Match, Retriever
@@ -104,9 +104,10 @@ class Engine:
             if len(clauses) < 2:
                 continue
             whole = r.search(text)
-            if whole and whole[0].score >= self.cfg["threshold"] \
-                    and any(sp.get("joined") for sp in whole[0].command.slots.values()):
-                continue
+            if whole and whole[0].score >= self.cfg["threshold"] and any(
+                    sp.get("joined") and CONJ & set(tokenize(str(whole[0].slots.get(name, "")))[1])
+                    for name, sp in whole[0].command.slots.items()):
+                continue   # le « et » est DANS la valeur (« Tom et Jerry »)
             plan, head = [], ""
             for c in clauses:
                 m = self._clause_match(r, c, head)
@@ -176,14 +177,24 @@ class Engine:
         self.say(execute(match, self.cfg, self.dry_run, env), match.lang)
         return "executed"
 
+    @staticmethod
+    def _opened_browser(m: Match) -> str | None:
+        """Navigateur que cette commande vient de lancer ("" : celui par défaut), sinon None."""
+        if m.command.builtin == "browser":
+            return ""
+        return browser.named(str(m.slots.get("app", ""))) if m.command.builtin == "app_open" else None
+
     def _run_plan(self, plan: list[Match]) -> str:
         """Exécute les commandes dans l'ordre, en relevant le contexte avant chacune (la précédente l'a pu changer)."""
         print(f"  {len(plan)} commandes : " + " puis ".join(m.command.id for m in plan))
         said = []
-        for m in plan:
+        for i, m in enumerate(plan):
             env = context.gather(self.cfg, self.registry)
             print(f"  {env.summary()}")
             print(f"  -> {m.command.id} {m.slots} (score {m.score}, « {m.phrase} »)")
             said.append(execute(m, self.cfg, self.dry_run, env))
+            opened = self._opened_browser(m)
+            if opened is not None and i + 1 < len(plan) and not self.dry_run:
+                context.wait_browser(self.cfg, opened)   # sa fenêtre doit exister avant la suite
         self.say(". ".join(t for t in said if t), plan[-1].lang)
         return "executed"
