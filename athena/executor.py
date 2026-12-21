@@ -120,6 +120,9 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
     if cmd.builtin == "site":
         return _open_site(match, str(match.slots["what"]), cfg, dry_run, env, msgs)
 
+    if cmd.builtin == "minimize":
+        return _minimize(str(match.slots.get("app", "")), cfg, dry_run, env, lang, msgs)
+
     if cmd.builtin == "test_notification":
         if not shutil.which("notify-send"):
             return msgs["missing"].format(prog="notify-send")
@@ -831,6 +834,28 @@ def _close_media(spoken: str, cfg: dict, dry: bool, env: context.Context, lang: 
         print(f"  ! {e.detail}")
         return _err_msg(e, msgs)
     return MEDIA_CLOSED[lang]
+
+
+def _minimize(spoken: str, cfg: dict, dry: bool, env: context.Context | None, lang: str, msgs: dict) -> str:
+    """Masque la fenêtre nommée (toutes celles de l'application), sinon la fenêtre active."""
+    if not env or not env.windows:
+        return msgs["no_context"]
+    if spoken:
+        found = windows.match_windows(env.windows, windows.expand_targets(spoken, cfg))
+        if not found:
+            return msgs["not_open"].format(app=spoken)
+    elif env.active:
+        found = [env.active]
+    else:
+        return msgs["no_active"]
+    try:
+        for w in found:
+            if not w.get("hidden"):   # « hide » bascule : sur une fenêtre masquée, il la réafficherait
+                windows.window_action_wid("hide", w["wid"], dry, cfg)
+    except windows.WindowError as e:
+        print(f"  ! {e.detail}")
+        return _err_msg(e, msgs)
+    return "Fenêtre réduite" if lang == "fr" else "Window minimized"
 
 
 def _close_others(keep: str, cfg: dict, dry: bool, env: context.Context | None, lang: str, msgs: dict) -> str:

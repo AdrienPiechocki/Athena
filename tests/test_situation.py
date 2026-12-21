@@ -259,3 +259,20 @@ def test_delayed_test_notification():
     said = "fait moi une notification de test dans cinq secondes"   # phrase réellement entendue
     plan = Engine(dict(DEFAULTS), CMDS, dry_run=True).plan_compound({"fr": said})
     assert [(m.command.id, m.delay) for m in plan] == [("notify.test", 5)]
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("minimise discorde", "window.minimize"), ("minimise", "window.minimize_active"),
+    ("réduis le volume", "volume.down"), ("réduis la luminosité", "brightness.down"),
+])
+def test_minimize_phrases(text, cmd):
+    assert ids("konsole", text) == [cmd]
+
+
+@pytest.mark.parametrize("hidden,acted", [(False, [("hide", 1)]), (True, [])])
+def test_minimize_never_shows_a_hidden_window(desk, hidden, acted):
+    here = env("discord")
+    here.windows[0].update(app_id="dev.vencord.Vesktop", hidden=hidden)
+    e = Engine(dict(DEFAULTS), CMDS, dry_run=True)
+    execute(e.best_match({"fr": "minimise discorde"}), e.cfg, True, here)
+    assert desk == acted

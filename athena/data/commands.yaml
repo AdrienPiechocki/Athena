@@ -62,7 +62,7 @@
 - id: volume.down
   exec: [pactl, set-sink-volume, "@DEFAULT_SINK@", "-10%"]
   phrases:
-    fr: ["baisse le volume", "diminue le volume", "moins fort"]
+    fr: ["baisse le volume", "diminue le volume", "réduis le volume", "moins fort"]
     en: ["turn the volume down", "decrease the volume", "quieter", "volume down"]
 
 - id: volume.mute
@@ -128,7 +128,7 @@
 - id: brightness.down
   exec: [brightnessctl, set, "10%-"]
   phrases:
-    fr: ["baisse la luminosité", "diminue la luminosité", "plus sombre"]
+    fr: ["baisse la luminosité", "diminue la luminosité", "réduis la luminosité", "plus sombre"]
     en: ["decrease the brightness", "lower the brightness", "dimmer"]
 
 - id: media.pause           # pause explicite (jamais de relance si c'est déjà en pause)
@@ -995,3 +995,16 @@
     fr: ["fais-moi une notification de test", "fait moi une notification de test", "envoie-moi une notification de test",
          "envoie une notification de test", "notification de test", "teste les notifications"]
     en: ["send me a test notification", "send a test notification", "test notification", "test the notifications"]
+
+- id: window.minimize            # masque, sans jamais réafficher (« cache » bascule, lui)
+  builtin: minimize
+  slots: {app: {type: window, max_words: 3}}
+  phrases:
+    fr: ["minimise {app}", "réduis {app}", "réduis la fenêtre {app}"]
+    en: ["minimize {app}", "minimize the {app} window"]
+
+- id: window.minimize_active
+  builtin: minimize
+  phrases:
+    fr: ["minimise", "minimise cette fenêtre", "minimise la fenêtre", "réduis cette fenêtre", "réduis la fenêtre", "minimise ça"]
+    en: ["minimize", "minimize this window", "minimize the window"]
