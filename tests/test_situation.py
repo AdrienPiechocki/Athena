@@ -137,3 +137,19 @@ def test_nothing_is_typed_in_the_wrong_window(desk, capsys):
 def test_previous_or_next_music_is_not_play(text, cmd):
     for scene in ("youtube", "konsole"):
         assert ids(scene, text) == [cmd]
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("mais le sang sur le stream", "stream.unmute"), ("mets le son sur le stream", "stream.unmute"),
+    ("remets le son de discord", "stream.unmute"), ("coupe le son du stream", "stream.mute"),
+    ("mets le son du stream à trente", "stream.volume.set"),
+])
+def test_sound_of_a_stream(text, cmd):
+    assert ids("youtube", text) == [cmd]
+
+
+def test_unmute_never_mutes(capsys):
+    from athena import audio
+    audio.apply("unmute", [{"index": 7, "app": "Firefox", "title": "live"}], dry=True)
+    out = capsys.readouterr().out
+    assert "'7', '0'" in out and "toggle" not in out and "volume" not in out

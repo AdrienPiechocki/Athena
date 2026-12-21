@@ -189,7 +189,7 @@ class Retriever:
                 if spec.get("type") == "browser" and browser.named(values[name]) is None:
                     return None  # « nouvel onglet dans X » : X doit être un navigateur
                 if spec.get("type") == "audio" and not (
-                        {"de", "du", "d", "of"} & set(norm[max(idx[0] - 2, 0):idx[0]])
+                        {"de", "du", "d", "of", "sur", "on"} & set(norm[max(idx[0] - 2, 0):idx[0]])
                         or norm[idx[-1] + 1:idx[-1] + 2] == ["volume"]):
                     return None  # « volume DE X » : sinon un verbe mal entendu passerait pour un flux
                 # un champ libre très large ne doit pas écraser une phrase plus précise qui comprend ces mots

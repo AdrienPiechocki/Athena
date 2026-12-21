@@ -99,8 +99,16 @@
   builtin: stream_mute
   slots: {source: {type: audio, max_words: 4}}
   phrases:
-    fr: ["coupe le son de {source}", "remets le son de {source}"]
-    en: ["mute the sound of {source}", "unmute the sound of {source}"]
+    fr: ["coupe le son de {source}", "coupe le son sur {source}"]
+    en: ["mute the sound of {source}"]
+
+- id: stream.unmute              # ne fait que rétablir : ne coupe jamais un son déjà actif
+  builtin: stream_unmute
+  slots: {source: {type: audio, max_words: 4}}
+  phrases:
+    fr: ["mets le son sur {source}", "mets le son de {source}", "remets le son de {source}", "remets le son sur {source}",
+         "active le son de {source}", "active le son sur {source}"]
+    en: ["unmute {source}", "unmute the sound of {source}", "turn on the sound of {source}", "put the sound on {source}"]
 
 - id: brightness.set
   slots: {level: {type: int, min: 1, max: 100}}

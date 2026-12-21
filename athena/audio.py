@@ -61,14 +61,14 @@ def select(spoken: str, found: list[dict], cfg: dict, active_title: str = "") ->
 
 
 def apply(action: str, found: list[dict], level: int = 0, dry: bool = False) -> bool:
-    """action : set | up | down | mute (bascule)."""
+    """action : set | up | down | mute (bascule) | unmute."""
     value = {"set": f"{level}%", "up": "+10%", "down": "-10%"}.get(action)
     ok = True
     for s in found:
         i = str(s["index"])
         cmds = [["pactl", "set-sink-input-mute", i, "toggle"]] if action == "mute" else \
-               [["pactl", "set-sink-input-volume", i, value]]
-        if action in ("set", "up"):      # régler le volume lève le mode muet
+               [] if action == "unmute" else [["pactl", "set-sink-input-volume", i, value]]
+        if action in ("set", "up", "unmute"):   # régler le volume lève le mode muet
             cmds.insert(0, ["pactl", "set-sink-input-mute", i, "0"])
         for argv in cmds:
             if dry:
