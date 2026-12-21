@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import windows, fileops, vocabulary
 from .config import data_dir
-from .text import STOP, parse_number, strip_accents, tokenize
+from .text import STOP, parse_number, strip_accents, tokenize, digits, number_run
 
 HOST = "athena_web"
 EXTENSION_ID = "athena@local"
@@ -165,9 +165,9 @@ def likeness(words: list[str], label: str) -> float:
     """À quel point `label` est ce qui a été dit. 3 : tous les mots ; 2,5 : aux terminaisons muettes près ;
     2 : collés (« libre office » = LibreOffice) ;
     0,82 à 1 : ça sonne presque pareil (« next claude ») ; 0 : non."""
-    have = tokenize(label)[1]
-    if not words or not have:
-        return 0
+    have = digits(tokenize(label)[1])
+    if not words or not have or any(w.isdigit() and w not in have for w in words):
+        return 0   # « route 20 » ressemble à « Route 201 », mais n'est pas elle
     if all(any(w == h or (len(w) >= 4 and h.startswith(w)) for h in have) for w in words):
         return 3
     if all(any(_sound(w) == _sound(h) for h in have) for w in words):
@@ -318,10 +318,20 @@ def parse_target(spoken: str, kind: str = "") -> dict:
     if spoken_fields and not kind:
         kind = "field"
         words = " ".join(words).replace(spoken_fields.group(0), "").split()
+    # un nombre qui suit un nom en fait partie (« route deux cent un ») ; après « le résultat », c'est un rang
+    named, i = [], 0
+    while i < len(words):
+        before = words[i - 1] if i else ""
+        run = number_run(words, i) if before and before not in STOP | FILLER | {"dernier", "derniere", "last"} \
+            and not any(before in said for said in KINDS.values()) else None
+        named.append((str(run[1]), True) if run else (words[i], False))
+        i = run[0] if run else i + 1
     n, rest = None, []
-    for w in words:
+    for w, in_name in named:
         found = next((k for k, said in KINDS.items() if w in said), None)
-        if found and not kind:
+        if in_name:
+            rest.append(w)
+        elif found and not kind:
             kind = found
         elif w in ("dernier", "derniere", "last"):
             n = -1

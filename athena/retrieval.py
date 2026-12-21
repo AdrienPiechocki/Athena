@@ -186,6 +186,11 @@ class Retriever:
                     return None   # « retire minecraft » retire ce mot ; « retire le son » est une autre demande
                 if len([i for i in idx if norm[i] not in STOP]) > spec.get("max_words", 99):
                     return None  # trop long pour un nom : c'est une phrase de conversation, pas une commande
+                # « route deux cent un » : ce « un » final est un chiffre, pas un article
+                j = idx[-1] + 1
+                j += norm[j:j + 1] == ["et"]
+                if is_number_token(norm[idx[-1]]) and j == n - 1 and norm[j] in ("un", "une") and not used[j]:
+                    idx += range(idx[-1] + 1, n)
                 values[name] = " ".join(raw[i] for i in idx)
                 if spec.get("duration") and parse_duration([norm[i] for i in idx]) is None:
                     return None   # « mets la vidéo à fond » n'est pas un moment de la vidéo

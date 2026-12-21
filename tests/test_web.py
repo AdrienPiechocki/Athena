@@ -507,3 +507,13 @@ def test_muting_the_stream_spares_the_rest_of_firefox(monkeypatch):   # signalé
     assert cut == [(True, "Sundae - Twitch", None)] and not applied
     executor.execute(R["fr"].search("remets le son de twitch")[0], DEFAULTS, False, env)
     assert cut[-1] == (False, "", ["twitch"]) and applied      # le flux aussi : « muet » a pu être retenu
+
+
+def test_nombre_dans_un_nom():
+    """« je parlais de route deux cent un » : ni rang, ni « un » perdu."""
+    match = R["fr"].search("appuie sur route deux cent un")[0]
+    assert match.slots["what"] == "route deux cent un"
+    assert web.parse_target("route deux cent un") == {"kind": "", "n": 1, "words": ["route", "201"]}
+    found = [{"i": i, "kind": "link", "label": label} for i, label in enumerate(["Route 20", "Route 201", "Route 202"])]
+    assert web.best_item(["route", "201"], found)["label"] == "Route 201"
+    assert web.best_item(["route", "203"], found) is None

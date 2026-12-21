@@ -113,6 +113,39 @@ def parse_number(tokens: list[str]) -> int | None:
     return total if seen else None
 
 
+_ORDINAL = re.compile(r"premiere?|seconde?|.+ieme|first|third|.+th")
+
+
+def is_cardinal(t: str) -> bool:
+    return is_number_token(t) and not _ORDINAL.fullmatch(t)
+
+
+def number_run(words: list[str], start: int) -> tuple[int, int] | None:
+    """Le nombre dit à partir de `start` : (indice après lui, valeur). « un » seul est un article."""
+    if not is_cardinal(words[start]) or words[start] in ("un", "une"):
+        return None
+    end = start + 1
+    while end < len(words):
+        if is_cardinal(words[end]):
+            end += 1
+        elif words[end] in _CONNECT and end + 1 < len(words) and is_cardinal(words[end + 1]):
+            end += 2
+        else:
+            break
+    value = parse_number(words[start:end])
+    return None if value is None else (end, value)
+
+
+def digits(words: list[str]) -> list[str]:
+    """« route deux cent un » -> ["route", "201"] : un nom s'écrit avec des chiffres."""
+    out, i = [], 0
+    while i < len(words):
+        run = number_run(words, i)
+        out.append(str(run[1]) if run else words[i])
+        i = run[0] if run else i + 1
+    return out
+
+
 def best_number_run(norm: list[str], used: list[bool]) -> tuple[list[int], int] | None:
     """Plus longue suite de tokens libres formant un nombre. Renvoie (indices, valeur)."""
     best: tuple[list[int], int] | None = None
