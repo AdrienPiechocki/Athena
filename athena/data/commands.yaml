@@ -146,14 +146,16 @@
 - id: media.next
   exec: [playerctl, next]
   phrases:
-    fr: ["morceau suivant", "piste suivante", "passe au suivant"]
-    en: ["next track", "next song", "skip this song", "skip"]
+    fr: ["morceau suivant", "piste suivante", "passe au suivant", "musique suivante", "chanson suivante",
+         "mets la musique suivante", "mets la chanson suivante", "mets le morceau suivant"]
+    en: ["next track", "next song", "skip this song", "skip", "play the next song"]
 
 - id: media.previous
   exec: [playerctl, previous]
   phrases:
-    fr: ["morceau précédent", "piste précédente"]
-    en: ["previous track", "previous song"]
+    fr: ["morceau précédent", "piste précédente", "musique précédente", "chanson précédente",
+         "mets la musique précédente", "remets la musique précédente", "mets la chanson précédente", "mets le morceau précédent"]
+    en: ["previous track", "previous song", "play the previous song"]
 
 - id: wifi.on
   exec: [nmcli, radio, wifi, "on"]

@@ -128,3 +128,12 @@ def test_nothing_is_typed_in_the_wrong_window(desk, capsys):
     late = env("dolphin")
     late.kinds = ("terminal", "window")      # le terminal demandé juste avant n'est pas encore devant
     assert execute(m, e.cfg, True, late) and not desk
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("mais la musique précédente", "media.previous"), ("remets la chanson précédente", "media.previous"),
+    ("mets la musique suivante", "media.next"), ("mets la musique", "media.play"),
+])
+def test_previous_or_next_music_is_not_play(text, cmd):
+    for scene in ("youtube", "konsole"):
+        assert ids(scene, text) == [cmd]
