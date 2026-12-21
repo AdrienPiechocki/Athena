@@ -183,6 +183,38 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
+  // La recherche du site : son champ, ou le bouton qui l'ouvre (recherche globale de Nextcloud).
+  async function search(req) {
+    const OPEN = '.unified-search-menu button, .unified-search__button, #unified-search button, ' +
+                 'header button[aria-label*="earch"], header button[aria-label*="echerch"]';
+    const isSearch = (i) => i.type === "search" || i.getAttribute("role") === "searchbox" || i.name === "q" ||
+      norm([i.placeholder, i.getAttribute("aria-label"), i.name, i.id].join(" "))
+        .some((w) => /^(search|recherch|cherch|filtr)/.test(w));
+    const fields = () => [...document.querySelectorAll("input, textarea")]
+      .filter((i) => !["password", "hidden", "checkbox", "radio", "email"].includes(i.type) && visible(i) && isSearch(i));
+    const open = [...document.querySelectorAll(OPEN)].find(visible);
+    // la recherche globale d'abord : le champ d'un dossier ne filtre que ce dossier
+    let field = !(req.global && open) && fields()[0];
+    if (!field && open) {
+      const before = new Set(fields());
+      open.click();
+      for (let n = 0; n < 30 && !field; n++) {
+        await new Promise((done) => setTimeout(done, 100));
+        const now = fields();
+        field = now.find((i) => !before.has(i)) || now.find((i) => i.closest('[role="dialog"]')) || (n > 10 && now[0]);
+      }
+    }
+    if (!field) return {error: "none"};
+    field.focus();
+    const proto = field.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(field, req.query);   // vu aussi par Vue et React
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    if (field.form) field.form.requestSubmit();
+    else for (const type of ["keydown", "keyup"])
+      field.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, bubbles: true}));
+    return {ok: true};
+  }
+
   // Pages à lecteur audio (radio, podcasts) : « mets la musique » vise leur bouton, pas le lecteur d'un autre onglet.
   async function play() {
     const audios = [...document.querySelectorAll("audio")];
@@ -230,5 +262,5 @@ var athenaPage = (function () {
     return {ok: true};
   }
 
-  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, items, pick}[req.action])(req);
+  return (req) => ({find, click, point, focus, scroll, labels, play, video, unmute, search, items, pick}[req.action])(req);
 })();

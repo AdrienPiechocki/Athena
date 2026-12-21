@@ -1008,3 +1008,25 @@
   phrases:
     fr: ["minimise", "minimise cette fenêtre", "minimise la fenêtre", "réduis cette fenêtre", "réduis la fenêtre", "minimise ça"]
     en: ["minimize", "minimize this window", "minimize the window"]
+
+- id: nextcloud.search           # « recherche rapport sur nextcloud »
+  builtin: site_search
+  engine: nextcloud
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query} sur Nextcloud", en: "Searching Nextcloud for {query}"}
+  when:
+    nextcloud: {fr: ["cherche {query}", "recherche {query}"], en: ["search for {query}", "search {query}"]}
+  phrases:
+    fr: ["cherche {query} sur nextcloud", "recherche {query} sur nextcloud", "cherche {query} dans nextcloud",
+         "recherche {query} dans nextcloud", "cherche le fichier {query} sur nextcloud",
+         "recherche le fichier {query} sur nextcloud", "cherche le dossier {query} sur nextcloud"]
+    en: ["search {query} on nextcloud", "search for {query} on nextcloud", "search nextcloud for {query}"]
+
+- id: page.search                # le champ de recherche de la page affichée
+  builtin: site_search
+  slots: {query: {type: text, joined: true}}
+  say: {fr: "Je cherche {query}", en: "Searching for {query}"}
+  phrases:
+    fr: ["cherche {query} sur la page", "recherche {query} sur la page", "cherche {query} dans la page",
+         "recherche {query} dans la page", "cherche {query} sur ce site", "recherche {query} sur ce site"]
+    en: ["search {query} on this page", "search this page for {query}", "search this site for {query}"]

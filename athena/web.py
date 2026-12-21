@@ -84,6 +84,12 @@ def unmute(site: str = "") -> bool:
     return bool(reply and reply.get("ok"))
 
 
+def search(query: str, everywhere: bool = False) -> str:
+    """Écrit dans la recherche de la page. "ok" ; "none" : pas de champ ; "" : pas d'extension."""
+    reply = request({"action": "search", "query": query, "global": everywhere})[1] or {}
+    return "ok" if reply.get("ok") else "none" if reply.get("error") == "none" else ""
+
+
 def play() -> str:
     """Lance le lecteur audio de l'onglet affiché. "ok" ; "press" (bouton sélectionné, il faut une vraie touche) ;
     "blocked" (refusé par Firefox) ; "" (pas de lecteur)."""

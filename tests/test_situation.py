@@ -307,3 +307,26 @@ def test_go_to_a_stream_that_is_not_shown(desk, capsys):
 @pytest.mark.parametrize("text", ["rafraîchit la page", "rafraichis la page", "rafraîchir la page", "rafraîchis"])
 def test_refresh_the_page(text):
     assert ids("youtube", text) == ["window.reload"]
+
+
+@pytest.mark.parametrize("scene,text,cmd,query", [
+    ("konsole", "recherche minecraft sur youtube", "web.search.youtube", "minecraft"),
+    ("konsole", "recherche rapport final sur nextcloud", "nextcloud.search", "rapport final"),
+    ("konsole", "cherche le fichier rapport sur nextcloud", "nextcloud.search", "rapport"),
+    ("youtube", "recherche des chats sur la page", "page.search", "chats"),
+])
+def test_search_a_site(scene, text, cmd, query):
+    (got, slots), = understood(scene, text)
+    assert got == cmd and slots["query"].endswith(query)
+
+
+def test_search_on_nextcloud_goes_to_its_tab_first(desk, monkeypatch):
+    from athena import web
+    asked = []
+    monkeypatch.setattr(web, "search", lambda q, everywhere=False: asked.append((q, everywhere)) or "ok")
+    monkeypatch.setattr(web, "activate", lambda *a: True)
+    here = env("youtube")
+    here.active["title"] = "Fichiers - Nextcloud — Mozilla Firefox"
+    e = Engine(dict(DEFAULTS), CMDS)
+    assert "Nextcloud" in execute(e.best_match({"fr": "recherche rapport sur nextcloud"}), e.cfg, False, here)
+    assert asked == [("rapport", True)]

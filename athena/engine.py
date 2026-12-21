@@ -24,7 +24,7 @@ HEADS = {"ouvre", "ferme", "clique", "va", "passe", "affiche", "lance", "open", 
 SEARCH = {"cherche", "recherche", "search"}
 GOING = {"va", "ouvre", "lance", "go", "open", "launch"}
 SEQUENCE = re.compile(r"\b(?:puis|ensuite|then)\b", re.I)   # annonce une suite, contrairement à « et »
-DICTATED = ("web_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write")
+DICTATED = ("web_search", "site_search", "file_search", "content_search", "bookmark_search", "type_text", "discord.write")
 # noms de boutons courants : entendus tels quels, on ne les échange pas contre un nom de la page
 UI_WORDS = {"repondre", "envoyer", "suivant", "suivante", "precedent", "precedente", "fermer", "retour", "valider",
             "annuler", "supprimer", "enregistrer", "telecharger", "partager", "accueil", "menu", "parametres", "connexion",

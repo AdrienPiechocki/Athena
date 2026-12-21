@@ -2,7 +2,7 @@
 
 Une commande peut déclarer `when: {nature: {fr: [...], en: [...]}}` : des phrases courtes qui n'ont de sens que
 devant ce type de fenêtre (« descends », « cherche … » devant YouTube). Natures, de la plus précise à la plus
-générale : youtube, wikipedia, maps, mail, video, chat, terminal, files, browser, window.
+générale : youtube, wikipedia, maps, nextcloud, mail, video, chat, terminal, files, browser, window.
 """
 from __future__ import annotations
 
@@ -19,11 +19,11 @@ APPS = {
 SITES = {   # dernier morceau du titre de la page
     "youtube": ("youtube", "video"), "wikipedia": ("wikipedia",), "wikipédia": ("wikipedia",),
     "google maps": ("maps",), "openstreetmap": ("maps",), "twitch": ("video",), "netflix": ("video",),
-    "proton mail": ("mail",), "gmail": ("mail",), "outlook": ("mail",), "roundcube": ("mail",),
+    "nextcloud": ("nextcloud",), "proton mail": ("mail",), "gmail": ("mail",), "outlook": ("mail",), "roundcube": ("mail",),
 }
 NAMES = {   # « va sur X » : ce qu'on aura devant soi ensuite (le titre de la fenêtre suit avec retard)
     "youtube": ("youtube", "video", "browser"), "wikipedia": ("wikipedia", "browser"), "twitch": ("video", "browser"),
-    "netflix": ("video", "browser"), "mail": ("mail", "browser"), "mails": ("mail", "browser"),
+    "netflix": ("video", "browser"), "nextcloud": ("nextcloud", "browser"), "mail": ("mail", "browser"), "mails": ("mail", "browser"),
     "proton": ("mail", "browser"), "gmail": ("mail", "browser"), "discord": ("chat",), "terminal": ("terminal",),
     "console": ("terminal",), "konsole": ("terminal",), "dolphin": ("files",), "fichiers": ("files",),
     "files": ("files",), "firefox": ("browser",), "navigateur": ("browser",), "browser": ("browser",),

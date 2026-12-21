@@ -139,6 +139,7 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 
 | Devant | Vous dites | Effet |
 |---|---|---|
+| Nextcloud | « cherche … » | la recherche de Nextcloud |
 | YouTube | « cherche … », « suivant » | recherche sur YouTube, vidéo suivante |
 | Wikipédia, carte | « cherche … » | recherche sur ce site |
 | YouTube, Twitch, Netflix | « mets en pause », « lecture », « plein écran » | la vidéo, pas le lecteur du système |
@@ -147,6 +148,7 @@ sens ; une demande plus précise garde toujours le dessus (« cherche … sur wi
 | Dolphin, Nautilus… | « crée un dossier X », « liste les fichiers », « copie … ici », « retour » | le dossier affiché |
 | Discord | « écris salut » | tape dans la conversation, **sans envoyer** |
 | toute fenêtre | « tape … », « plein écran », « ferme » | la fenêtre active |
+| un navigateur | « cherche … sur la page » (ou « sur ce site ») | écrit dans le champ de recherche de la page |
 | une vidéo | « ferme la vidéo » | le lecteur, la visionneuse Nextcloud, ou l'onglet YouTube / Twitch |
 
 « copie … ici » et « crée un dossier » ne visent le dossier affiché que si c'est un dossier principal
