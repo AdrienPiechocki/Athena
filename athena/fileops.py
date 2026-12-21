@@ -255,13 +255,13 @@ def find_dir(words: list[str], roots: list[str]) -> Path | None:
         return Path.home()
     dirs = xdg_dirs()
     for key, said in XDG_WORDS.items():
-        if name in said and dirs[key].is_dir():
+        if (name in said or name.removesuffix("s") in said) and dirs[key].is_dir():   # « des musiques »
             return dirs[key]
     for i in range(len(words) - 2, 0, -1):   # « CV de Documents »
-        if strip_accents(words[i]) in ("de", "du", "dans", "in", "of"):
+        if strip_accents(words[i]) in ("de", "du", "des", "dans", "in", "of"):
             parent = find_dir(words[i + 1:], roots)
-            if parent:
-                return find_dir(words[:i], [str(parent)])
+            if parent and (child := _inside(words[:i], parent)):
+                return child
     want = _norm(words)
     found = [p for p in files.search(" ".join(words), roots, limit=50) if p.is_dir()]
     exact = [p for p in found if files._name_tokens(p.name) == want]

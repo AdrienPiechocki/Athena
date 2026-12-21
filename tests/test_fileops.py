@@ -284,3 +284,15 @@ def test_the_shown_folder_comes_first(tmp_path, monkeypatch):
     assert base == tmp_path / "Musique"
     assert fileops.open_below("playlist", base, False) and opened == [str(tmp_path / "Musique/Playlists")]
     assert not fileops.open_below("documents", base, False)   # pas ici : la recherche habituelle s'en charge
+
+
+def test_a_folder_of_the_music_in_the_explorer(engine, tmp_path, monkeypatch):   # réellement entendue
+    said = engine._attachments("ouvre le dossier playlist des musiques de l explorateur de fichiers")
+    assert said == "ouvre le dossier playlist des musiques"
+    for path in ("Musique/Playlist", "Vidéos/Playlist", "Salle des fêtes"):
+        (tmp_path / path).mkdir(parents=True)
+    dirs = dict(fileops.xdg_dirs(), MUSIC=tmp_path / "Musique")
+    monkeypatch.setattr(fileops, "xdg_dirs", lambda: dirs)
+    find = lambda text: fileops.find_dir(text.split(), [str(tmp_path)])
+    assert find("playlist des musiques") == tmp_path / "Musique/Playlist"
+    assert find("salle des fêtes") == tmp_path / "Salle des fêtes"   # « des » dans un nom reste un nom

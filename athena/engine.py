@@ -32,6 +32,8 @@ _NEW_DEMAND = (r"(?:va|ouvre|ferme|lance|affiche|montre|copie|colle|cree|crée|s
                r"|clique|cherche|liste|joue|lis|joins|envoie|le|la|les|l|un|une|mon|ma|mes)\b")
 _INTO = re.compile(r" (?:et|puis|ensuite) (?:(?:va |ouvre )?dans (?=le (?:sous[- ])?dossier ))?(?!" + _NEW_DEMAND + ")")
 _SUBFOLDER = re.compile(r"((?:va dans|ouvre) le dossier )(.+)$")
+# « … de l'explorateur de fichiers » dit où regarder, pas comment s'appelle le dossier
+_IN_EXPLORER = re.compile(r" (?:de|dans|sur) (?:l ?['’]? ?explorateur(?: de fichiers)?|le gestionnaire de fichiers)$")
 REFINE: list = []     # f(moteur, commande comprise, texte) -> commande
 ACCEPT: list = []     # accroches des extensions : f(id de commande, texte) -> False pour écarter
 REWRITES: list = []   # f(texte, cfg) -> demande reformulée
@@ -556,7 +558,7 @@ class Engine:
 
     def _attachments(self, text: str) -> str:
         """« envoie le fichier X à Thibaut » : une extension dit comment le joindre."""
-        text = _SUBFOLDER.sub(lambda m: m[1] + _INTO.sub(" dedans ", m[2]), attach.pronoun(text))
+        text = _SUBFOLDER.sub(lambda m: m[1] + _INTO.sub(" dedans ", _IN_EXPLORER.sub("", m[2])), attach.pronoun(text))
         for rewrite in REWRITES:
             if (new := rewrite(text, self.cfg)) != text:
                 return new
