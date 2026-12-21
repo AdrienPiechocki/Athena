@@ -253,6 +253,14 @@ def execute(match: Match, cfg: dict, dry_run: bool = False, env: context.Context
             return msgs["no_stream"]
         if not audio.apply(cmd.builtin.removeprefix("stream_"), found, int(ctx.get("level", 0)), dry_run):
             return msgs["failed"]
+    elif cmd.builtin == "fullscreen":
+        try:
+            windows.window_action("focus", windows.expand_targets(str(ctx["app"]), cfg), cfg, dry_run)
+            if not windows.cyberrealm_available():   # CyberRealm : le focus EST le plein écran
+                windows.keys("F11", cfg, dry_run)
+        except windows.WindowError as e:
+            print(f"  ! {e.detail}")
+            return _err_msg(e, msgs)
     elif cmd.builtin == "app_quit":
         name = str(ctx["app"])
         item = tray.find(name, env.tray, cfg) if env else None

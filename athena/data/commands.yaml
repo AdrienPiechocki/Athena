@@ -346,8 +346,17 @@
   exec: [cyberrealm-exec, unfocus]
   say: {fr: "Mode focus quitté", en: "Focus mode off"}
   phrases:
-    fr: ["quitte le mode focus", "sors du mode focus", "reviens au bureau"]
-    en: ["leave focus mode", "exit focus mode", "back to the desktop"]
+    fr: ["quitte le mode focus", "sors du mode focus", "reviens au bureau", "quitte le plein écran",
+         "sors du plein écran", "enlève le plein écran"]
+    en: ["leave focus mode", "exit focus mode", "back to the desktop", "leave full screen", "exit full screen"]
+
+- id: window.fullscreen         # « mets Firefox en plein écran »
+  builtin: fullscreen
+  slots: {app: {type: window, max_words: 3}}
+  say: {fr: "Plein écran", en: "Full screen"}
+  phrases:
+    fr: ["mets {app} en plein écran", "affiche {app} en plein écran", "passe {app} en plein écran", "{app} en plein écran"]
+    en: ["make {app} full screen", "put {app} in full screen", "{app} full screen"]
 
 - id: cyberrealm.close
   slots: {app: {type: window, max_words: 3}}

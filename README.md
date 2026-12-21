@@ -246,13 +246,16 @@ n'affiche que le nombre d'éléments et celui qui est cliqué.
 « lance la vidéo CyberRealm », « ouvre la photo … » : le fichier de votre ordinateur, cherché dans son dossier habituel
 puis partout (« lequel ? » s'il y en a plusieurs). Ce que la page affiche passe d'abord.
 
-## Corriger une demande
+## Corriger ou répéter une demande
+
+« encore » (« encore une fois », « recommence ») refait la dernière demande.
 
 Athena garde la dernière demande. « je voulais dire la vidéo, pas le dossier » ou « non, je parlais de CyberRealm » la
 rejoue avec la correction, sans redire le reste. Les formules « je voulais dire / je parlais de » sont acceptées sans
 « Athena » pendant `followup_seconds`.
 
 « ouvre le stream de ZeratoR sur Twitch » : la chaîne, dans l'onglet Twitch déjà ouvert s'il y en a un (un pseudo se déclare avec `athena word add ZeratoR zéro tor`).
+« mets Firefox en plein écran », « sors du plein écran ».
 « ferme Steam complètement » quitte l'application au lieu de seulement fermer sa fenêtre.
 
 ## Fenêtres ouvertes

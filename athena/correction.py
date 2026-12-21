@@ -11,6 +11,8 @@ from .text import STOP, tokenize
 MARKERS = [m.split() for m in (
     "non je voulais dire", "non je parlais de", "je voulais dire", "je voulais parler de", "je parlais de",
     "je parle de", "je veux dire", "je disais", "j ai dit", "no i meant", "i meant", "i said")]
+AGAIN = {m for m in ("encore", "encore une fois", "encore un peu", "encore plus", "recommence", "refais le", "again",
+                     "once more", "do it again")}
 # ce qu'est la chose, pas son nom
 SORTS = {"dossier", "video", "photo", "image", "fichier", "document", "film", "musique", "morceau", "chanson",
          "folder", "file", "song", "onglet", "mail", "tab"}
@@ -31,8 +33,13 @@ def _marker(norm: list[str], woke: bool) -> int:
     return 1 if woke and len(norm) > 1 and norm[0] in ("non", "no") else 0
 
 
+def is_again(text: str) -> bool:
+    """« encore » : toute la phrase, sinon c'est une autre demande."""
+    return " ".join(tokenize(text)[1]) in AGAIN
+
+
 def is_correction(text: str, woke: bool = False) -> bool:
-    return bool(_marker(tokenize(text)[1], woke))
+    return is_again(text) or bool(_marker(tokenize(text)[1], woke))
 
 
 def core(value: str) -> str:
@@ -48,7 +55,9 @@ def core(value: str) -> str:
 
 
 def correct(text: str, previous: Request | None) -> str | None:
-    """La demande précédente corrigée ; None si `text` n'est pas une correction."""
+    """La demande précédente, reprise (« encore ») ou corrigée ; None si `text` n'est ni l'un ni l'autre."""
+    if previous and is_again(text):
+        return previous.text
     raw, norm = tokenize(text)
     skip = _marker(norm, True)
     if not previous or not skip:

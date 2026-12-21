@@ -1,6 +1,8 @@
 """Noms propres : prononciation, candidats, seconde écoute (la reconnaissance est simulée)."""
 import pytest
 
+from athena.engine import normalize
+
 from athena.retrieval import Retriever
 
 from athena import vocabulary
@@ -222,3 +224,9 @@ def test_twitch_goes_through_the_open_tab(monkeypatch, shown, clicked, loaded):
     match = Retriever(registry, "fr").search("ouvre le stream de zerator sur twitch")[0]
     executor.execute(match, DEFAULTS, False, env)
     assert (seen, loads) == (clicked, loaded) and not any("twitch.tv/zerator" in " ".join(a) for a in opened)
+
+
+@pytest.mark.parametrize("heard", ["mais discorde en plein écran", "mais firefox en plein écran"])  # entendu en vrai
+def test_fullscreen(engine, capsys, heard):
+    engine.run_command({"fr": normalize(heard)})
+    assert "-> window.fullscreen" in capsys.readouterr().out

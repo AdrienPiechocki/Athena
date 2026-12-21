@@ -64,3 +64,12 @@ def test_two_opens_with_a_misheard_name(home, engine, opened, monkeypatch):  # n
     (home / "Vidéos/CyberRealm.mp4").write_text("x")
     say(engine, "athena ouvre le dossier vidéo et ouvre la vidéo de sébum realm")
     assert opened == [str(home / "Vidéos"), str(home / "Vidéos/CyberRealm.mp4")]
+
+
+def test_again(engine, capsys):  # noqa: F811  (« remonte un peu la page », puis « encore Athena »)
+    say(engine, "remonte un peu la page athena")
+    capsys.readouterr()
+    for heard in ("encore athena", "encore une fois"):
+        say(engine, heard)
+        assert "-> page.up" in capsys.readouterr().out
+    assert say(engine, "encore un café") == "ignored"

@@ -23,7 +23,8 @@ AFTER_HEAD = {"le", "la", "les", "l", "un", "une", "sur", "mon", "ma", "mes", "t
 MAIL_WORDS = {"mail", "message", "courriel", "email"}
 NOT_BEFORE = CONJ | {"tu", "te", "je", "j", "me", "on", "que", "qu", "l", "peux", "pouvez", "veux", "you", "to", "can"}
 HEARD = [(re.compile(r"\bavis sur (?=le |la )", re.I), "appuie sur "),   # « appuie sur le bouton »
-         (re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud")]   # noms coupés en deux
+         (re.compile(r"\bnext ?(?:cloud|claude|cloude|clou|clode)\b", re.I), "nextcloud"),   # noms coupés en deux
+         (re.compile(r"\bmais (?=.*\bplein [ée]cran\b)", re.I), "mets ")]
 
 
 def normalize(text: str) -> str:
@@ -339,7 +340,7 @@ class Engine:
         for lang, text in texts.items():   # « je voulais dire X » : la demande précédente, corrigée
             fixed = correction.correct(text, self.previous)
             if fixed:
-                print(f"  correction de « {self.previous.text} » : « {fixed} »")
+                print(f"  reprise de « {self.previous.text} » : « {fixed} »")
                 texts = {lang: fixed}
                 break
         self.queued = []
