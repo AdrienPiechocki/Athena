@@ -1,5 +1,5 @@
 title: {fr: "Fenêtres", en: "Windows"}
-description: {fr: "Basculer, fermer, épingler et décrire les fenêtres.", en: "Switch, close and describe windows."}
+description: {fr: "Basculer, fermer et décrire les fenêtres.", en: "Switch, close and describe windows."}
 commands:
 
 - id: window.focus
@@ -63,20 +63,6 @@ commands:
     fr: ["ferme {app}", "ferme la fenêtre {app}"]
     en: ["close {app}", "close the {app} window"]
 
-- id: window.pin
-  slots: {app: {type: window, max_words: 3}}
-  steps: [{pin: "{app}"}]
-  phrases:
-    fr: ["épingle {app}", "désépingle {app}"]
-    en: ["pin {app}", "unpin {app}"]
-
-- id: window.hide
-  slots: {app: {type: window, max_words: 3}}
-  steps: [{hide: "{app}"}]
-  phrases:
-    fr: ["cache {app}", "masque {app}", "affiche ou cache {app}"]
-    en: ["hide {app}", "unhide {app}"]
-
 # --- Onglets des navigateurs ---
 # {tab} est rapproché des onglets réellement ouverts (titre + site) via le fichier de session des navigateurs
 # Firefox et Chromium (voir browser.py) ; sinon les onglets sont parcourus au clavier. Les actions destructrices vérifient le titre de la fenêtre avant d'agir.
@@ -89,18 +75,6 @@ commands:
   phrases:
     fr: ["ferme cette fenêtre", "ferme ça", "ferme la fenêtre active"]
     en: ["close this window", "close the active window", "close this"]
-
-- id: context.pin_active
-  steps: [{pin: "@active"}]
-  phrases:
-    fr: ["épingle cette fenêtre", "désépingle cette fenêtre"]
-    en: ["pin this window", "unpin this window"]
-
-- id: context.hide_active
-  steps: [{hide: "@active"}]
-  phrases:
-    fr: ["cache cette fenêtre", "masque cette fenêtre"]
-    en: ["hide this window"]
 
 - id: context.windows
   builtin: describe_windows
@@ -163,16 +137,3 @@ commands:
   phrases:
     fr: ["ferme toutes les autres fenêtres", "ferme les autres fenêtres", "ferme tout le reste"]
     en: ["close all other windows", "close the other windows"]
-
-- id: window.minimize            # masque, sans jamais réafficher (« cache » bascule, lui)
-  builtin: minimize
-  slots: {app: {type: window, max_words: 3}}
-  phrases:
-    fr: ["minimise {app}", "réduis {app}", "réduis la fenêtre {app}"]
-    en: ["minimize {app}", "minimize the {app} window"]
-
-- id: window.minimize_active
-  builtin: minimize
-  phrases:
-    fr: ["minimise", "minimise cette fenêtre", "minimise la fenêtre", "réduis cette fenêtre", "réduis la fenêtre", "minimise ça"]
-    en: ["minimize", "minimize this window", "minimize the window"]

@@ -268,10 +268,9 @@ def test_delayed_test_notification():
 
 
 @pytest.mark.parametrize("text,cmd", [
-    ("minimise discorde", "window.minimize"), ("minimise", "window.minimize_active"),
     ("réduis le volume", "volume.down"), ("réduis la luminosité", "brightness.down"),
 ])
-def test_minimize_phrases(text, cmd):
+def test_close_words_that_lower_something(text, cmd):
     assert ids("konsole", text) == [cmd]
 
 

@@ -141,7 +141,7 @@ dans la console à chaque commande. Elle s'en sert pour :
   « va sur l'onglet flash info » sans onglet de navigateur à ce nom : celui qui est dessiné dans la page.
 - **Ne pas relancer ce qui est déjà ouvert** : « ouvre firefox » passe sur la fenêtre existante
   (`open_focuses_existing: false` pour toujours lancer une nouvelle instance).
-- **Viser la fenêtre active** : « ferme cette fenêtre », « ferme ça », « épingle / cache cette fenêtre ».
+- **Viser la fenêtre active** : « ferme cette fenêtre », « ferme ça ».
 - **Adapter les raccourcis à l'application active** : « onglet suivant » = `Ctrl+Tab` dans un navigateur,
   `Shift+Droite` dans Konsole. Dans le YAML : `by_app: {konsole: [{keys: "shift+Right"}]}`.
 - **Refuser proprement** : « ferme l'onglet twitch » sans navigateur ouvert répond « Aucun navigateur n'est ouvert ».
